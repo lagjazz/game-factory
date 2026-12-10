@@ -95,11 +95,26 @@ seq.set_display_rate(unreal.FrameRate(FPS, 1))
 seq.set_playback_start(0)
 seq.set_playback_end(300)
 
-DAIS_Z = 59.5
+# Dynamically probe the exact highest walkable floor surface Z under any (x, y) — NEVER hardcode floor Z!
+floor_surfaces = []
+for a in unreal.EditorLevelLibrary.get_all_level_actors():
+    lbl = a.get_actor_label()
+    if isinstance(a, unreal.StaticMeshActor) and any(k in lbl for k in ("Courtyard", "Dais", "Altar", "Step")):
+        orig, ext = a.get_actor_bounds(False)
+        floor_surfaces.append((lbl, orig.x - ext.x, orig.x + ext.x, orig.y - ext.y, orig.y + ext.y, orig.z + ext.z))
+
+
+def get_floor_surface_z(x: float, y: float, fallback: float = 0.0) -> float:
+    best_z = fallback
+    for _lbl, x0, x1, y0, y1, z_top in floor_surfaces:
+        if x0 <= x <= x1 and y0 <= y <= y1:
+            if z_top > best_z:
+                best_z = z_top
+    return best_z
 
 
 def key_actor_x(actor, yaw_deg: float, x_keys: list[tuple[float, float]]):
-    """Animate actor world X (for physical knockback & mutual clash recoil, guaranteeing min_sep >= 120cm)."""
+    """Animate actor world X and auto-snap Z to the exact floor surface under each (x, 0) keyframe."""
     binding = seq.add_possessable(actor)
     tr = binding.add_track(unreal.MovieScene3DTransformTrack)
     sec = tr.add_section()
@@ -109,9 +124,10 @@ def key_actor_x(actor, yaw_deg: float, x_keys: list[tuple[float, float]]):
     sc = actor.get_actor_scale3d()
     for t_sec, x_val in x_keys:
         ft = unreal.FrameNumber(int(round(t_sec * FPS)))
+        floor_z = get_floor_surface_z(x_val, 0.0, fallback=59.5)
         chans[0].add_key(ft, x_val)
         chans[1].add_key(ft, 0.0)
-        chans[2].add_key(ft, DAIS_Z)
+        chans[2].add_key(ft, floor_z)
         chans[3].add_key(ft, 0.0)
         chans[4].add_key(ft, 0.0)
         chans[5].add_key(ft, yaw_deg)

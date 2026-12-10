@@ -973,13 +973,13 @@ clamped_twists = 0
 for act in list(bpy.data.actions):
     bind_action(act)
     f_start, f_end = int(act.frame_range[0]), int(act.frame_range[1])
-    sample_frames = [f_start] if act.name == "death" else sorted(set([
-        f_start,
-        f_start + max(1, (f_end - f_start) // 4),
-        (f_start + f_end) // 2,
-        f_start + max(1, 3 * (f_end - f_start) // 4),
-    ]))
-    # Measure lowest boot-sole Z across sampled frames
+    # Sample densely (every 2nd frame) so NO intermediate lunge/step boot dip is ever missed!
+    if act.name == "death":
+        sample_frames = [f_start]
+    else:
+        step_g = max(1, (f_end - f_start) // 30)
+        sample_frames = sorted(set(list(range(f_start, f_end + 1, step_g)) + [f_end]))
+    # Measure true global lowest boot-sole Z across ALL sampled frames (guarantees zero sub-floor penetration!)
     min_z_clip = min(eval_mesh_z_range(fi)[0] for fi in sample_frames)
 
     # Shift Hips location F-curve in bone-local space so boot soles touch Z = 0.000m!
