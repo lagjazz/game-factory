@@ -165,57 +165,70 @@ def add_anim_sections(binding, actor, schedule: list[tuple[float, float, object,
         sec.params = p
 
 
-# Exact Blender-measured forward-reach contact timestamps (NEVER guess!):
-#   attack: peak forward reach = +1.35m at t=0.92s (at 0.45s sword is still behind back!)
-#   heavy : peak forward reach = +1.22m at t=1.17s (at 0.75s weapon is still behind back!)
-ATTACK_PEAK_S = 0.92
-HEAVY_PEAK_S  = 1.17
+# Dynamically read exact clip durations from AnimSequence — NEVER truncate a swing before its natural recovery!
+ATTACK_DUR    = a_attack.get_play_length() if a_attack else 2.29
+HIT_DUR       = a_hit.get_play_length() if a_hit else 1.15
+ATTACK_PEAK_S = 0.92   # Blender-measured exact +1.35m full forward blade-tip contact frame
+FOLLOW_RATE   = 1.25   # Snappy natural follow-through speed back to ready stance
+FOLLOW_DUR    = (ATTACK_DUR - ATTACK_PEAK_S) / FOLLOW_RATE  # ~1.10s -> plays ALL the way to 100% end of clip!
+HITSTOP_DUR   = 0.10
 
-# Event 1 (1.52s = 0.60 + 0.92): Weapon-vs-Weapon CLASH at +1.35m full forward reach -> 100ms Hitstop -> mutual recoil!
-# Event 2 (3.97s = 2.80 + 1.17): Warden Heavy Axe HIT at +1.22m full forward reach -> 100ms Hitstop -> Hero knockback!
-# Event 3 (6.77s = 5.60 + 1.17): Hero Heavy Sword HIT at +1.22m full forward reach -> 100ms Hitstop -> Warden knockback!
+# Total seamless 10.0s duel loop with ZERO truncated swings:
+#   Event 1 (1.52s = 0.60 + 0.92): Hero full downward slash -> 100ms Hitstop at 0.92s -> FULL recovery to 2.29s (ends 2.72s)!
+#                                  Warden guards -> Clash Hitstop -> hit recoil & full recovery!
+#   Event 2 (4.42s = 3.50 + 0.92): Warden full downward axe cleave -> 100ms Hitstop at 0.92s -> FULL recovery to 2.29s (ends 5.62s)!
+#                                  Hero takes hit stagger + 42cm knockback -> full recovery!
+#   Event 3 (7.42s = 6.50 + 0.92): Hero full counter-slash -> 100ms Hitstop at 0.92s -> FULL recovery to 2.29s (ends 8.62s)!
+#                                  Warden takes hit stagger + 44cm knockback -> full recovery -> idle to 10.0s!
+E1_HIT = 0.60 + ATTACK_PEAK_S                   # 1.52s
+E1_END = E1_HIT + HITSTOP_DUR + FOLLOW_DUR      # ~2.72s (100% full clip end!)
+E2_HIT = 3.50 + ATTACK_PEAK_S                   # 4.42s
+E2_END = E2_HIT + HITSTOP_DUR + FOLLOW_DUR      # ~5.62s (100% full clip end!)
+E3_HIT = 6.50 + ATTACK_PEAK_S                   # 7.42s
+E3_END = E3_HIT + HITSTOP_DUR + FOLLOW_DUR      # ~8.62s (100% full clip end!)
+
 hero_bind = key_actor_x(hero, -90.0, [
-    (0.0, -72.0), (1.52, -68.0), (1.62, -68.0), (1.95, -108.0),
-    (2.70, -72.0), (3.97, -72.0), (4.07, -72.0), (4.45, -116.0),
-    (5.50, -72.0), (6.77, -68.0), (6.87, -68.0), (7.45, -76.0),
-    (8.80, -72.0), (10.0, -72.0),
+    (0.0, -72.0), (E1_HIT, -68.0), (E1_HIT + HITSTOP_DUR, -68.0), (E1_HIT + 0.45, -104.0),
+    (3.30, -72.0), (E2_HIT, -72.0), (E2_HIT + HITSTOP_DUR, -72.0), (E2_HIT + 0.45, -114.0),
+    (6.20, -72.0), (E3_HIT, -66.0), (E3_HIT + HITSTOP_DUR, -66.0), (E3_END, -72.0),
+    (10.0, -72.0),
 ])
 add_anim_sections(hero_bind, hero, [
-    (0.00, 0.60, a_idle,   1.0,  0.00),
-    (0.60, 1.52, a_attack, 1.0,  0.00),
-    (1.52, 1.62, a_attack, 0.01, ATTACK_PEAK_S),  # 100ms Clash Hitstop at +1.35m FULL FORWARD REACH!
-    (1.62, 2.50, a_guard,  1.0,  0.00),           # Recoil into guard
-    (2.50, 3.97, a_guard,  1.0,  0.00),
-    (3.97, 4.07, a_hit,    0.01, 0.12),           # 100ms Impact Hitstop frozen on hit-start!
-    (4.07, 5.10, a_hit,    1.0,  0.12),           # Continue hit stagger seamlessly
-    (5.10, 5.60, a_idle,   1.0,  0.00),
-    (5.60, 6.77, a_heavy,  1.0,  0.00),
-    (6.77, 6.87, a_heavy,  0.01, HEAVY_PEAK_S),   # 100ms Heavy Hitstop at +1.22m FULL FORWARD REACH!
-    (6.87, 7.80, a_heavy,  1.0,  HEAVY_PEAK_S),   # Resume follow-through seamlessly from 1.17s!
-    (7.80, 10.0, a_idle,   1.0,  0.00),
+    (0.00,                0.60,                 a_idle,   1.0,         0.00),
+    (0.60,                E1_HIT,               a_attack, 1.0,         0.00),
+    (E1_HIT,              E1_HIT + HITSTOP_DUR, a_attack, 0.01,        ATTACK_PEAK_S),
+    (E1_HIT + HITSTOP_DUR, E1_END,              a_attack, FOLLOW_RATE, ATTACK_PEAK_S),  # FULL untruncated follow-through!
+    (E1_END,              E2_HIT,               a_guard,  1.0,         0.00),
+    (E2_HIT,              E2_HIT + HITSTOP_DUR, a_hit,    0.01,        0.10),
+    (E2_HIT + HITSTOP_DUR, E2_HIT + HIT_DUR,    a_hit,    1.0,         0.10),           # FULL untruncated hit recovery!
+    (E2_HIT + HIT_DUR,    6.50,                 a_idle,   1.0,         0.00),
+    (6.50,                E3_HIT,               a_attack, 1.0,         0.00),
+    (E3_HIT,              E3_HIT + HITSTOP_DUR, a_attack, 0.01,        ATTACK_PEAK_S),
+    (E3_HIT + HITSTOP_DUR, E3_END,              a_attack, FOLLOW_RATE, ATTACK_PEAK_S),  # FULL untruncated follow-through!
+    (E3_END,              10.0,                 a_idle,   1.0,         0.00),
 ])
 
 warden_bind = key_actor_x(warden, 90.0, [
-    (0.0, 72.0), (1.52, 68.0), (1.62, 68.0), (1.95, 108.0),
-    (2.70, 72.0), (3.97, 68.0), (4.07, 68.0), (4.60, 76.0),
-    (5.50, 72.0), (6.77, 72.0), (6.87, 72.0), (7.25, 118.0),
-    (8.80, 72.0), (10.0, 72.0),
+    (0.0, 72.0), (E1_HIT, 68.0), (E1_HIT + HITSTOP_DUR, 68.0), (E1_HIT + 0.45, 104.0),
+    (3.30, 72.0), (E2_HIT, 66.0), (E2_HIT + HITSTOP_DUR, 66.0), (E2_END, 72.0),
+    (6.20, 72.0), (E3_HIT, 72.0), (E3_HIT + HITSTOP_DUR, 72.0), (E3_HIT + 0.45, 116.0),
+    (9.40, 72.0), (10.0, 72.0),
 ])
 add_anim_sections(warden_bind, warden, [
-    (0.00, 1.52, a_guard,  1.0,  0.00),
-    (1.52, 1.62, a_guard,  0.01, 0.45),           # 100ms Clash Hitstop FROZEN in guard!
-    (1.62, 2.50, a_hit,    0.9,  0.00),           # Recoil bounce
-    (2.50, 2.80, a_idle,   1.0,  0.00),
-    (2.80, 3.97, a_heavy,  1.0,  0.00),
-    (3.97, 4.07, a_heavy,  0.01, HEAVY_PEAK_S),   # 100ms Axe Hitstop at +1.22m FULL FORWARD REACH!
-    (4.07, 5.00, a_heavy,  1.0,  HEAVY_PEAK_S),   # Resume follow-through seamlessly from 1.17s!
-    (5.00, 6.77, a_guard,  1.0,  0.00),
-    (6.77, 6.87, a_hit,    0.01, 0.12),           # 100ms Impact Hitstop frozen on hit-start!
-    (6.87, 8.00, a_hit,    1.0,  0.12),           # Continue stagger seamlessly
-    (8.00, 10.0, a_idle,   1.0,  0.00),
+    (0.00,                E1_HIT,               a_guard,  1.0,         0.00),
+    (E1_HIT,              E1_HIT + HITSTOP_DUR, a_guard,  0.01,        0.45),
+    (E1_HIT + HITSTOP_DUR, E1_HIT + HIT_DUR,    a_hit,    1.0,         0.00),           # FULL untruncated recoil!
+    (E1_HIT + HIT_DUR,    3.50,                 a_idle,   1.0,         0.00),
+    (3.50,                E2_HIT,               a_attack, 1.0,         0.00),
+    (E2_HIT,              E2_HIT + HITSTOP_DUR, a_attack, 0.01,        ATTACK_PEAK_S),
+    (E2_HIT + HITSTOP_DUR, E2_END,              a_attack, FOLLOW_RATE, ATTACK_PEAK_S),  # FULL untruncated axe follow-through!
+    (E2_END,              E3_HIT,               a_guard,  1.0,         0.00),
+    (E3_HIT,              E3_HIT + HITSTOP_DUR, a_hit,    0.01,        0.10),
+    (E3_HIT + HITSTOP_DUR, E3_HIT + HIT_DUR,    a_hit,    1.0,         0.10),           # FULL untruncated hit recovery!
+    (E3_HIT + HIT_DUR,    10.0,                 a_idle,   1.0,         0.00),
 ])
 
-# Key Clash/Impact Spark Burst at exact measured contact frames (1.52s clash, 3.97s axe hit, 6.77s sword hit)
+# Key Clash/Impact Spark Burst at exact measured contact frames
 sb = seq.add_possessable(spark_core)
 strack = sb.add_track(unreal.MovieScene3DTransformTrack)
 ssec = strack.add_section()
@@ -223,9 +236,9 @@ ssec.set_range(0, 300)
 sch = ssec.get_all_channels()
 
 spark_events = [
-    (1.52, 0.0,   160.0, 0.55),  # Center blade-vs-blade clash!
-    (3.97, -45.0, 155.0, 0.48),  # Axe hits Hero surface!
-    (6.77, 45.0,  155.0, 0.58),  # Greatsword hits Warden surface!
+    (E1_HIT, 0.0,   160.0, 0.55),  # Center blade-vs-blade clash!
+    (E2_HIT, -45.0, 155.0, 0.50),  # Axe hits Hero surface!
+    (E3_HIT, 45.0,  155.0, 0.58),  # Greatsword hits Warden surface!
 ]
 def add_spark_key(t_s, x, z, sc_val):
     ft = unreal.FrameNumber(int(round(t_s * FPS)))
