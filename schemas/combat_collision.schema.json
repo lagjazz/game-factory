@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://game-factory.local/schemas/combat_collision.schema.json",
+  "title": "GameFactoryCombatCollisionContract",
+  "description": "Engine-agnostic 3-layer combat collision contract enforced across Godot, UE5, and Three.js.",
+  "type": "object",
+  "required": ["body_capsule", "weapon_vs_body", "weapon_vs_weapon"],
+  "properties": {
+    "body_capsule": {
+      "type": "object",
+      "required": ["radius_m", "height_m", "min_actor_separation_m", "use_coacd_prop_colliders"],
+      "properties": {
+        "radius_m": { "type": "number", "minimum": 0.2, "maximum": 1.2, "default": 0.36 },
+        "height_m": { "type": "number", "minimum": 1.0, "maximum": 3.5, "default": 1.75 },
+        "min_actor_separation_m": { "type": "number", "minimum": 0.5, "maximum": 2.5, "default": 0.76 },
+        "use_coacd_prop_colliders": { "type": "boolean", "default": true }
+      }
+    },
+    "weapon_vs_body": {
+      "type": "object",
+      "required": ["swept_substeps", "blade_radius_m", "hitstop_ms", "knockback_m", "single_hit_per_swing"],
+      "properties": {
+        "swept_substeps": { "type": "integer", "minimum": 2, "maximum": 12, "default": 4 },
+        "blade_radius_m": { "type": "number", "minimum": 0.04, "maximum": 0.25, "default": 0.09 },
+        "hitstop_ms": { "type": "integer", "minimum": 40, "maximum": 140, "default": 75 },
+        "knockback_m": { "type": "number", "minimum": 0.15, "maximum": 1.5, "default": 0.38 },
+        "single_hit_per_swing": { "type": "boolean", "default": true }
+      }
+    },
+    "weapon_vs_weapon": {
+      "type": "object",
+      "required": ["enabled", "clash_distance_m", "clash_hitstop_ms", "mutual_recoil_m", "interrupt_swing"],
+      "properties": {
+        "enabled": { "type": "boolean", "default": true },
+        "clash_distance_m": { "type": "number", "minimum": 0.08, "maximum": 0.30, "default": 0.16 },
+        "clash_hitstop_ms": { "type": "integer", "minimum": 50, "maximum": 160, "default": 90 },
+        "mutual_recoil_m": { "type": "number", "minimum": 0.15, "maximum": 1.0, "default": 0.35 },
+        "interrupt_swing": { "type": "boolean", "default": true }
+      }
+    }
+  }
+}

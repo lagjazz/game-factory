@@ -28,7 +28,9 @@ var enemy_anim: AnimationPlayer = null
 var player_blade_base: Marker3D = null
 var player_blade_mid: Marker3D = null
 var player_blade_tip: Marker3D = null
+var enemy_blade_base: Marker3D = null
 var enemy_blade_tip: Marker3D = null
+var clash_cooldown_t: float = 0.0
 var active_blade_trail: Dictionary = {}
 var skills: Dictionary = {}
 var level_cfg: Dictionary = {}
@@ -444,6 +446,7 @@ func _spawn_actors() -> void:
 	var enemy_w_glb := str(level_cfg.get("enemy_weapon_glb", "res://assets/obsidian_axe.glb"))
 	var enemy_w_flip := bool(level_cfg.get("enemy_weapon_flip", false))
 	var e_markers := _equip_weapon_glb(enemy, enemy_w_glb, enemy_w_flip, 0.78)
+	enemy_blade_base = e_markers[0]
 	enemy_blade_tip = e_markers[2]
 	_play_clip(enemy_anim, "idle")
 
@@ -684,13 +687,95 @@ func _check_blade_contact(attacker: Node3D, defender: Node3D, blade_mid: Marker3
 		return true
 	return fwd.dot(to_def.normalized()) >= min_dot
 
+func _segment_segment_closest(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3) -> Array:
+	## Exact 3D shortest distance and midpoint between two weapon segments [p1,q1] and [p2,q2].
+	var d1 := q1 - p1
+	var d2 := q2 - p2
+	var r := p1 - p2
+	var a := d1.dot(d1)
+	var e := d2.dot(d2)
+	var f := d2.dot(r)
+	var s := 0.0
+	var t := 0.0
+	if a <= 1e-8 and e <= 1e-8:
+		s = 0.0; t = 0.0
+	elif a <= 1e-8:
+		s = 0.0; t = clampf(f / e, 0.0, 1.0)
+	else:
+		var c := d1.dot(r)
+		if e <= 1e-8:
+			t = 0.0; s = clampf(-c / a, 0.0, 1.0)
+		else:
+			var b := d1.dot(d2)
+			var denom := a * e - b * b
+			s = clampf((b * f - c * e) / denom, 0.0, 1.0) if denom > 1e-8 else 0.0
+			t = (b * s + f) / e
+			if t < 0.0:
+				t = 0.0; s = clampf(-c / a, 0.0, 1.0)
+			elif t > 1.0:
+				t = 1.0; s = clampf((b - c) / a, 0.0, 1.0)
+	var c1 := p1 + d1 * s
+	var c2 := p2 + d2 * t
+	return [c1.distance_to(c2), (c1 + c2) * 0.5]
+
+func _enforce_capsule_separation() -> void:
+	## Layer 1 Anti-Clipping: hard XZ capsule separation so characters NEVER walk through each other.
+	if player == null or enemy == null or enemy_hp <= 0:
+		return
+	var delta := enemy.position - player.position
+	delta.y = 0.0
+	var d := delta.length()
+	var min_sep := 0.78
+	if d < min_sep and d > 0.001:
+		var push := (min_sep - d) * 0.5
+		var n := delta / d
+		player.position -= n * push
+		enemy.position += n * push
+
+func _check_weapon_clash(frame_idx: int) -> bool:
+	## Layer 3 Anti-Clipping: 3D weapon-vs-weapon parry/clash with sparks, hitstop, and mutual recoil.
+	if clash_cooldown_t > 0.0 or enemy_hp <= 0:
+		return false
+	if player_blade_base == null or player_blade_tip == null or enemy_blade_base == null or enemy_blade_tip == null:
+		return false
+	if enemy_ai_state != "windup":
+		return false
+	var res := _segment_segment_closest(
+		player_blade_base.global_position, player_blade_tip.global_position,
+		enemy_blade_base.global_position, enemy_blade_tip.global_position
+	)
+	var dist := float(res[0])
+	if dist <= 0.18:
+		var clash_pt: Vector3 = res[1]
+		var push_dir := (enemy.position - player.position)
+		push_dir.y = 0.0
+		push_dir = push_dir.normalized() if push_dir.length() > 0.01 else Vector3.RIGHT
+		clash_cooldown_t = 0.45
+		attack_hit_applied = true
+		attack_state = "recovery"
+		enemy_ai_state = "stagger"
+		enemy_ai_timer = 0.45
+		# Mutual recoil separation so weapons visibly bounce apart (never slice through each other!)
+		player.position -= push_dir * 0.36
+		enemy.position += push_dir * 0.36
+		juice.trigger_hit(player, enemy, clash_pt, push_dir, "heavy", 2.2, frame_idx, combo_count)
+		juice.spawn_damage_number(clash_pt, 0, true, "CLASH!")
+		vfx.spawn_impact_shockwave(clash_pt, 2.2, 0.24)
+		vfx.spawn_hit_sparks(clash_pt, Vector3.UP, 44, 9.5)
+		_play_clip(enemy_anim, "hit", true)
+		return true
+	return false
+
 func _step_combat(dt: float, frame_idx: int) -> void:
 	## AAA Variable-Speed Animation-Driven Combat State Machine:
 	##   - Light Slash: snappy 1.75x forward downward cut
 	##   - Heavy Cleave: slow coiled charge-up (0.58x + charge ring + BGM duck) -> explosive 2.1x forward smash + step-in lunge -> heavy 1.15x follow-through
 	##   - Real-time 3D blade ribbon trail turns ON ONLY at overhead peak -> sweeps 100% IN FRONT of hero!
 	if player_anim != null:
-		if juice.is_actor_frozen(player):
+		if clash_cooldown_t > 0.0:
+		clash_cooldown_t = maxf(0.0, clash_cooldown_t - dt)
+	_enforce_capsule_separation()
+	if juice.is_actor_frozen(player):
 			player_anim.speed_scale = 0.0
 		elif attack_state == "startup":
 			player_anim.speed_scale = 0.62 if attack_is_heavy else 1.75
@@ -707,6 +792,9 @@ func _step_combat(dt: float, frame_idx: int) -> void:
 			enemy_anim.speed_scale = 1.5
 		else:
 			enemy_anim.speed_scale = 1.0
+	if clash_cooldown_t > 0.0:
+		clash_cooldown_t = maxf(0.0, clash_cooldown_t - dt)
+	_enforce_capsule_separation()
 	if juice.is_actor_frozen(player):
 		return
 
@@ -751,47 +839,50 @@ func _step_combat(dt: float, frame_idx: int) -> void:
 			if next_p.length() < 10.5 and next_p.distance_to(enemy.position) > 0.95:
 				player.position = next_p
 		if not attack_hit_applied and enemy_hp > 0:
-			var reach := minf(float(attack_skill.get("range_m", 1.85)), 1.95)
-			var min_dot := 0.25 if attack_is_heavy else 0.45
-			if _check_blade_contact(player, enemy, player_blade_mid, player_blade_tip, reach, min_dot):
-				attack_hit_applied = true
-				var hit_dir := (enemy.position - player.position).normalized()
-				var hit_pos := enemy.position + Vector3(0.0, 1.05, 0.0) - hit_dir * 0.22
-				if player_blade_tip != null:
-					hit_pos = hit_pos.lerp(player_blade_tip.global_position, 0.55)
-				var is_punish_crit := (qa_dir == "" and enemy_ai_state == "punish")
-				var tier := "crit_finisher" if is_punish_crit else str(attack_skill.get("juice_tier", "heavy" if attack_is_heavy else "light"))
-				var kb := float(attack_skill.get("knockback", 5.5 if attack_is_heavy else 2.8)) * (1.25 if is_punish_crit else 1.0)
-				var base_dmg := int(attack_skill.get("damage", 45 if attack_is_heavy else 22))
-				var dmg := int(round(base_dmg * 1.5)) if is_punish_crit else base_dmg
-				enemy_hp = max(0, enemy_hp - dmg)
-				combo_count += 1
-				combo_timer = 2.4
+			if _check_weapon_clash(frame_idx):
+				pass
+			else:
+				var reach := minf(float(attack_skill.get("range_m", 1.85)), 1.95)
+				var min_dot := 0.25 if attack_is_heavy else 0.45
+				if _check_blade_contact(player, enemy, player_blade_mid, player_blade_tip, reach, min_dot):
+					attack_hit_applied = true
+					var hit_dir := (enemy.position - player.position).normalized()
+					var hit_pos := enemy.position + Vector3(0.0, 1.05, 0.0) - hit_dir * 0.22
+					if player_blade_tip != null:
+						hit_pos = hit_pos.lerp(player_blade_tip.global_position, 0.55)
+					var is_punish_crit := (qa_dir == "" and enemy_ai_state == "punish")
+					var tier := "crit_finisher" if is_punish_crit else str(attack_skill.get("juice_tier", "heavy" if attack_is_heavy else "light"))
+					var kb := float(attack_skill.get("knockback", 5.5 if attack_is_heavy else 2.8)) * (1.25 if is_punish_crit else 1.0)
+					var base_dmg := int(attack_skill.get("damage", 45 if attack_is_heavy else 22))
+					var dmg := int(round(base_dmg * 1.5)) if is_punish_crit else base_dmg
+					enemy_hp = max(0, enemy_hp - dmg)
+					combo_count += 1
+					combo_timer = 2.4
 
-				# Authoritative 0-frame synchronized feedback burst at exact blade contact point!
-				juice.trigger_hit(player, enemy, hit_pos, hit_dir, tier, kb, frame_idx, combo_count - 1)
-				juice.spawn_damage_number(hit_pos, dmg, attack_is_heavy or is_punish_crit, ("CRIT -%d!" % dmg) if is_punish_crit else "")
-				juice.play_enemy_hurt()
-				vfx.spawn_impact_shockwave(hit_pos, 2.4 if attack_is_heavy else 1.7, 0.26)
-				vfx.spawn_hit_sparks(hit_pos, hit_dir, 46 if attack_is_heavy else 28, 8.2)
-				vfx.spawn_ground_scorch(enemy.position, 1.25, 3.2)
+					# Authoritative 0-frame synchronized feedback burst at exact blade contact point!
+					juice.trigger_hit(player, enemy, hit_pos, hit_dir, tier, kb, frame_idx, combo_count - 1)
+					juice.spawn_damage_number(hit_pos, dmg, attack_is_heavy or is_punish_crit, ("CRIT -%d!" % dmg) if is_punish_crit else "")
+					juice.play_enemy_hurt()
+					vfx.spawn_impact_shockwave(hit_pos, 2.4 if attack_is_heavy else 1.7, 0.26)
+					vfx.spawn_hit_sparks(hit_pos, hit_dir, 46 if attack_is_heavy else 28, 8.2)
+					vfx.spawn_ground_scorch(enemy.position, 1.25, 3.2)
 
-				if qa_dir == "":
-					if enemy_hp <= 0:
-						kills += 1
-						enemy_ai_state = "dead"
-						enemy_respawn_t = 2.2
-						_play_clip(enemy_anim, "death", true)
-					else:
-						enemy_ai_state = "stagger"
-						enemy_ai_timer = 0.40
-						_play_clip(enemy_anim, "hit", true)
+					if qa_dir == "":
+						if enemy_hp <= 0:
+							kills += 1
+							enemy_ai_state = "dead"
+							enemy_respawn_t = 2.2
+							_play_clip(enemy_anim, "death", true)
+						else:
+							enemy_ai_state = "stagger"
+							enemy_ai_timer = 0.40
+							_play_clip(enemy_anim, "hit", true)
 
-				qa_timing["contact_frame"] = frame_idx
-				qa_timing["hitstop_start_frame"] = frame_idx
-				qa_timing["flash_start_frame"] = frame_idx
-				qa_timing["vfx_spawn_frame"] = frame_idx
-				qa_timing["enemy_hp_after"] = enemy_hp
+					qa_timing["contact_frame"] = frame_idx
+					qa_timing["hitstop_start_frame"] = frame_idx
+					qa_timing["flash_start_frame"] = frame_idx
+					qa_timing["vfx_spawn_frame"] = frame_idx
+					qa_timing["enemy_hp_after"] = enemy_hp
 		if norm_t >= active_end or anim_done:
 			attack_state = "recovery"
 			if not active_blade_trail.is_empty():
