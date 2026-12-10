@@ -647,3 +647,194 @@ def bake_high_to_low(
         "elapsed_s": round(time.time() - t0, 2),
         "output_bytes": dst_glb.stat().st_size,
     }
+
+
+_CANONICALIZE_WEAPON_SCRIPT = textwrap.dedent("""
+import bpy, sys, json, math
+from mathutils import Vector, Euler
+
+argv = sys.argv[sys.argv.index("--") + 1:]
+src, dst = argv[0], argv[1]
+target_len = float(argv[2])
+grip_ratio = float(argv[3])
+auto_orient = argv[4].lower() == "true"
+force_flip = argv[5].lower() == "true"
+report_path = argv[6]
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=src)
+
+meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+if not meshes:
+    raise RuntimeError("No MESH objects imported from " + src)
+
+# Apply existing transforms to bake world geometry into mesh space
+bpy.ops.object.select_all(action="DESELECT")
+for o in meshes:
+    o.select_set(True)
+bpy.context.view_layer.objects.active = meshes[0]
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+def all_world_verts():
+    pts = []
+    for o in meshes:
+        mw = o.matrix_world
+        for v in o.data.vertices:
+            pts.append(mw @ v.co)
+    return pts
+
+# 1. Align longest bounding-box axis to Blender +Z (glTF +Y / UE5 +Z)
+pts = all_world_verts()
+ext = [
+    max(p.x for p in pts) - min(p.x for p in pts),
+    max(p.y for p in pts) - min(p.y for p in pts),
+    max(p.z for p in pts) - min(p.z for p in pts),
+]
+longest_axis = ext.index(max(ext))
+rot_align = Euler((0.0, 0.0, 0.0), 'XYZ')
+if longest_axis == 0:
+    rot_align = Euler((0.0, -math.pi / 2.0, 0.0), 'XYZ')
+elif longest_axis == 1:
+    rot_align = Euler((math.pi / 2.0, 0.0, 0.0), 'XYZ')
+
+if longest_axis != 2:
+    for o in meshes:
+        o.rotation_euler = rot_align
+    bpy.context.view_layer.update()
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+# 2. Auto-orient blade/head to +Z and pommel/handle to -Z
+pts = all_world_verts()
+zmin = min(p.z for p in pts)
+zmax = max(p.z for p in pts)
+zlen = max(zmax - zmin, 1e-6)
+
+N_BINS = 20
+bins = [[] for _ in range(N_BINS)]
+for p in pts:
+    bi = min(N_BINS - 1, max(0, int((p.z - zmin) / zlen * N_BINS)))
+    bins[bi].append(p)
+
+widths = []
+for b in bins:
+    if not b:
+        widths.append(0.0)
+        continue
+    wx = max(p.x for p in b) - min(p.x for p in b)
+    wy = max(p.y for p in b) - min(p.y for p in b)
+    widths.append(max(wx, wy))
+
+max_w = max(widths) if widths else 1.0
+i_max = widths.index(max_w)
+lower_mid_mean = sum(widths[2:10]) / 8.0
+upper_mid_mean = sum(widths[10:18]) / 8.0
+
+auto_flipped = False
+if auto_orient:
+    # Sword/dagger signature: crossguard spike at upper half (12..17) with thicker blade below
+    if 12 <= i_max <= 17 and lower_mid_mean >= 0.25 * max_w:
+        auto_flipped = True
+    # Axe/hammer/mace signature: heavy head at bottom (0..6) with thin handle above
+    elif i_max <= 6 and upper_mid_mean < 0.28 * max_w:
+        auto_flipped = True
+
+do_flip = auto_flipped ^ force_flip
+if do_flip:
+    for o in meshes:
+        o.rotation_euler = Euler((math.pi, 0.0, 0.0), 'XYZ')
+    bpy.context.view_layer.update()
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+# 3. Scale to exact physical target_len and place GRIP CENTER at (0, 0, 0)
+pts = all_world_verts()
+zmin = min(p.z for p in pts)
+zmax = max(p.z for p in pts)
+cur_len = max(zmax - zmin, 1e-6)
+scale_f = target_len / cur_len
+
+z_grip = zmin + grip_ratio * cur_len
+grip_band = [p for p in pts if abs(p.z - z_grip) <= cur_len * 0.05] or pts
+gx = 0.5 * (min(p.x for p in grip_band) + max(p.x for p in grip_band))
+gy = 0.5 * (min(p.y for p in grip_band) + max(p.y for p in grip_band))
+
+for o in meshes:
+    o.location = ((o.location.x - gx) * scale_f, (o.location.y - gy) * scale_f, (o.location.z - z_grip) * scale_f)
+    o.scale = (o.scale.x * scale_f, o.scale.y * scale_f, o.scale.z * scale_f)
+bpy.context.view_layer.update()
+bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+
+# 4. Compute final contract stats & export
+pts = all_world_verts()
+total_verts = sum(len(o.data.vertices) for o in meshes)
+total_tris = 0
+for o in meshes:
+    o.data.calc_loop_triangles()
+    total_tris += len(o.data.loop_triangles)
+
+final_min_z = min(p.z for p in pts)
+final_max_z = max(p.z for p in pts)
+
+bpy.ops.export_scene.gltf(
+    filepath=dst,
+    export_format="GLB",
+    export_yup=True,
+    export_apply=True,
+)
+
+out = {
+    "src": src,
+    "dst": dst,
+    "weapon_canonical": True,
+    "blade_axis_gltf": "+Y",
+    "blade_axis_ue5": "+Z",
+    "grip_origin": [0.0, 0.0, 0.0],
+    "grip_ratio": grip_ratio,
+    "auto_flipped": auto_flipped,
+    "final_flipped": do_flip,
+    "i_max_bin": i_max,
+    "scale_factor": round(scale_f, 5),
+    "verts": total_verts,
+    "tris": total_tris,
+    "final_height_m": round(final_max_z - final_min_z, 4),
+    "final_min_z": round(final_min_z, 4),
+    "final_max_z": round(final_max_z, 4),
+}
+with open(report_path, "w", encoding="utf-8") as f:
+    json.dump(out, f, indent=2)
+print("CANONICAL_WEAPON_OK", json.dumps(out))
+""")
+
+
+def canonicalize_weapon_glb(
+    src_glb: Path,
+    dst_glb: Path,
+    target_length_m: float = 1.05,
+    grip_ratio: float = 0.18,
+    auto_orient: bool = True,
+    force_flip: bool = False,
+) -> dict:
+    """Enforce the Game Factory Weapon Canonicalization Contract:
+    - Longest axis aligned to Blender +Z (glTF +Y / UE5 +Z)
+    - Pommel at -Z, blade tip / axe head at +Z (auto-oriented or overridden)
+    - Exact physical length in meters
+    - Origin (0,0,0) placed directly at grip center (grip_ratio from pommel)
+    """
+    dst_glb.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as rf:
+        report_path = Path(rf.name)
+    try:
+        _run_blender_script(
+            _CANONICALIZE_WEAPON_SCRIPT,
+            [
+                str(src_glb),
+                str(dst_glb),
+                str(target_length_m),
+                str(grip_ratio),
+                "true" if auto_orient else "false",
+                "true" if force_flip else "false",
+                str(report_path),
+            ],
+        )
+        return json.loads(report_path.read_text(encoding="utf-8"))
+    finally:
+        report_path.unlink(missing_ok=True)

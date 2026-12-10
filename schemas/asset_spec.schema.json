@@ -12,7 +12,19 @@
     },
     "kind": {
       "type": "string",
-      "enum": ["static_prop", "hero_prop", "building_module", "rigged_biped", "rigged_creature"]
+      "enum": ["static_prop", "hero_prop", "weapon", "building_module", "rigged_biped", "rigged_creature"]
+    },
+    "weapon_grip_ratio": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 0.5,
+      "default": 0.18,
+      "description": "For kind=weapon: grip center distance from pommel end as fraction of total length (origin is placed here)"
+    },
+    "weapon_force_flip": {
+      "type": "boolean",
+      "default": false,
+      "description": "For kind=weapon: force 180-deg flip along weapon main axis after auto-orientation"
     },
     "target_engine": {
       "type": "string",

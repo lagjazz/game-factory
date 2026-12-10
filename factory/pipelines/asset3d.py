@@ -10,7 +10,12 @@ from factory.config import PATHS
 from factory.qa.gate_3d import evaluate_3d_asset
 from factory.qa.visual_critic import critique_render
 from factory.registry.manifest import AssetRegistry
-from factory.workers.blender_worker import bake_high_to_low, normalize_glb, render_contact_sheet
+from factory.workers.blender_worker import (
+    bake_high_to_low,
+    canonicalize_weapon_glb,
+    normalize_glb,
+    render_contact_sheet,
+)
 from factory.workers.compress_worker import compress_for_godot, compress_for_threejs
 from factory.workers.generate_worker import generate_3d_from_image
 from factory.workers.mesh_worker import (
@@ -81,10 +86,21 @@ def process_3d_asset(spec: dict, work_root: Path | None = None) -> dict:
         log["steps"]["retopo"] = retopo_quadwild(cur_mesh, qw_out)
         cur_mesh = qw_out
 
-    # 3. Normalize (ground pivot Z=0, center XY, real-world height)
+    # 3. Normalize (weapons use grip-centered canonicalization; other assets use ground pivot Z=0)
     target_h = float(spec.get("target_height_m", 1.78))
+    is_weapon = spec.get("kind") == "weapon"
     norm_out = stage_dir / f"{asset_id}_normalized.glb"
-    log["steps"]["normalize"] = normalize_glb(cur_mesh, norm_out, target_height_m=target_h)
+    if is_weapon:
+        log["steps"]["normalize"] = canonicalize_weapon_glb(
+            cur_mesh,
+            norm_out,
+            target_length_m=target_h,
+            grip_ratio=float(spec.get("weapon_grip_ratio", 0.18)),
+            auto_orient=True,
+            force_flip=bool(spec.get("weapon_force_flip", False)),
+        )
+    else:
+        log["steps"]["normalize"] = normalize_glb(cur_mesh, norm_out, target_height_m=target_h)
     cur_mesh = norm_out
 
     # 3b. Optional High-to-Low Cycles Cage Bake (QSLIM + xatlas UV + Normal/BaseColor/Roughness)
@@ -152,6 +168,7 @@ def process_3d_asset(spec: dict, work_root: Path | None = None) -> dict:
         target_height_m=target_h,
         require_rig=require_rig,
         require_uv=(repair_mode in {"none", "light_clean"} and retopo_mode != "quadwild"),
+        is_weapon=is_weapon,
     )
     sheet_png = qa_dir / f"{asset_id}_qa.png"
     # Render cur_mesh (pre-KTX2 PNG textures) because Blender's glTF importer does not decode KTX2

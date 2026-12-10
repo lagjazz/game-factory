@@ -309,3 +309,54 @@ def build_ue5_package(uproject: Path, out_dir: Path, platform: str = "Linux", co
         "log": str(log_file),
         "elapsed_s": round(time.time() - t0, 2),
     }
+
+
+def ue5_canonical_weapon_attach_snippet() -> str:
+    """Return a reusable UE 5.8 Python helper snippet that attaches any canonical weapon
+    (origin = grip center, +Z = blade/head tip) onto a character's RightHand bone using
+    skeleton-derived palm center + thumb-side vector (Index1 - Pinky1) with KEEP_WORLD scale,
+    and runs Gate 3.5 math verification (grip_error_cm <= 8cm, dot(blade, thumb) >= 0.30).
+    """
+    return '''
+def gf_attach_canonical_weapon(char_actor, weapon_sm_asset, weapon_label, hand_bone="mixamorig_RightHand",
+                               index_bone="mixamorig_RightHandIndex1", pinky_bone="mixamorig_RightHandPinky1",
+                               middle_bone="mixamorig_RightHandMiddle1", weapon_scale=1.0):
+    """Attach a canonical weapon (origin=grip, +Z=blade tip) cleanly into the character's right fist."""
+    import math, unreal
+    comp = char_actor.skeletal_mesh_component
+    w_actor = unreal.EditorLevelLibrary.spawn_actor_from_class(
+        unreal.StaticMeshActor, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
+    )
+    w_actor.set_actor_label(weapon_label)
+    w_actor.set_mobility(unreal.ComponentMobility.MOVABLE)
+    w_actor.static_mesh_component.set_static_mesh(weapon_sm_asset)
+    w_actor.set_actor_scale3d(unreal.Vector(weapon_scale, weapon_scale, weapon_scale))
+    # KEEP_WORLD on scale prevents inheriting character skeletal scale (eliminates giant-weapon bug)
+    w_actor.attach_to_component(
+        comp,
+        hand_bone,
+        unreal.AttachmentRule.SNAP_TO_TARGET,
+        unreal.AttachmentRule.SNAP_TO_TARGET,
+        unreal.AttachmentRule.KEEP_WORLD,
+        False,
+    )
+    # Derive palm center & forward thumb-side axis directly from hand finger bones
+    p_wrist = comp.get_socket_location(hand_bone)
+    p_idx   = comp.get_socket_location(index_bone)
+    p_pinky = comp.get_socket_location(pinky_bone)
+    p_mid   = comp.get_socket_location(middle_bone)
+    palm_world = (p_wrist + p_mid) * 0.5
+    thumb_dir_world = (p_idx - p_pinky).normal()
+    # Align weapon +Z (blade tip) to thumb_dir_world (forward sword/axe grip, never reverse dagger grip)
+    hand_rot = comp.get_socket_rotation(hand_bone)
+    blade_world_rot = unreal.MathLibrary.make_rot_from_z(thumb_dir_world)
+    w_actor.set_actor_location_and_rotation(palm_world, blade_world_rot, False, False)
+
+    # Gate 3.5 deterministic math verification
+    w_origin = w_actor.get_actor_location()
+    w_up = w_actor.get_actor_up_vector().normal()
+    grip_err = (w_origin - palm_world).length()
+    thumb_dot = w_up.dot(thumb_dir_world)
+    return w_actor, {"grip_error_cm": round(grip_err, 2), "thumb_dot": round(thumb_dot, 3),
+                     "passed": grip_err <= 8.0 and thumb_dot >= 0.30}
+'''

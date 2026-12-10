@@ -12,6 +12,7 @@ def evaluate_3d_asset(
     target_height_m: float | None = None,
     require_rig: bool = False,
     require_uv: bool = True,
+    is_weapon: bool = False,
 ) -> dict:
     """Run hard objective QA gates on a 3D GLB asset."""
     metrics = inspect_glb_blender(glb_path)
@@ -45,11 +46,21 @@ def evaluate_3d_asset(
             err <= 0.05,
             f"height={metrics['height_m']}m vs target={target_height_m}m (err={err*100:.1f}%)",
         )
-        add_check(
-            "ground_pivot_z0",
-            abs(metrics["min_z_m"]) <= 0.05,
-            f"min_z={metrics['min_z_m']}m",
-        )
+        if is_weapon:
+            # Canonical weapon contract: origin (0,0,0) is at the grip handle,
+            # pommel extends into -Z (min_z < -0.04m), blade/head extends into +Z (max_z > 40% length).
+            max_z = metrics["min_z_m"] + metrics["height_m"]
+            add_check(
+                "weapon_grip_origin_contract",
+                metrics["min_z_m"] <= -0.04 and max_z >= target_height_m * 0.40,
+                f"min_z={metrics['min_z_m']}m (pommel), max_z={round(max_z, 4)}m (tip/head); origin must sit inside grip",
+            )
+        else:
+            add_check(
+                "ground_pivot_z0",
+                abs(metrics["min_z_m"]) <= 0.05,
+                f"min_z={metrics['min_z_m']}m",
+            )
 
     if require_rig:
         add_check("has_armature", metrics["armatures"] >= 1, f"armatures={metrics['armatures']}")
@@ -79,4 +90,68 @@ def evaluate_3d_asset(
         "status": "FAIL" if hard_fail else ("PASS_WITH_WARNINGS" if warns else "PASS"),
         "checks": checks,
         "metrics": metrics,
+    }
+
+
+def evaluate_weapon_grip_gate(
+    weapon_grip_world_cm: tuple[float, float, float],
+    palm_center_world_cm: tuple[float, float, float],
+    blade_dir_world: tuple[float, float, float],
+    thumb_dir_world: tuple[float, float, float],
+    weapon_length_cm: float,
+    expected_length_cm: float,
+    max_grip_error_cm: float = 8.0,
+    min_thumb_dot: float = 0.30,
+) -> dict:
+    """Gate 3.5 — Deterministic math contract for weapon-in-hand attachment across UE5/Godot/Three.js.
+
+    Rejects:
+    - Floating weapons or gripping the blade instead of the hilt (`grip_error_cm >= max_grip_error_cm`)
+    - Reverse / icepick dagger grips where blade points away from thumb (`thumb_dot < min_thumb_dot`)
+    - Oversized giant-weapon scale inheritance bugs (`length_ratio` outside [0.85, 1.15])
+    """
+    import math
+
+    dx = weapon_grip_world_cm[0] - palm_center_world_cm[0]
+    dy = weapon_grip_world_cm[1] - palm_center_world_cm[1]
+    dz = weapon_grip_world_cm[2] - palm_center_world_cm[2]
+    grip_error_cm = math.sqrt(dx * dx + dy * dy + dz * dz)
+
+    def _norm(v: tuple[float, float, float]) -> tuple[float, float, float]:
+        n = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+        return (v[0] / n, v[1] / n, v[2] / n) if n > 1e-6 else (0.0, 0.0, 0.0)
+
+    b = _norm(blade_dir_world)
+    t = _norm(thumb_dir_world)
+    thumb_dot = b[0] * t[0] + b[1] * t[1] + b[2] * t[2]
+    length_ratio = weapon_length_cm / max(expected_length_cm, 1e-6)
+
+    checks = [
+        {
+            "name": "grip_in_palm_distance",
+            "passed": grip_error_cm <= max_grip_error_cm,
+            "severity": "ERROR",
+            "detail": f"grip_error={grip_error_cm:.2f}cm (max={max_grip_error_cm:.1f}cm)",
+        },
+        {
+            "name": "forward_thumb_grip_alignment",
+            "passed": thumb_dot >= min_thumb_dot,
+            "severity": "ERROR",
+            "detail": f"dot(blade_dir, thumb_dir)={thumb_dot:.3f} (min={min_thumb_dot:.2f}; negative = reverse dagger grip)",
+        },
+        {
+            "name": "physical_weapon_scale_ratio",
+            "passed": 0.85 <= length_ratio <= 1.15,
+            "severity": "ERROR",
+            "detail": f"len={weapon_length_cm:.1f}cm vs expected={expected_length_cm:.1f}cm (ratio={length_ratio:.2f})",
+        },
+    ]
+    hard_fail = any(not c["passed"] for c in checks)
+    return {
+        "status": "FAIL" if hard_fail else "PASS",
+        "passed": not hard_fail,
+        "grip_error_cm": round(grip_error_cm, 2),
+        "thumb_dot": round(thumb_dot, 3),
+        "length_ratio": round(length_ratio, 3),
+        "checks": checks,
     }
