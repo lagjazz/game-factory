@@ -1028,6 +1028,39 @@ for act in list(bpy.data.actions):
     post_min_z = min(eval_mesh_z_range(fi)[0] for fi in sample_frames)
     post_max_z = max(eval_mesh_z_range(fi)[1] for fi in sample_frames)
 
+    # Auto-detect & auto-reverse backward-walking (moonwalk) locomotion clips!
+    # Physics law: during stance phase (foot planted near ground), forward walk moves planted foot BACKWARD relative to Hips.
+    auto_reversed = False
+    if act.name.lower() in ("walk", "run") and f_end > f_start + 4:
+        lf_pb = next((pb for pb in arm.pose.bones if pb.name.lower().endswith("leftfoot")), None)
+        hp_pb_w = arm.pose.bones.get(hips_name) if hips_name else None
+        if lf_pb and hp_pb_w:
+            f_samples = []
+            for fi in range(f_start, f_end + 1):
+                bpy.context.scene.frame_set(fi)
+                deps.update()
+                p_lf = arm.matrix_world @ lf_pb.head
+                p_hp = arm.matrix_world @ hp_pb_w.head
+                f_samples.append((-(p_lf.y - p_hp.y), p_lf.z))
+            zs_lf = [s[1] for s in f_samples]
+            z_thresh = min(zs_lf) + (max(zs_lf) - min(zs_lf)) * 0.30
+            stance_deltas = [
+                f_samples[i + 1][0] - f_samples[i][0]
+                for i in range(len(f_samples) - 1)
+                if f_samples[i][1] <= z_thresh and f_samples[i + 1][1] <= z_thresh
+            ]
+            if stance_deltas and (sum(stance_deltas) / len(stance_deltas)) > 0.002:
+                # Planted foot moves forward -> clip is a backward walk! Reverse all F-curves in-place!
+                for fc in get_action_fcurves(act):
+                    kps = fc.keyframe_points
+                    vals = [(f_start + f_end - kp.co.x, kp.co.y) for kp in kps]
+                    vals.sort(key=lambda pair: pair[0])
+                    for kp, (nx, ny) in zip(kps, vals):
+                        kp.co.x = nx
+                        kp.co.y = ny
+                    fc.update()
+                auto_reversed = True
+
     # Auto-measure exact forward blade-tip peak contact timestamp & reach (so Hitstop NEVER freezes behind the back!)
     peak_contact_s = 0.0
     peak_fwd_m = 0.0
@@ -1058,6 +1091,7 @@ for act in list(bpy.data.actions):
         "post_height_m": round(post_max_z - post_min_z, 4),
         "peak_contact_sec": round(peak_contact_s, 3),
         "peak_forward_reach_m": round(peak_fwd_m, 3),
+        "auto_reversed_locomotion": auto_reversed,
     }
 
 # Export clean canonical animated GLB

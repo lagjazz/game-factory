@@ -128,3 +128,74 @@ def evaluate_combat_collision_gate(
         "passed": not hard_fail,
         "checks": checks,
     }
+
+
+def evaluate_sequence_integrity_gate(
+    clip_durations: dict[str, float],
+    peak_contacts: dict[str, float],
+    anim_sections: list[dict],
+    position_keys: list[tuple[float, float]],
+) -> dict:
+    """Gate 4-Sequence — Rejects truncated swings, idle/guard foot-sliding, and behind-back hitstop freezes.
+
+    anim_sections: [{"t0": float, "t1": float, "clip": str, "rate": float, "offset": float}, ...]
+    position_keys: [(t_sec, world_x_cm), ...] sorted by time
+    """
+    checks: list[dict] = []
+
+    def _x_at(t: float) -> float:
+        if not position_keys:
+            return 0.0
+        if t <= position_keys[0][0]:
+            return position_keys[0][1]
+        for i in range(len(position_keys) - 1):
+            t0, x0 = position_keys[i]
+            t1, x1 = position_keys[i + 1]
+            if t0 <= t <= t1 and t1 > t0:
+                return x0 + (x1 - x0) * ((t - t0) / (t1 - t0))
+        return position_keys[-1][1]
+
+    # Rule A: No foot-sliding during idle/guard
+    max_idle_slide = 0.0
+    for s in anim_sections:
+        if s["clip"] in ("idle", "guard"):
+            slide = abs(_x_at(s["t1"]) - _x_at(s["t0"]))
+            max_idle_slide = max(max_idle_slide, slide)
+    checks.append({
+        "name": "no_idle_guard_foot_sliding",
+        "passed": max_idle_slide <= 6.0,
+        "severity": "ERROR",
+        "detail": f"max_slide_during_idle_guard={max_idle_slide:.1f}cm (max=6.0cm)",
+    })
+
+    # Rule B: Hitstop freezes must align with Blender-measured forward peak_contact_sec (within +-0.15s)
+    bad_hitstops = []
+    for s in anim_sections:
+        if abs(s.get("rate", 1.0)) <= 0.08 and s["clip"] in peak_contacts:
+            err = abs(s.get("offset", 0.0) - peak_contacts[s["clip"]])
+            if err > 0.15:
+                bad_hitstops.append(f"{s['clip']}@{s.get('offset',0):.2f}s vs peak {peak_contacts[s['clip']]:.2f}s")
+    checks.append({
+        "name": "hitstop_at_forward_peak_contact",
+        "passed": len(bad_hitstops) == 0,
+        "severity": "ERROR",
+        "detail": "all aligned" if not bad_hitstops else f"misaligned: {', '.join(bad_hitstops)}",
+    })
+
+    # Rule C: Follow-through sections after hitstop must complete >= 85% of clip duration (no abrupt truncation)
+    truncated = []
+    for s in anim_sections:
+        if s["clip"] in ("attack", "heavy") and s.get("rate", 1.0) >= 0.5 and s.get("offset", 0.0) > 0.0:
+            dur = clip_durations.get(s["clip"], 0.0)
+            reached = s["offset"] + (s["t1"] - s["t0"]) * s["rate"]
+            if dur > 0.1 and reached < dur * 0.85:
+                truncated.append(f"{s['clip']} reached {reached:.2f}s/{dur:.2f}s")
+    checks.append({
+        "name": "no_truncated_attack_followthrough",
+        "passed": len(truncated) == 0,
+        "severity": "ERROR",
+        "detail": "all complete" if not truncated else f"truncated: {', '.join(truncated)}",
+    })
+
+    hard_fail = any(not c["passed"] for c in checks)
+    return {"status": "FAIL" if hard_fail else "PASS", "passed": not hard_fail, "checks": checks}
