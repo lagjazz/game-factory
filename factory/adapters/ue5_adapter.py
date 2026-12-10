@@ -340,23 +340,26 @@ def gf_attach_canonical_weapon(char_actor, weapon_sm_asset, weapon_label, hand_b
         unreal.AttachmentRule.KEEP_WORLD,
         False,
     )
-    # Derive palm center & forward thumb-side axis directly from hand finger bones
+    # Derive palm center, forward thumb-side axis (+Z), AND tiger's-mouth cutting-edge axis (+X) from finger bones
     p_wrist = comp.get_socket_location(hand_bone)
     p_idx   = comp.get_socket_location(index_bone)
     p_pinky = comp.get_socket_location(pinky_bone)
     p_mid   = comp.get_socket_location(middle_bone)
     palm_world = (p_wrist + p_mid) * 0.5
     thumb_dir_world = (p_idx - p_pinky).normal()
-    # Align weapon +Z (blade tip) to thumb_dir_world (forward sword/axe grip, never reverse dagger grip)
-    hand_rot = comp.get_socket_rotation(hand_bone)
-    blade_world_rot = unreal.MathLibrary.make_rot_from_z(thumb_dir_world)
+    tiger_mouth_dir = (p_idx - p_wrist).normal()
+    # Lock BOTH +Z (pommel->tip along thumb) AND +X (cutting edge out tiger's mouth) with make_rot_from_zx!
+    blade_world_rot = unreal.MathLibrary.make_rot_from_zx(thumb_dir_world, tiger_mouth_dir)
     w_actor.set_actor_location_and_rotation(palm_world, blade_world_rot, False, False)
 
-    # Gate 3.5 deterministic math verification
+    # Gate 3.5 deterministic math verification (position + thumb axis + cutting-edge axis)
     w_origin = w_actor.get_actor_location()
     w_up = w_actor.get_actor_up_vector().normal()
+    w_fwd = w_actor.get_actor_forward_vector().normal()
     grip_err = (w_origin - palm_world).length()
     thumb_dot = w_up.dot(thumb_dir_world)
+    edge_dot = w_fwd.dot(tiger_mouth_dir)
     return w_actor, {"grip_error_cm": round(grip_err, 2), "thumb_dot": round(thumb_dot, 3),
-                     "passed": grip_err <= 8.0 and thumb_dot >= 0.30}
+                     "edge_dot": round(edge_dot, 3),
+                     "passed": grip_err <= 8.0 and thumb_dot >= 0.30 and edge_dot >= 0.30}
 '''

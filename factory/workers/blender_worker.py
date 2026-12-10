@@ -765,6 +765,35 @@ for o in meshes:
 bpy.context.view_layer.update()
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
+# 3b. Align weapon blade/cutting-edge plane to XZ and ensure asymmetric cutting edge points +X (tiger's mouth forward!)
+pts = all_world_verts()
+zmin_c, zmax_c = min(p.z for p in pts), max(p.z for p in pts)
+head_pts = [p for p in pts if p.z > zmin_c + 0.65 * (zmax_c - zmin_c)] or pts
+hx_ext = max(p.x for p in head_pts) - min(p.x for p in head_pts)
+hy_ext = max(p.y for p in head_pts) - min(p.y for p in head_pts)
+edge_yaw_deg = 0.0
+if hy_ext > hx_ext * 1.15:
+    for o in meshes:
+        o.rotation_mode = "XYZ"
+        o.rotation_euler = Euler((0.0, 0.0, math.pi / 2.0), 'XYZ')
+    bpy.context.view_layer.update()
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    edge_yaw_deg += 90.0
+    pts = all_world_verts()
+    head_pts = [p for p in pts if p.z > zmin_c + 0.65 * (zmax_c - zmin_c)] or pts
+
+h_min_x = min(p.x for p in head_pts)
+h_max_x = max(p.x for p in head_pts)
+# For single-edged / asymmetric heads (axes, cleavers, halberds), the cutting edge extends further from shaft.
+# Ensure that heavier/wider cutting edge always points toward +X!
+if abs(h_min_x) > abs(h_max_x) * 1.12:
+    for o in meshes:
+        o.rotation_mode = "XYZ"
+        o.rotation_euler = Euler((0.0, 0.0, math.pi), 'XYZ')
+    bpy.context.view_layer.update()
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    edge_yaw_deg += 180.0
+
 # 4. Compute final contract stats & export
 pts = all_world_verts()
 total_verts = sum(len(o.data.vertices) for o in meshes)

@@ -102,6 +102,8 @@ def evaluate_weapon_grip_gate(
     expected_length_cm: float,
     max_grip_error_cm: float = 8.0,
     min_thumb_dot: float = 0.30,
+    edge_dir_world: tuple[float, float, float] | None = None,
+    tiger_mouth_dir_world: tuple[float, float, float] | None = None,
 ) -> dict:
     """Gate 3.5 — Deterministic math contract for weapon-in-hand attachment across UE5/Godot/Three.js.
 
@@ -146,6 +148,18 @@ def evaluate_weapon_grip_gate(
             "detail": f"len={weapon_length_cm:.1f}cm vs expected={expected_length_cm:.1f}cm (ratio={length_ratio:.2f})",
         },
     ]
+    if edge_dir_world is not None and tiger_mouth_dir_world is not None:
+        e = _norm(edge_dir_world)
+        tm = _norm(tiger_mouth_dir_world)
+        edge_dot = e[0] * tm[0] + e[1] * tm[1] + e[2] * tm[2]
+        checks.append(
+            {
+                "name": "forward_cutting_edge_alignment",
+                "passed": edge_dot >= min_thumb_dot,
+                "severity": "ERROR",
+                "detail": f"dot(edge_dir, tiger_mouth_dir)={edge_dot:.3f} (min={min_thumb_dot:.2f}; negative = backward-facing axe/blade edge)",
+            }
+        )
     hard_fail = any(not c["passed"] for c in checks)
     return {
         "status": "FAIL" if hard_fail else "PASS",
