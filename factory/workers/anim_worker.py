@@ -148,15 +148,23 @@ for clip_name, fbx_path in clips_map.items():
     fend = max(fstart + 1, int(round(src_act.frame_range[1])))
 
     # Map source bones -> target bones and precompute world-space rest matrices
+    # Plus minimum-arc swing quaternion Q_align (tgt_rest_Y -> src_rest_Y) so A-pose/pre-bent
+    # targets (e.g. MIA v2) match T-pose Mixamo animations 1:1 without double-bending arms into torso!
     src_mw3 = src_arm.matrix_world.to_3x3().normalized()
     bone_pairs = []  # (src_name, tgt_name, src_parent_name_or_None)
     src_rest_w_inv = {}
+    q_align_w = {}
     mapped_src_set = set()
     for sb in src_arm.data.bones:
         mapped = target_bones.get(sb.name) or target_bones_stripped.get(sb.name.replace("mixamorig:", "").lower())
         if mapped:
             mapped_src_set.add(sb.name)
-            src_rest_w_inv[sb.name] = (src_mw3 @ sb.matrix_local.to_3x3()).normalized().inverted()
+            src_w = (src_mw3 @ sb.matrix_local.to_3x3()).normalized()
+            src_rest_w_inv[sb.name] = src_w.inverted()
+            # Compute minimum-arc swing aligning target bone +Y to source bone +Y in world space
+            src_y = (src_w @ Vector((0.0, 1.0, 0.0))).normalized()
+            tgt_y = (tgt_rest_w[mapped] @ Vector((0.0, 1.0, 0.0))).normalized()
+            q_align_w[sb.name] = tgt_y.rotation_difference(src_y).to_matrix()
 
     for sb in src_arm.data.bones:
         if sb.name not in mapped_src_set:
@@ -187,12 +195,13 @@ for clip_name, fbx_path in clips_map.items():
 
     for fr in frames:
         scene.frame_set(fr)
-        # Compute world-space delta rotation dW[s] = W_src_pose[s] @ W_src_rest[s]^(-1)
+        # Compute world-space effective delta: first align target A-pose bone direction to source T-pose (q_align_w),
+        # then apply source pose delta (w_pose @ src_rest_w_inv). Eliminates double-bent spastic arms & self-slashing!
         dW = {}
         for s_name, _, _ in bone_pairs:
             spb = src_arm.pose.bones[s_name]
             w_pose = (src_mw3 @ spb.matrix.to_3x3()).normalized()
-            dW[s_name] = w_pose @ src_rest_w_inv[s_name]
+            dW[s_name] = (w_pose @ src_rest_w_inv[s_name]) @ q_align_w[s_name]
 
         for s_name, t_name, sp_name in bone_pairs:
             if sp_name is not None:
