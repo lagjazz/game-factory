@@ -155,3 +155,28 @@ def evaluate_weapon_grip_gate(
         "length_ratio": round(length_ratio, 3),
         "checks": checks,
     }
+
+
+def evaluate_character_grounding_gate(
+    lowest_boot_sole_z_cm: float,
+    floor_top_z_cm: float,
+    max_tolerance_cm: float = 3.0,
+) -> dict:
+    """Gate 3.5 — Hard grounding assertion for animated characters (rejects floating or sunk boots)."""
+    err_cm = lowest_boot_sole_z_cm - floor_top_z_cm
+    passed = abs(err_cm) <= max_tolerance_cm
+    state = "FLUSH" if passed else ("FLOATING" if err_cm > 0 else "SUNK")
+    return {
+        "status": "PASS" if passed else "FAIL",
+        "passed": passed,
+        "state": state,
+        "error_cm": round(err_cm, 2),
+        "checks": [
+            {
+                "name": "character_boot_sole_grounding",
+                "passed": passed,
+                "severity": "ERROR",
+                "detail": f"boot_sole_z={lowest_boot_sole_z_cm:.2f}cm vs floor={floor_top_z_cm:.2f}cm (err={err_cm:+.2f}cm, {state})",
+            }
+        ],
+    }

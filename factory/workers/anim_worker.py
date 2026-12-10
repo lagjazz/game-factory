@@ -344,6 +344,16 @@ def pack_mixamo_animations(
         if proc.returncode != 0 or not rep_p.exists():
             raise RuntimeError(f"anim_worker pack failed:\n{(proc.stdout + proc.stderr)[-2500:]}")
         data = json.loads(rep_p.read_text(encoding="utf-8"))
+        # Enforce Animated Character Canonical Contract (per-clip boot-sole Z=0 + forearm twist clamp + PNG)
+        try:
+            from factory.workers.blender_worker import canonicalize_animated_character_glb
+            canon_tmp = td_p / "canonical_anim.glb"
+            canon_rep = canonicalize_animated_character_glb(dst_glb, canon_tmp, target_height_m=1.75)
+            import shutil
+            shutil.copy2(canon_tmp, dst_glb)
+            data["canonical_grounding"] = canon_rep
+        except Exception as exc:
+            data["canonical_grounding_warning"] = str(exc)
         data["elapsed_s"] = round(time.time() - t0, 2)
         data["license_tier"] = "commercial_safe"
         return data

@@ -699,6 +699,7 @@ elif longest_axis == 1:
 
 if longest_axis != 2:
     for o in meshes:
+        o.rotation_mode = "XYZ"
         o.rotation_euler = rot_align
     bpy.context.view_layer.update()
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
@@ -731,7 +732,7 @@ upper_mid_mean = sum(widths[10:18]) / 8.0
 
 auto_flipped = False
 if auto_orient:
-    # Sword/dagger signature: crossguard spike at upper half (12..17) with thicker blade below
+    # Sword/dagger signature: crossguard spike in upper half (12..17) with thicker blade below
     if 12 <= i_max <= 17 and lower_mid_mean >= 0.25 * max_w:
         auto_flipped = True
     # Axe/hammer/mace signature: heavy head at bottom (0..6) with thin handle above
@@ -741,6 +742,7 @@ if auto_orient:
 do_flip = auto_flipped ^ force_flip
 if do_flip:
     for o in meshes:
+        o.rotation_mode = "XYZ"
         o.rotation_euler = Euler((math.pi, 0.0, 0.0), 'XYZ')
     bpy.context.view_layer.update()
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
@@ -834,6 +836,219 @@ def canonicalize_weapon_glb(
                 "true" if force_flip else "false",
                 str(report_path),
             ],
+        )
+        return json.loads(report_path.read_text(encoding="utf-8"))
+    finally:
+        report_path.unlink(missing_ok=True)
+
+
+_CANONICALIZE_ANIM_CHAR_SCRIPT = textwrap.dedent("""
+import bpy, sys, json, math, os, tempfile
+from mathutils import Vector, Quaternion
+
+argv = sys.argv[sys.argv.index("--") + 1:]
+src, dst = argv[0], argv[1]
+target_h = float(argv[2])
+report_path = argv[3]
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=src)
+
+arms = [o for o in bpy.context.scene.objects if o.type == "ARMATURE"]
+all_meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+if not arms or not all_meshes:
+    raise RuntimeError("canonicalize_animated_character_glb requires ARMATURE + MESH")
+
+arm = arms[0]
+# Filter strictly to skinned meshes driven by the armature (ignore any stray helper/cube meshes)
+meshes = [m for m in all_meshes if m.find_armature() == arm] or [all_meshes[0]]
+deps = bpy.context.evaluated_depsgraph_get()
+
+def bind_action(act):
+    arm.animation_data_create()
+    arm.animation_data.action = act
+    if hasattr(act, "slots") and len(act.slots) > 0 and hasattr(arm.animation_data, "action_slot"):
+        arm.animation_data.action_slot = act.slots[0]
+
+# 1. Convert any packed WebP images to PNG so UE5 Interchange & Godot both import cleanly
+tmpd = tempfile.mkdtemp(prefix="gf_char_png_")
+for idx, img in enumerate(bpy.data.images):
+    if img.packed_file or img.has_data:
+        try:
+            outp = os.path.join(tmpd, f"tex_{idx}.png")
+            img.filepath_raw = outp
+            img.file_format = "PNG"
+            img.save()
+            img.filepath = outp
+            img.reload()
+            img.pack()
+        except Exception:
+            pass
+
+def eval_mesh_z_range(frame_i):
+    bpy.context.scene.frame_set(int(frame_i))
+    deps.update()
+    zmin, zmax = 1e9, -1e9
+    for m in meshes:
+        ev = m.evaluated_get(deps)
+        me = ev.to_mesh()
+        mw = ev.matrix_world
+        for v in me.vertices:
+            z = (mw @ v.co).z
+            if z < zmin: zmin = z
+            if z > zmax: zmax = z
+        ev.to_mesh_clear()
+    return zmin, zmax
+
+# 2. Compute true standing height (prefer 'idle' clip, else rest pose)
+arm.animation_data_create()
+idle_act = bpy.data.actions.get("idle") or (bpy.data.actions[0] if bpy.data.actions else None)
+if idle_act:
+    bind_action(idle_act)
+    f0 = int(idle_act.frame_range[0])
+    z0, z1 = eval_mesh_z_range(f0)
+else:
+    z0, z1 = eval_mesh_z_range(1)
+
+cur_h = max(z1 - z0, 1e-4)
+scale_f = target_h / cur_h
+
+# Apply uniform scale cleanly to Armature (zero out Armature location so Z=0 is world floor!)
+arm.scale = (arm.scale.x * scale_f, arm.scale.y * scale_f, arm.scale.z * scale_f)
+arm.location = (0.0, 0.0, 0.0)
+bpy.context.view_layer.update()
+
+# 3. Find Hips bone name & per-clip boot-sole grounding + forearm twist clamp
+hips_name = None
+for pb in arm.pose.bones:
+    if pb.name.lower().endswith("hips"):
+        hips_name = pb.name
+        break
+
+def get_action_fcurves(act):
+    # Blender 5.x layered actions vs legacy fcurves compatibility
+    if hasattr(act, "fcurves") and act.fcurves is not None:
+        return act.fcurves
+    fcs = []
+    if hasattr(act, "layers"):
+        for layer in act.layers:
+            for strip in layer.strips:
+                if hasattr(strip, "channelbags"):
+                    for bag in strip.channelbags:
+                        fcs.extend(bag.fcurves)
+    return fcs
+
+clip_reports = {}
+clamped_twists = 0
+
+for act in list(bpy.data.actions):
+    bind_action(act)
+    f_start, f_end = int(act.frame_range[0]), int(act.frame_range[1])
+    sample_frames = [f_start] if act.name == "death" else sorted(set([
+        f_start,
+        f_start + max(1, (f_end - f_start) // 4),
+        (f_start + f_end) // 2,
+        f_start + max(1, 3 * (f_end - f_start) // 4),
+    ]))
+    # Measure lowest boot-sole Z across sampled frames
+    min_z_clip = min(eval_mesh_z_range(fi)[0] for fi in sample_frames)
+
+    # Shift Hips location F-curve in bone-local space so boot soles touch Z = 0.000m!
+    # Determine which local axis of Hips aligns with world +Z
+    if hips_name:
+        pb = arm.pose.bones[hips_name]
+        # bone_world_mat.to_3x3() already includes arm.scale, so inv_rot maps world meters directly to pose-bone local space
+        bone_world_mat = arm.matrix_world @ pb.bone.matrix_local
+        inv_rot = bone_world_mat.to_3x3().inverted()
+        delta_local = inv_rot @ Vector((0.0, 0.0, -min_z_clip))
+
+        fcs = get_action_fcurves(act)
+        loc_path = f'pose.bones["{hips_name}"].location'
+        loc_curves = {fc.array_index: fc for fc in fcs if fc.data_path == loc_path}
+        for axis_i in range(3):
+            if axis_i in loc_curves:
+                for kp in loc_curves[axis_i].keyframe_points:
+                    kp.co.y += delta_local[axis_i]
+                    kp.handle_left.y += delta_local[axis_i]
+                    kp.handle_right.y += delta_local[axis_i]
+                loc_curves[axis_i].update()
+
+        # Clamp extreme unphysical forearm twist (>105 deg) that causes wrung-towel arms in UE5/Godot
+        for bname in [pb.name for pb in arm.pose.bones if "forearm" in pb.name.lower()]:
+            q_path = f'pose.bones["{bname}"].rotation_quaternion'
+            q_curves = {fc.array_index: fc for fc in fcs if fc.data_path == q_path}
+            if len(q_curves) == 4:
+                n_keys = len(q_curves[0].keyframe_points)
+                for ki in range(n_keys):
+                    q = Quaternion((
+                        q_curves[0].keyframe_points[ki].co.y,
+                        q_curves[1].keyframe_points[ki].co.y,
+                        q_curves[2].keyframe_points[ki].co.y,
+                        q_curves[3].keyframe_points[ki].co.y,
+                    )).normalized()
+                    eul = q.to_euler("XYZ")
+                    if abs(eul.y) > math.radians(105.0):
+                        eul.y = math.copysign(math.radians(105.0), eul.y)
+                        q2 = eul.to_quaternion()
+                        for ci, val in enumerate((q2.w, q2.x, q2.y, q2.z)):
+                            q_curves[ci].keyframe_points[ki].co.y = val
+                        clamped_twists += 1
+                for fc in q_curves.values():
+                    fc.update()
+
+    post_min_z = min(eval_mesh_z_range(fi)[0] for fi in sample_frames)
+    post_max_z = max(eval_mesh_z_range(fi)[1] for fi in sample_frames)
+    clip_reports[act.name] = {
+        "pre_min_z_m": round(min_z_clip, 4),
+        "post_min_z_m": round(post_min_z, 4),
+        "post_height_m": round(post_max_z - post_min_z, 4),
+    }
+
+# Export clean canonical animated GLB
+bpy.ops.export_scene.gltf(
+    filepath=dst,
+    export_format="GLB",
+    export_image_format="AUTO",
+    export_yup=True,
+    export_animations=True,
+    export_skins=True,
+    export_nla_strips=True,
+)
+
+out = {
+    "src": src,
+    "dst": dst,
+    "target_height_m": target_h,
+    "scale_applied": round(scale_f, 5),
+    "hips_bone": hips_name,
+    "clamped_forearm_twist_keys": clamped_twists,
+    "clips": clip_reports,
+    "all_clips_grounded": all(abs(v["post_min_z_m"]) <= 0.03 for v in clip_reports.values()),
+}
+with open(report_path, "w", encoding="utf-8") as f:
+    json.dump(out, f, indent=2)
+print("CANONICAL_ANIM_CHAR_OK", json.dumps({"clips": len(clip_reports), "all_grounded": out["all_clips_grounded"], "clamped_twists": clamped_twists}))
+""")
+
+
+def canonicalize_animated_character_glb(
+    src_glb: Path,
+    dst_glb: Path,
+    target_height_m: float = 1.75,
+) -> dict:
+    """Enforce the Animated Character Canonical Contract:
+    - Exact physical standing height in meters
+    - Per-clip true boot-sole grounding (min_z == 0.000m across all clips via depsgraph skinned vertices)
+    - Forearm twist clamping (prevents wrung-towel arm deformities from A-pose/T-pose retargeting)
+    - PNG textures embedded (compatible with both UE5 Interchange and Godot)
+    """
+    dst_glb.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as rf:
+        report_path = Path(rf.name)
+    try:
+        _run_blender_script(
+            _CANONICALIZE_ANIM_CHAR_SCRIPT,
+            [str(src_glb), str(dst_glb), str(target_height_m), str(report_path)],
         )
         return json.loads(report_path.read_text(encoding="utf-8"))
     finally:
