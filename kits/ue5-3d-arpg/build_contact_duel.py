@@ -149,52 +149,57 @@ def add_anim_sections(binding, actor, schedule: list[tuple[float, float, object,
         sec.params = p
 
 
-# Hero (starts at -68cm, never closer than 128cm to Warden -> zero body penetration!)
-# Event 1 (1.45s): Weapon-vs-Weapon CLASH -> 90ms Hitstop FROZEN AT t=0.45s IMPACT POSE -> mutual recoil!
-# Event 2 (3.75s): Warden Heavy Axe HIT -> 90ms Hitstop FROZEN AT t=0.75s IMPACT POSE -> Hero knocked back!
-# Event 3 (6.55s): Hero Heavy Sword HIT -> 90ms Hitstop FROZEN AT t=0.75s IMPACT POSE -> follow-through from 0.75s!
+# Exact Blender-measured forward-reach contact timestamps (NEVER guess!):
+#   attack: peak forward reach = +1.35m at t=0.92s (at 0.45s sword is still behind back!)
+#   heavy : peak forward reach = +1.22m at t=1.17s (at 0.75s weapon is still behind back!)
+ATTACK_PEAK_S = 0.92
+HEAVY_PEAK_S  = 1.17
+
+# Event 1 (1.52s = 0.60 + 0.92): Weapon-vs-Weapon CLASH at +1.35m full forward reach -> 100ms Hitstop -> mutual recoil!
+# Event 2 (3.97s = 2.80 + 1.17): Warden Heavy Axe HIT at +1.22m full forward reach -> 100ms Hitstop -> Hero knockback!
+# Event 3 (6.77s = 5.60 + 1.17): Hero Heavy Sword HIT at +1.22m full forward reach -> 100ms Hitstop -> Warden knockback!
 hero_bind = key_actor_x(hero, -90.0, [
-    (0.0, -68.0), (1.45, -66.0), (1.55, -66.0), (1.85, -102.0),
-    (2.60, -68.0), (3.75, -68.0), (3.85, -68.0), (4.20, -112.0),
-    (5.20, -68.0), (6.55, -64.0), (6.65, -64.0), (7.20, -72.0),
-    (8.60, -68.0), (10.0, -68.0),
+    (0.0, -72.0), (1.52, -68.0), (1.62, -68.0), (1.95, -108.0),
+    (2.70, -72.0), (3.97, -72.0), (4.07, -72.0), (4.45, -116.0),
+    (5.50, -72.0), (6.77, -68.0), (6.87, -68.0), (7.45, -76.0),
+    (8.80, -72.0), (10.0, -72.0),
 ])
 add_anim_sections(hero_bind, hero, [
-    (0.0,  1.00, a_idle,   1.0,  0.00),
-    (1.00, 1.45, a_attack, 1.0,  0.00),
-    (1.45, 1.55, a_attack, 0.02, 0.45),   # 90ms Clash Hitstop FROZEN at exact 0.45s contact pose!
-    (1.55, 2.40, a_guard,  1.0,  0.00),   # Recoil into guard
-    (2.40, 3.75, a_guard,  1.0,  0.00),
-    (3.75, 3.85, a_hit,    0.02, 0.08),   # 90ms Impact Hitstop frozen on hit-start!
-    (3.85, 4.90, a_hit,    1.0,  0.08),   # Continue hit stagger seamlessly from 0.08s
-    (4.90, 5.80, a_idle,   1.0,  0.00),
-    (5.80, 6.55, a_heavy,  1.0,  0.00),
-    (6.55, 6.65, a_heavy,  0.02, 0.75),   # 90ms Heavy Hitstop FROZEN at exact 0.75s contact pose!
-    (6.65, 7.60, a_heavy,  1.0,  0.75),   # Resume follow-through seamlessly from 0.75s!
-    (7.60, 10.0, a_idle,   1.0,  0.00),
-])
-
-warden_bind = key_actor_x(warden, 90.0, [
-    (0.0, 68.0), (1.45, 66.0), (1.55, 66.0), (1.85, 102.0),
-    (2.60, 68.0), (3.75, 64.0), (3.85, 64.0), (4.40, 72.0),
-    (5.20, 68.0), (6.55, 68.0), (6.65, 68.0), (7.05, 115.0),
-    (8.60, 68.0), (10.0, 68.0),
-])
-add_anim_sections(warden_bind, warden, [
-    (0.0,  1.45, a_guard,  1.0,  0.00),
-    (1.45, 1.55, a_guard,  0.02, 0.45),   # 90ms Clash Hitstop FROZEN in guard!
-    (1.55, 2.40, a_hit,    0.9,  0.00),   # Recoil bounce
-    (2.40, 3.00, a_idle,   1.0,  0.00),
-    (3.00, 3.75, a_heavy,  1.0,  0.00),
-    (3.75, 3.85, a_heavy,  0.02, 0.75),   # 90ms Axe Hitstop FROZEN at exact 0.75s contact pose!
-    (3.85, 4.80, a_heavy,  1.0,  0.75),   # Resume follow-through seamlessly from 0.75s!
-    (4.80, 6.55, a_guard,  1.0,  0.00),
-    (6.55, 6.65, a_hit,    0.02, 0.08),   # 90ms Impact Hitstop frozen on hit-start!
-    (6.65, 7.80, a_hit,    1.0,  0.08),   # Continue stagger seamlessly from 0.08s
+    (0.00, 0.60, a_idle,   1.0,  0.00),
+    (0.60, 1.52, a_attack, 1.0,  0.00),
+    (1.52, 1.62, a_attack, 0.01, ATTACK_PEAK_S),  # 100ms Clash Hitstop at +1.35m FULL FORWARD REACH!
+    (1.62, 2.50, a_guard,  1.0,  0.00),           # Recoil into guard
+    (2.50, 3.97, a_guard,  1.0,  0.00),
+    (3.97, 4.07, a_hit,    0.01, 0.12),           # 100ms Impact Hitstop frozen on hit-start!
+    (4.07, 5.10, a_hit,    1.0,  0.12),           # Continue hit stagger seamlessly
+    (5.10, 5.60, a_idle,   1.0,  0.00),
+    (5.60, 6.77, a_heavy,  1.0,  0.00),
+    (6.77, 6.87, a_heavy,  0.01, HEAVY_PEAK_S),   # 100ms Heavy Hitstop at +1.22m FULL FORWARD REACH!
+    (6.87, 7.80, a_heavy,  1.0,  HEAVY_PEAK_S),   # Resume follow-through seamlessly from 1.17s!
     (7.80, 10.0, a_idle,   1.0,  0.00),
 ])
 
-# Key Clash/Impact Spark Burst at exact contact points (1.45s clash, 3.75s axe hit, 6.55s sword hit)
+warden_bind = key_actor_x(warden, 90.0, [
+    (0.0, 72.0), (1.52, 68.0), (1.62, 68.0), (1.95, 108.0),
+    (2.70, 72.0), (3.97, 68.0), (4.07, 68.0), (4.60, 76.0),
+    (5.50, 72.0), (6.77, 72.0), (6.87, 72.0), (7.25, 118.0),
+    (8.80, 72.0), (10.0, 72.0),
+])
+add_anim_sections(warden_bind, warden, [
+    (0.00, 1.52, a_guard,  1.0,  0.00),
+    (1.52, 1.62, a_guard,  0.01, 0.45),           # 100ms Clash Hitstop FROZEN in guard!
+    (1.62, 2.50, a_hit,    0.9,  0.00),           # Recoil bounce
+    (2.50, 2.80, a_idle,   1.0,  0.00),
+    (2.80, 3.97, a_heavy,  1.0,  0.00),
+    (3.97, 4.07, a_heavy,  0.01, HEAVY_PEAK_S),   # 100ms Axe Hitstop at +1.22m FULL FORWARD REACH!
+    (4.07, 5.00, a_heavy,  1.0,  HEAVY_PEAK_S),   # Resume follow-through seamlessly from 1.17s!
+    (5.00, 6.77, a_guard,  1.0,  0.00),
+    (6.77, 6.87, a_hit,    0.01, 0.12),           # 100ms Impact Hitstop frozen on hit-start!
+    (6.87, 8.00, a_hit,    1.0,  0.12),           # Continue stagger seamlessly
+    (8.00, 10.0, a_idle,   1.0,  0.00),
+])
+
+# Key Clash/Impact Spark Burst at exact measured contact frames (1.52s clash, 3.97s axe hit, 6.77s sword hit)
 sb = seq.add_possessable(spark_core)
 strack = sb.add_track(unreal.MovieScene3DTransformTrack)
 ssec = strack.add_section()
@@ -202,9 +207,9 @@ ssec.set_range(0, 300)
 sch = ssec.get_all_channels()
 
 spark_events = [
-    (1.45, 0.0, 178.0, 0.55),    # Center blade-vs-blade clash!
-    (3.75, -45.0, 162.0, 0.48),  # Axe hits Hero surface!
-    (6.55, 45.0, 165.0, 0.58),   # Greatsword hits Warden surface!
+    (1.52, 0.0,   160.0, 0.55),  # Center blade-vs-blade clash!
+    (3.97, -45.0, 155.0, 0.48),  # Axe hits Hero surface!
+    (6.77, 45.0,  155.0, 0.58),  # Greatsword hits Warden surface!
 ]
 def add_spark_key(t_s, x, z, sc_val):
     ft = unreal.FrameNumber(int(round(t_s * FPS)))
