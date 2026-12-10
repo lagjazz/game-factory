@@ -381,18 +381,20 @@ func _equip_weapon_glb(actor: Node3D, glb_path: String, flip_vertical: bool, bla
 
 	var wnode := _load_glb_node(glb_path)
 	if wnode != null:
-		# Normalize weapon height & place grip (~18% from pommel) at hand origin
+		# Detect canonical Game Factory weapons (origin already at grip: min_y < -0.04m, +Y = blade tip, +X = cutting edge)
 		var b := [1e9, -1e9]
 		_measure_y_bounds(wnode, Transform3D.IDENTITY, b)
 		var h := float(b[1]) - float(b[0])
 		if h > 0.05:
 			var sc := blade_len / h
 			wnode.scale *= sc
-		if flip_vertical:
-			wnode.rotation_degrees.z = 180.0
-			wnode.position.y = blade_len * 0.82
-		else:
-			wnode.position.y = -blade_len * 0.18
+		var is_canonical_weapon := (float(b[0]) < -0.04)
+		if not is_canonical_weapon:
+			if flip_vertical:
+				wnode.rotation_degrees.z = 180.0
+				wnode.position.y = blade_len * 0.82
+			else:
+				wnode.position.y = -blade_len * 0.18
 		pivot.add_child(wnode)
 
 	var base_m := Marker3D.new()
@@ -771,11 +773,11 @@ func _step_combat(dt: float, frame_idx: int) -> void:
 	##   - Light Slash: snappy 1.75x forward downward cut
 	##   - Heavy Cleave: slow coiled charge-up (0.58x + charge ring + BGM duck) -> explosive 2.1x forward smash + step-in lunge -> heavy 1.15x follow-through
 	##   - Real-time 3D blade ribbon trail turns ON ONLY at overhead peak -> sweeps 100% IN FRONT of hero!
-	if player_anim != null:
-		if clash_cooldown_t > 0.0:
+	if clash_cooldown_t > 0.0:
 		clash_cooldown_t = maxf(0.0, clash_cooldown_t - dt)
 	_enforce_capsule_separation()
-	if juice.is_actor_frozen(player):
+	if player_anim != null:
+		if juice.is_actor_frozen(player):
 			player_anim.speed_scale = 0.0
 		elif attack_state == "startup":
 			player_anim.speed_scale = 0.62 if attack_is_heavy else 1.75
