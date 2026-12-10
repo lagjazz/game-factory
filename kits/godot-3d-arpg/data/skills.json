@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "skills": {
+    "light_slash": {
+      "label": "Quick Slash",
+      "startup_s": 0.10,
+      "active_s": 0.12,
+      "recovery_s": 0.18,
+      "range_m": 1.65,
+      "arc_deg": 110.0,
+      "damage": 22,
+      "knockback": 3.2,
+      "juice_tier": "light",
+      "vfx_preset": "vfx.slash_arc",
+      "palette": "ember_blackbody"
+    },
+    "heavy_cleave": {
+      "label": "Sunfire Cleave",
+      "startup_s": 0.20,
+      "active_s": 0.14,
+      "recovery_s": 0.28,
+      "range_m": 1.85,
+      "arc_deg": 145.0,
+      "damage": 58,
+      "knockback": 6.8,
+      "juice_tier": "heavy",
+      "vfx_preset": "vfx.slash_arc",
+      "palette": "ember_blackbody"
+    }
+  }
+}

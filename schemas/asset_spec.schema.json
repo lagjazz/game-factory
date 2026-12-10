@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://game-factory.local/schemas/asset_spec.schema.json",
+  "title": "GameFactoryAssetSpec",
+  "type": "object",
+  "required": ["asset_id", "kind", "target_engine", "target_height_m", "tri_budget", "tex_size", "license_tier"],
+  "properties": {
+    "asset_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,63}$",
+      "description": "Unique snake_case asset identifier"
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["static_prop", "hero_prop", "building_module", "rigged_biped", "rigged_creature"]
+    },
+    "target_engine": {
+      "type": "string",
+      "enum": ["godot", "threejs", "both", "unity", "ue5"]
+    },
+    "source_mesh": {
+      "type": "string",
+      "description": "Path to raw input GLB/OBJ/FBX"
+    },
+    "source_image": {
+      "type": "string",
+      "description": "Optional path to concept image (auto-generates 3D mesh via category-routed generator)"
+    },
+    "generator": {
+      "type": "string",
+      "enum": ["auto", "espalier_21", "triposg_stage7", "trellis2_1024"],
+      "default": "auto"
+    },
+    "description": {
+      "type": "string",
+      "description": "Short human-readable description used by GPU1 VLM visual critic"
+    },
+    "bake_to_budget": {
+      "type": "boolean",
+      "default": false,
+      "description": "If true and static mesh exceeds tri_budget, auto-decimate + xatlas UV + Cycles Cage Bake"
+    },
+    "run_visual_critic": {
+      "type": "boolean",
+      "default": true
+    },
+    "target_height_m": {
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 100.0
+    },
+    "tri_budget": {
+      "type": "integer",
+      "minimum": 100,
+      "maximum": 150000
+    },
+    "tex_size": {
+      "type": "integer",
+      "enum": [256, 512, 1024, 2048, 4096]
+    },
+    "repair_mode": {
+      "type": "string",
+      "enum": ["none", "light_clean", "watertight_pymeshfix", "manifold3d"],
+      "default": "light_clean"
+    },
+    "retopo_mode": {
+      "type": "string",
+      "enum": ["none", "qslim_preserve_uv", "quadwild", "quadriflow"],
+      "default": "qslim_preserve_uv"
+    },
+    "generate_collider": {
+      "type": "boolean",
+      "default": true
+    },
+    "coacd_threshold": {
+      "type": "number",
+      "minimum": 0.01,
+      "maximum": 0.5,
+      "default": 0.08
+    },
+    "rig_backend": {
+      "type": "string",
+      "enum": ["none", "mia_v2", "skintokens", "mia_skintokens_hybrid", "unirig"],
+      "default": "none"
+    },
+    "sockets": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": []
+    },
+    "license_tier": {
+      "type": "string",
+      "enum": ["commercial_safe", "prototype_only", "requires_review"],
+      "default": "commercial_safe"
+    }
+  }
+}

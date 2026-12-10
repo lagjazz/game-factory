@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "stage_id": "crimson_crypt_2d",
+  "bg_color": "#161822",
+  "floor_color": "#3d332a",
+  "player_spawn": [460, 480],
+  "enemy_spawn": [640, 480],
+  "attack_damage": 35,
+  "hitstop_s": 0.09,
+  "knockback_px": 95.0
+}

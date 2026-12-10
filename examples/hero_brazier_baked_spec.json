@@ -1,0 +1,19 @@
+{
+  "asset_id": "hero_brazier_baked",
+  "kind": "hero_prop",
+  "target_engine": "both",
+  "source_image": "assets/concepts/hero_brazier_concept.png",
+  "generator": "espalier_21",
+  "description": "Ornate carved sandstone temple brazier bowl on stone pedestal, dry solid stone without flames",
+  "target_height_m": 1.2,
+  "tri_budget": 12000,
+  "tex_size": 1024,
+  "repair_mode": "light_clean",
+  "retopo_mode": "none",
+  "bake_to_budget": true,
+  "generate_collider": true,
+  "coacd_threshold": 0.08,
+  "rig_backend": "none",
+  "run_visual_critic": true,
+  "license_tier": "commercial_safe"
+}

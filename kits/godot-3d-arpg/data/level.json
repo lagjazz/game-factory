@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "level_id": "starter_arena",
+  "arena_radius_m": 12.0,
+  "floor_albedo": "res://assets/floor_albedo.png",
+  "floor_normal": "res://assets/floor_normal.png",
+  "floor_uv_scale": 5.0,
+  "bgm": "res://assets/bgm.ogg",
+  "hero_weapon_glb": "res://assets/frostblade.glb",
+  "hero_weapon_flip": true,
+  "enemy_weapon_glb": "res://assets/obsidian_axe.glb",
+  "enemy_weapon_flip": false,
+  "player_spawn": [-1.2, 0.0, 0.0],
+  "enemy_spawns": [
+    {"id": "warden_1", "pos": [1.2, 0.0, 0.0], "hp": 100}
+  ],
+  "props": [
+    {"id": "prop_nw", "glb": "res://assets/obelisk.glb", "pos": [-4.4, 0.0, -3.4], "fire": false},
+    {"id": "prop_ne", "glb": "res://assets/obelisk.glb", "pos": [4.4, 0.0, -3.4], "fire": false},
+    {"id": "prop_sw", "glb": "res://assets/obelisk.glb", "pos": [-4.8, 0.0, 2.8], "fire": false},
+    {"id": "prop_se", "glb": "res://assets/obelisk.glb", "pos": [4.8, 0.0, 2.8], "fire": false}
+  ],
+  "pillars": [
+    {"pos": [-8.0, 0.0, -5.2], "radius": 0.7, "height": 4.5},
+    {"pos": [8.0, 0.0, -5.2], "radius": 0.7, "height": 4.5}
+  ]
+}

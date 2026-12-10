@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.egg-info/
+.godot/
+.env
+projects
+/data/
+*.tmp
+*.log
+.DS_Store

@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "game-factory"
+version = "0.1.0"
+description = "100% Local AI 2D/3D Game Development Factory Engine"
+requires-python = ">=3.11"
+dependencies = [
+    "click",
+    "httpx",
+    "jsonschema",
+    "numpy",
+    "pillow",
+    "pydantic",
+    "pygltflib",
+    "pymeshfix",
+    "pymeshlab",
+    "pyyaml",
+    "requests",
+    "rich",
+    "scipy",
+    "trimesh",
+    "manifold3d",
+    "coacd",
+    "xatlas",
+    "fast-simplification",
+]
+
+[project.scripts]
+gf = "cli.gf:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["factory*", "cli*"]

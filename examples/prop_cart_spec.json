@@ -1,0 +1,19 @@
+{
+  "asset_id": "prop_wooden_cart",
+  "kind": "static_prop",
+  "target_engine": "both",
+  "source_image": "assets/concepts/wooden_cart_concept.png",
+  "generator": "triposg_stage7",
+  "description": "Weathered medieval wooden supply cart with iron-rimmed wheels",
+  "target_height_m": 1.35,
+  "tri_budget": 12000,
+  "tex_size": 1024,
+  "repair_mode": "none",
+  "retopo_mode": "none",
+  "bake_to_budget": true,
+  "generate_collider": true,
+  "coacd_threshold": 0.08,
+  "rig_backend": "none",
+  "run_visual_critic": true,
+  "license_tier": "commercial_safe"
+}

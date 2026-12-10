@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "GameFactorySkillsConfig",
+  "type": "object",
+  "required": ["schema_version", "skills"],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0" },
+    "skills": {
+      "type": "object",
+      "minProperties": 2,
+      "required": ["light_slash", "heavy_cleave"],
+      "additionalProperties": {
+        "type": "object",
+        "required": ["label", "startup_s", "active_s", "recovery_s", "range_m", "arc_deg", "damage", "knockback", "juice_tier", "vfx_preset", "palette"],
+        "properties": {
+          "label": { "type": "string", "minLength": 2, "maxLength": 40 },
+          "startup_s": { "type": "number", "minimum": 0.05, "maximum": 0.6 },
+          "active_s": { "type": "number", "minimum": 0.06, "maximum": 0.35 },
+          "recovery_s": { "type": "number", "minimum": 0.08, "maximum": 0.8 },
+          "range_m": { "type": "number", "minimum": 1.2, "maximum": 5.0 },
+          "arc_deg": { "type": "number", "minimum": 45.0, "maximum": 360.0 },
+          "damage": { "type": "integer", "minimum": 5, "maximum": 95 },
+          "knockback": { "type": "number", "minimum": 1.0, "maximum": 12.0 },
+          "juice_tier": { "type": "string", "enum": ["light", "medium", "heavy", "crit_finisher"] },
+          "vfx_preset": { "type": "string", "enum": ["vfx.slash_arc", "vfx.hit_spark_burst", "vfx.ground_scorch"] },
+          "palette": { "type": "string", "enum": ["ember_blackbody", "sunfire_gold", "frost_cyan", "void_violet"] }
+        }
+      }
+    }
+  }
+}
