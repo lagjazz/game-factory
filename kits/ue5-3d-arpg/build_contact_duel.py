@@ -141,9 +141,8 @@ def add_anim_sections(binding, actor, schedule: list[tuple[float, float, object,
         p = unreal.MovieSceneSkeletalAnimationParams()
         p.animation = anim
         if offset_s > 0.0:
-            off_ticks = unreal.FrameNumber(int(round(offset_s * TICK_RES)))
-            p.first_loop_start_frame_offset = off_ticks
-            p.start_frame_offset = off_ticks
+            # Set ONLY first_loop_start_frame_offset (setting start_frame_offset too doubles the offset!)
+            p.first_loop_start_frame_offset = unreal.FrameNumber(int(round(offset_s * TICK_RES)))
         tw = unreal.MovieSceneTimeWarpVariant()
         tw.set_fixed_play_rate(float(rate))
         p.play_rate = tw
