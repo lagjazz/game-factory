@@ -21,6 +21,7 @@ def find_anim(suffix: str):
 
 a_guard  = find_anim("guard")
 a_idle   = find_anim("idle")
+a_walk   = find_anim("walk")
 a_attack = find_anim("attack")
 a_heavy  = find_anim("heavy")
 a_hit    = find_anim("hit")
@@ -187,45 +188,58 @@ E2_END = E2_HIT + HITSTOP_DUR + FOLLOW_DUR      # ~5.62s (100% full clip end!)
 E3_HIT = 6.50 + ATTACK_PEAK_S                   # 7.42s
 E3_END = E3_HIT + HITSTOP_DUR + FOLLOW_DUR      # ~8.62s (100% full clip end!)
 
+# Anti-Foot-Sliding Contract:
+#   - World X is STRICTLY CONSTANT during idle/guard/attack (zero drifting/gliding!)
+#   - Every forward re-engage step (|dx| > 5cm) is 1:1 paired with `a_walk` (greatsword_walk) during [t_start, t_end]!
 hero_bind = key_actor_x(hero, -90.0, [
-    (0.0, -72.0), (E1_HIT, -68.0), (E1_HIT + HITSTOP_DUR, -68.0), (E1_HIT + 0.45, -104.0),
-    (3.30, -72.0), (E2_HIT, -72.0), (E2_HIT + HITSTOP_DUR, -72.0), (E2_HIT + 0.45, -114.0),
-    (6.20, -72.0), (E3_HIT, -66.0), (E3_HIT + HITSTOP_DUR, -66.0), (E3_END, -72.0),
-    (10.0, -72.0),
+    (0.00, -72.0), (E1_HIT, -72.0), (E1_HIT + HITSTOP_DUR, -72.0),
+    (E1_HIT + 0.42, -104.0), (E1_END, -104.0),          # Hold knocked-back spot during recovery
+    (E1_END + 0.55, -72.0),                             # WALK back in (-104 -> -72) paired with a_walk!
+    (E2_HIT, -72.0), (E2_HIT + HITSTOP_DUR, -72.0),
+    (E2_HIT + 0.42, -114.0), (E2_HIT + HIT_DUR, -114.0),# Hold knocked-back spot during hit stagger
+    (E2_HIT + HIT_DUR + 0.65, -72.0),                   # WALK back in (-114 -> -72) paired with a_walk!
+    (6.50, -72.0), (10.0, -72.0),
 ])
 add_anim_sections(hero_bind, hero, [
-    (0.00,                0.60,                 a_idle,   1.0,         0.00),
-    (0.60,                E1_HIT,               a_attack, 1.0,         0.00),
-    (E1_HIT,              E1_HIT + HITSTOP_DUR, a_attack, 0.01,        ATTACK_PEAK_S),
-    (E1_HIT + HITSTOP_DUR, E1_END,              a_attack, FOLLOW_RATE, ATTACK_PEAK_S),  # FULL untruncated follow-through!
-    (E1_END,              E2_HIT,               a_guard,  1.0,         0.00),
-    (E2_HIT,              E2_HIT + HITSTOP_DUR, a_hit,    0.01,        0.10),
-    (E2_HIT + HITSTOP_DUR, E2_HIT + HIT_DUR,    a_hit,    1.0,         0.10),           # FULL untruncated hit recovery!
-    (E2_HIT + HIT_DUR,    6.50,                 a_idle,   1.0,         0.00),
-    (6.50,                E3_HIT,               a_attack, 1.0,         0.00),
-    (E3_HIT,              E3_HIT + HITSTOP_DUR, a_attack, 0.01,        ATTACK_PEAK_S),
-    (E3_HIT + HITSTOP_DUR, E3_END,              a_attack, FOLLOW_RATE, ATTACK_PEAK_S),  # FULL untruncated follow-through!
-    (E3_END,              10.0,                 a_idle,   1.0,         0.00),
+    (0.00,                   0.60,                    a_idle,   1.0,         0.00),
+    (0.60,                   E1_HIT,                  a_attack, 1.0,         0.00),
+    (E1_HIT,                 E1_HIT + HITSTOP_DUR,    a_attack, 0.01,        ATTACK_PEAK_S),
+    (E1_HIT + HITSTOP_DUR,   E1_END,                  a_attack, FOLLOW_RATE, ATTACK_PEAK_S),
+    (E1_END,                 E1_END + 0.55,           a_walk,   1.2,         0.00),  # Genuine WALK back in!
+    (E1_END + 0.55,          E2_HIT,                  a_guard,  1.0,         0.00),
+    (E2_HIT,                 E2_HIT + HITSTOP_DUR,    a_hit,    0.01,        0.10),
+    (E2_HIT + HITSTOP_DUR,   E2_HIT + HIT_DUR,        a_hit,    1.0,         0.10),
+    (E2_HIT + HIT_DUR,       E2_HIT + HIT_DUR + 0.65, a_walk,   1.2,         0.00),  # Genuine WALK back in!
+    (E2_HIT + HIT_DUR + 0.65, 6.50,                   a_idle,   1.0,         0.00),
+    (6.50,                   E3_HIT,                  a_attack, 1.0,         0.00),
+    (E3_HIT,                 E3_HIT + HITSTOP_DUR,    a_attack, 0.01,        ATTACK_PEAK_S),
+    (E3_HIT + HITSTOP_DUR,   E3_END,                  a_attack, FOLLOW_RATE, ATTACK_PEAK_S),
+    (E3_END,                 10.0,                    a_idle,   1.0,         0.00),
 ])
 
 warden_bind = key_actor_x(warden, 90.0, [
-    (0.0, 72.0), (E1_HIT, 68.0), (E1_HIT + HITSTOP_DUR, 68.0), (E1_HIT + 0.45, 104.0),
-    (3.30, 72.0), (E2_HIT, 66.0), (E2_HIT + HITSTOP_DUR, 66.0), (E2_END, 72.0),
-    (6.20, 72.0), (E3_HIT, 72.0), (E3_HIT + HITSTOP_DUR, 72.0), (E3_HIT + 0.45, 116.0),
-    (9.40, 72.0), (10.0, 72.0),
+    (0.00, 72.0), (E1_HIT, 72.0), (E1_HIT + HITSTOP_DUR, 72.0),
+    (E1_HIT + 0.42, 104.0), (E1_HIT + HIT_DUR, 104.0),  # Hold recoiled spot during hit recovery
+    (E1_HIT + HIT_DUR + 0.55, 72.0),                    # WALK back in (104 -> 72) paired with a_walk!
+    (3.50, 72.0), (E3_HIT, 72.0), (E3_HIT + HITSTOP_DUR, 72.0),
+    (E3_HIT + 0.42, 114.0), (E3_HIT + HIT_DUR, 114.0),  # Hold knocked-back spot during hit stagger
+    (E3_HIT + HIT_DUR + 0.65, 72.0),                    # WALK back in (114 -> 72) paired with a_walk!
+    (10.0, 72.0),
 ])
 add_anim_sections(warden_bind, warden, [
-    (0.00,                E1_HIT,               a_guard,  1.0,         0.00),
-    (E1_HIT,              E1_HIT + HITSTOP_DUR, a_guard,  0.01,        0.45),
-    (E1_HIT + HITSTOP_DUR, E1_HIT + HIT_DUR,    a_hit,    1.0,         0.00),           # FULL untruncated recoil!
-    (E1_HIT + HIT_DUR,    3.50,                 a_idle,   1.0,         0.00),
-    (3.50,                E2_HIT,               a_attack, 1.0,         0.00),
-    (E2_HIT,              E2_HIT + HITSTOP_DUR, a_attack, 0.01,        ATTACK_PEAK_S),
-    (E2_HIT + HITSTOP_DUR, E2_END,              a_attack, FOLLOW_RATE, ATTACK_PEAK_S),  # FULL untruncated axe follow-through!
-    (E2_END,              E3_HIT,               a_guard,  1.0,         0.00),
-    (E3_HIT,              E3_HIT + HITSTOP_DUR, a_hit,    0.01,        0.10),
-    (E3_HIT + HITSTOP_DUR, E3_HIT + HIT_DUR,    a_hit,    1.0,         0.10),           # FULL untruncated hit recovery!
-    (E3_HIT + HIT_DUR,    10.0,                 a_idle,   1.0,         0.00),
+    (0.00,                   E1_HIT,                  a_guard,  1.0,         0.00),
+    (E1_HIT,                 E1_HIT + HITSTOP_DUR,    a_guard,  0.01,        0.45),
+    (E1_HIT + HITSTOP_DUR,   E1_HIT + HIT_DUR,        a_hit,    1.0,         0.00),
+    (E1_HIT + HIT_DUR,       E1_HIT + HIT_DUR + 0.55, a_walk,   1.2,         0.00),  # Genuine WALK back in!
+    (E1_HIT + HIT_DUR + 0.55, 3.50,                   a_idle,   1.0,         0.00),
+    (3.50,                   E2_HIT,                  a_attack, 1.0,         0.00),
+    (E2_HIT,                 E2_HIT + HITSTOP_DUR,    a_attack, 0.01,        ATTACK_PEAK_S),
+    (E2_HIT + HITSTOP_DUR,   E2_END,                  a_attack, FOLLOW_RATE, ATTACK_PEAK_S),
+    (E2_END,                 E3_HIT,                  a_guard,  1.0,         0.00),
+    (E3_HIT,                 E3_HIT + HITSTOP_DUR,    a_hit,    0.01,        0.10),
+    (E3_HIT + HITSTOP_DUR,   E3_HIT + HIT_DUR,        a_hit,    1.0,         0.10),
+    (E3_HIT + HIT_DUR,       E3_HIT + HIT_DUR + 0.65, a_walk,   1.2,         0.00),  # Genuine WALK back in!
+    (E3_HIT + HIT_DUR + 0.65, 10.0,                   a_idle,   1.0,         0.00),
 ])
 
 # Key Clash/Impact Spark Burst at exact measured contact frames
