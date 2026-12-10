@@ -161,7 +161,11 @@ def add_anim_sections(binding, actor, schedule: list[tuple[float, float, object,
             # Set ONLY first_loop_start_frame_offset (setting start_frame_offset too doubles the offset!)
             p.first_loop_start_frame_offset = unreal.FrameNumber(int(round(offset_s * TICK_RES)))
         tw = unreal.MovieSceneTimeWarpVariant()
-        tw.set_fixed_play_rate(float(rate))
+        if rate < 0.0:
+            p.reverse = True
+            tw.set_fixed_play_rate(float(abs(rate)))
+        else:
+            tw.set_fixed_play_rate(float(rate))
         p.play_rate = tw
         sec.params = p
 
@@ -205,11 +209,11 @@ add_anim_sections(hero_bind, hero, [
     (0.60,                   E1_HIT,                  a_attack, 1.0,         0.00),
     (E1_HIT,                 E1_HIT + HITSTOP_DUR,    a_attack, 0.01,        ATTACK_PEAK_S),
     (E1_HIT + HITSTOP_DUR,   E1_END,                  a_attack, FOLLOW_RATE, ATTACK_PEAK_S),
-    (E1_END,                 E1_END + 0.55,           a_walk,   1.2,         0.00),  # Genuine WALK back in!
+    (E1_END,                 E1_END + 0.55,           a_walk,  -1.2,         0.00),  # Forward walk (reversed backward-walk clip!)
     (E1_END + 0.55,          E2_HIT,                  a_guard,  1.0,         0.00),
     (E2_HIT,                 E2_HIT + HITSTOP_DUR,    a_hit,    0.01,        0.10),
     (E2_HIT + HITSTOP_DUR,   E2_HIT + HIT_DUR,        a_hit,    1.0,         0.10),
-    (E2_HIT + HIT_DUR,       E2_HIT + HIT_DUR + 0.65, a_walk,   1.2,         0.00),  # Genuine WALK back in!
+    (E2_HIT + HIT_DUR,       E2_HIT + HIT_DUR + 0.65, a_walk,  -1.2,         0.00),  # Forward walk (reversed backward-walk clip!)
     (E2_HIT + HIT_DUR + 0.65, 6.50,                   a_idle,   1.0,         0.00),
     (6.50,                   E3_HIT,                  a_attack, 1.0,         0.00),
     (E3_HIT,                 E3_HIT + HITSTOP_DUR,    a_attack, 0.01,        ATTACK_PEAK_S),
@@ -230,7 +234,7 @@ add_anim_sections(warden_bind, warden, [
     (0.00,                   E1_HIT,                  a_guard,  1.0,         0.00),
     (E1_HIT,                 E1_HIT + HITSTOP_DUR,    a_guard,  0.01,        0.45),
     (E1_HIT + HITSTOP_DUR,   E1_HIT + HIT_DUR,        a_hit,    1.0,         0.00),
-    (E1_HIT + HIT_DUR,       E1_HIT + HIT_DUR + 0.55, a_walk,   1.2,         0.00),  # Genuine WALK back in!
+    (E1_HIT + HIT_DUR,       E1_HIT + HIT_DUR + 0.55, a_walk,  -1.2,         0.00),  # Forward walk (reversed backward-walk clip!)
     (E1_HIT + HIT_DUR + 0.55, 3.50,                   a_idle,   1.0,         0.00),
     (3.50,                   E2_HIT,                  a_attack, 1.0,         0.00),
     (E2_HIT,                 E2_HIT + HITSTOP_DUR,    a_attack, 0.01,        ATTACK_PEAK_S),
@@ -238,7 +242,7 @@ add_anim_sections(warden_bind, warden, [
     (E2_END,                 E3_HIT,                  a_guard,  1.0,         0.00),
     (E3_HIT,                 E3_HIT + HITSTOP_DUR,    a_hit,    0.01,        0.10),
     (E3_HIT + HITSTOP_DUR,   E3_HIT + HIT_DUR,        a_hit,    1.0,         0.10),
-    (E3_HIT + HIT_DUR,       E3_HIT + HIT_DUR + 0.65, a_walk,   1.2,         0.00),  # Genuine WALK back in!
+    (E3_HIT + HIT_DUR,       E3_HIT + HIT_DUR + 0.65, a_walk,  -1.2,         0.00),  # Forward walk (reversed backward-walk clip!)
     (E3_HIT + HIT_DUR + 0.65, 10.0,                   a_idle,   1.0,         0.00),
 ])
 
