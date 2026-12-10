@@ -1027,10 +1027,37 @@ for act in list(bpy.data.actions):
 
     post_min_z = min(eval_mesh_z_range(fi)[0] for fi in sample_frames)
     post_max_z = max(eval_mesh_z_range(fi)[1] for fi in sample_frames)
+
+    # Auto-measure exact forward blade-tip peak contact timestamp & reach (so Hitstop NEVER freezes behind the back!)
+    peak_contact_s = 0.0
+    peak_fwd_m = 0.0
+    fps_scene = max(bpy.context.scene.render.fps, 1)
+    rh_pb = next((pb for pb in arm.pose.bones if pb.name.lower().endswith("righthand")), None)
+    ri_pb = next((pb for pb in arm.pose.bones if pb.name.lower().endswith("righthandindex1")), None)
+    rp_pb = next((pb for pb in arm.pose.bones if pb.name.lower().endswith("righthandpinky1")), None)
+    hp_pb = arm.pose.bones.get(hips_name) if hips_name else None
+    if rh_pb and ri_pb and rp_pb and hp_pb and f_end > f_start:
+        best_fwd = -1e9
+        step_f = max(1, (f_end - f_start) // 45)
+        for fi in range(f_start, f_end + 1, step_f):
+            bpy.context.scene.frame_set(fi)
+            deps.update()
+            p_rh = arm.matrix_world @ rh_pb.head
+            p_hp = arm.matrix_world @ hp_pb.head
+            t_dir = ((arm.matrix_world @ ri_pb.head) - (arm.matrix_world @ rp_pb.head)).normalized()
+            tip_est = p_rh + t_dir * 0.86
+            fwd_m = -(tip_est.y - p_hp.y)
+            if fwd_m > best_fwd:
+                best_fwd = fwd_m
+                peak_contact_s = (fi - f_start) / float(fps_scene)
+        peak_fwd_m = best_fwd
+
     clip_reports[act.name] = {
         "pre_min_z_m": round(min_z_clip, 4),
         "post_min_z_m": round(post_min_z, 4),
         "post_height_m": round(post_max_z - post_min_z, 4),
+        "peak_contact_sec": round(peak_contact_s, 3),
+        "peak_forward_reach_m": round(peak_fwd_m, 3),
     }
 
 # Export clean canonical animated GLB
