@@ -28,6 +28,8 @@ var enemy_anim: AnimationPlayer = null
 var player_blade_base: Marker3D = null
 var player_blade_mid: Marker3D = null
 var player_blade_tip: Marker3D = null
+var player_weapon_pivot: Node3D = null
+var enemy_weapon_pivot: Node3D = null
 var enemy_blade_base: Marker3D = null
 var enemy_blade_tip: Marker3D = null
 var clash_cooldown_t: float = 0.0
@@ -261,13 +263,16 @@ func _ground_actor_wrapper(model: Node3D, target_height_m: float = 1.75) -> Node
 			min_y = minf(min_y, wp.y)
 			max_y = maxf(max_y, wp.y)
 		var skel_h := max_y - min_y
-		# Skeleton toe-to-head is ~86% of total booted standing height
+		# Canonical animated GLBs from Game Factory are already 1.75m tall with per-clip Z=0 boot grounding.
+		# Only scale cleanly if legacy un-normalized, and NEVER shift by un-animated rest-pose min_y!
 		if skel_h > 0.1:
-			var sc := (target_height_m * 0.86) / skel_h
+			var sc := 1.0
+			if skel_h < 1.20 or skel_h > 2.20:
+				sc = (target_height_m * 0.86) / skel_h
+			else:
+				sc = target_height_m / 1.75
 			model.scale *= sc
-			var new_min_y := min_y * sc
-			# Account for idle stance knee bend (~7cm) so boot soles plant solidly on the floor with zero gap
-			model.position.y = -new_min_y - 0.065
+			model.position.y = 0.0
 		return root
 	# Fallback for unrigged static models
 	var b := [1e9, -1e9]
@@ -351,19 +356,43 @@ func _configure_anim_loops(ap: AnimationPlayer) -> void:
 			if anim != null:
 				anim.loop_mode = Animation.LOOP_NONE
 
-func _equip_weapon_glb(actor: Node3D, glb_path: String, flip_vertical: bool, blade_len: float) -> Array:
-	## Mount a real 3D weapon GLB onto RightHand BoneAttachment3D and return [BladeMid, BladeTip] markers.
+func _find_bone_idx(sk: Skeleton3D, suffix: String) -> int:
+	var low := suffix.to_lower()
+	for i in range(sk.get_bone_count()):
+		if sk.get_bone_name(i).to_lower().ends_with(low):
+			return i
+	return -1
+
+func _snap_actor_feet_to_floor(actor: Node3D, floor_y: float = 0.0) -> void:
+	## Measure live animated ToeBase/Foot world Y and ground the actor's model node strictly flush on floor_y.
+	if actor == null or actor.get_child_count() == 0:
+		return
 	var sk := _find_skeleton(actor)
 	if sk == null:
-		return [null, null]
-	var hand_bone := ""
-	for i in range(sk.get_bone_count()):
-		var bn := sk.get_bone_name(i)
-		if bn == "mixamorig_RightHand" or bn == "mixamorig:RightHand" or bn.ends_with("RightHand"):
-			hand_bone = bn
-			break
-	if hand_bone == "":
-		return [null, null]
+		return
+	var min_sole_y := 1e9
+	for suffix in ["lefttoebase", "righttoebase", "leftfoot", "rightfoot"]:
+		var bi := _find_bone_idx(sk, suffix)
+		if bi >= 0:
+			var wp: Vector3 = sk.global_transform * sk.get_bone_global_pose(bi).origin
+			# ToeBase bone sits ~3.5cm above boot sole; Foot ankle sits ~9cm above boot sole
+			var sole_off := 0.035 if "toe" in suffix else 0.09
+			min_sole_y = minf(min_sole_y, wp.y - sole_off)
+	if min_sole_y < 1e8:
+		var model := actor.get_child(0) as Node3D
+		if model != null:
+			model.position.y -= (min_sole_y - floor_y)
+
+func _equip_weapon_glb(actor: Node3D, glb_path: String, flip_vertical: bool, blade_len: float) -> Array:
+	## Mount a canonical 3D weapon GLB onto RightHand BoneAttachment3D using bone-derived 2-axis basis
+	## (+Y = thumb direction [Index1 - Pinky1], +X = tiger's-mouth cutting edge [Index1 - RightHand], origin = palm center).
+	var sk := _find_skeleton(actor)
+	if sk == null:
+		return [null, null, null, null]
+	var idx_hand := _find_bone_idx(sk, "righthand")
+	if idx_hand < 0:
+		return [null, null, null, null]
+	var hand_bone := sk.get_bone_name(idx_hand)
 
 	var att := BoneAttachment3D.new()
 	att.bone_name = hand_bone
@@ -371,13 +400,29 @@ func _equip_weapon_glb(actor: Node3D, glb_path: String, flip_vertical: bool, bla
 
 	var pivot := Node3D.new()
 	att.add_child(pivot)
-	# Compensate for parent Skeleton3D scale so blade_len is always exact real-world meters (never oversized!)
+	# Compensate for parent Skeleton3D scale so blade_len is always exact real-world meters (KEEP_WORLD equivalent!)
 	var parent_scale := sk.global_transform.basis.get_scale().y
-	if parent_scale > 0.05:
-		var inv := 1.0 / parent_scale
+	var inv := (1.0 / parent_scale) if parent_scale > 0.05 else 1.0
+
+	# Derive exact 2-axis weapon basis directly from hand finger bones (ZERO hardcoded Euler guesses!)
+	var idx_index := _find_bone_idx(sk, "righthandindex1")
+	var idx_pinky := _find_bone_idx(sk, "righthandpinky1")
+	var idx_mid   := _find_bone_idx(sk, "righthandmiddle1")
+	if idx_index >= 0 and idx_pinky >= 0 and idx_mid >= 0:
+		var hand_inv := sk.get_bone_global_rest(idx_hand).affine_inverse()
+		var p_idx: Vector3   = hand_inv * sk.get_bone_global_rest(idx_index).origin
+		var p_pinky: Vector3 = hand_inv * sk.get_bone_global_rest(idx_pinky).origin
+		var p_mid: Vector3   = hand_inv * sk.get_bone_global_rest(idx_mid).origin
+		var palm_local := p_mid * 0.5
+		var y_axis := (p_idx - p_pinky).normalized()        # +Y: pommel -> blade tip along thumb side!
+		var x_raw  := p_idx.normalized()                    # +X: cutting edge out tiger's mouth (wrist -> index)!
+		var z_axis := x_raw.cross(y_axis).normalized()
+		var x_axis := y_axis.cross(z_axis).normalized()
+		pivot.basis = Basis(x_axis, y_axis, z_axis).scaled(Vector3(inv, inv, inv))
+		pivot.position = palm_local
+	else:
 		pivot.scale = Vector3(inv, inv, inv)
-	# Align weapon grip along RightHand -Z so blade extends FORWARD in front of character (not behind back!)
-	pivot.rotation_degrees = Vector3(-85.0, 0.0, -18.0)
+		pivot.rotation_degrees = Vector3(-85.0, 0.0, -18.0)
 
 	var wnode := _load_glb_node(glb_path)
 	if wnode != null:
@@ -408,7 +453,7 @@ func _equip_weapon_glb(actor: Node3D, glb_path: String, flip_vertical: bool, bla
 	var tip := Marker3D.new()
 	tip.position = Vector3(0.0, blade_len * 0.90, 0.0)
 	pivot.add_child(tip)
-	return [base_m, mid, tip]
+	return [base_m, mid, tip, pivot]
 
 func _play_clip(ap: AnimationPlayer, clip: String, force_restart: bool = false, blend_s: float = 0.12) -> void:
 	if ap != null and ap.has_animation(clip):
@@ -434,7 +479,11 @@ func _spawn_actors() -> void:
 	player_blade_base = p_markers[0]
 	player_blade_mid = p_markers[1]
 	player_blade_tip = p_markers[2]
+	player_weapon_pivot = p_markers[3]
 	_play_clip(player_anim, "idle")
+	if player_anim != null:
+		player_anim.advance(0.05)
+	_snap_actor_feet_to_floor(player, 0.0)
 
 	var e_model := _load_glb_node(HERO_GLB)
 	if e_model == null:
@@ -450,7 +499,11 @@ func _spawn_actors() -> void:
 	var e_markers := _equip_weapon_glb(enemy, enemy_w_glb, enemy_w_flip, 0.78)
 	enemy_blade_base = e_markers[0]
 	enemy_blade_tip = e_markers[2]
+	enemy_weapon_pivot = e_markers[3]
 	_play_clip(enemy_anim, "idle")
+	if enemy_anim != null:
+		enemy_anim.advance(0.05)
+	_snap_actor_feet_to_floor(enemy, 0.0)
 
 func _setup_bgm() -> void:
 	var bgm_p := str(level_cfg.get("bgm", ""))
@@ -776,6 +829,9 @@ func _step_combat(dt: float, frame_idx: int) -> void:
 	if clash_cooldown_t > 0.0:
 		clash_cooldown_t = maxf(0.0, clash_cooldown_t - dt)
 	_enforce_capsule_separation()
+	_snap_actor_feet_to_floor(player, 0.0)
+	if enemy_hp > 0:
+		_snap_actor_feet_to_floor(enemy, 0.0)
 	if player_anim != null:
 		if juice.is_actor_frozen(player):
 			player_anim.speed_scale = 0.0
@@ -797,6 +853,9 @@ func _step_combat(dt: float, frame_idx: int) -> void:
 	if clash_cooldown_t > 0.0:
 		clash_cooldown_t = maxf(0.0, clash_cooldown_t - dt)
 	_enforce_capsule_separation()
+	_snap_actor_feet_to_floor(player, 0.0)
+	if enemy_hp > 0:
+		_snap_actor_feet_to_floor(enemy, 0.0)
 	if juice.is_actor_frozen(player):
 		return
 
@@ -1120,6 +1179,45 @@ func _capture_shot(filename: String) -> void:
 		qa_timing["screenshots"].append(full)
 		print("GF_QA_SHOT_OK: ", full)
 
+func _eval_actor_gate35(actor: Node3D, w_pivot: Node3D) -> Dictionary:
+	## Live Gate 3.5 inside Godot: verify palm grip distance, thumb axis, tiger's-mouth cutting edge, and boot grounding!
+	var sk := _find_skeleton(actor)
+	if sk == null or w_pivot == null:
+		return {"passed": false, "reason": "missing_skeleton_or_weapon"}
+	var ih := _find_bone_idx(sk, "righthand")
+	var ii := _find_bone_idx(sk, "righthandindex1")
+	var ip := _find_bone_idx(sk, "righthandpinky1")
+	var im := _find_bone_idx(sk, "righthandmiddle1")
+	var p_h: Vector3 = sk.global_transform * sk.get_bone_global_pose(ih).origin
+	var p_i: Vector3 = sk.global_transform * sk.get_bone_global_pose(ii).origin
+	var p_p: Vector3 = sk.global_transform * sk.get_bone_global_pose(ip).origin
+	var p_m: Vector3 = sk.global_transform * sk.get_bone_global_pose(im).origin
+	var palm_w := (p_h + p_m) * 0.5
+	var thumb_w := (p_i - p_p).normalized()
+	var tiger_w := (p_i - p_h).normalized()
+	var w_pos := w_pivot.global_position
+	var w_y := w_pivot.global_transform.basis.y.normalized()
+	var w_x := w_pivot.global_transform.basis.x.normalized()
+	var grip_err_cm := w_pos.distance_to(palm_w) * 100.0
+	var thumb_dot := w_y.dot(thumb_w)
+	var edge_dot := w_x.dot(tiger_w)
+
+	var min_sole_y := 1e9
+	for suffix in ["lefttoebase", "righttoebase", "leftfoot", "rightfoot"]:
+		var bi := _find_bone_idx(sk, suffix)
+		if bi >= 0:
+			var wp: Vector3 = sk.global_transform * sk.get_bone_global_pose(bi).origin
+			min_sole_y = minf(min_sole_y, wp.y - (0.035 if "toe" in suffix else 0.09))
+	var boot_err_cm := min_sole_y * 100.0
+	var ok := (grip_err_cm <= 6.0 and thumb_dot >= 0.70 and edge_dot >= 0.65 and absf(boot_err_cm) <= 4.0)
+	return {
+		"passed": ok,
+		"grip_err_cm": snappedf(grip_err_cm, 0.01),
+		"thumb_dot": snappedf(thumb_dot, 0.001),
+		"edge_dot": snappedf(edge_dot, 0.001),
+		"boot_sole_y_cm": snappedf(boot_err_cm, 0.01),
+	}
+
 func _finish_qa() -> void:
 	var cf := int(qa_timing["contact_frame"])
 	var sync_ok := (
@@ -1128,7 +1226,16 @@ func _finish_qa() -> void:
 		and cf == int(qa_timing["flash_start_frame"])
 		and cf == int(qa_timing["vfx_spawn_frame"])
 	)
-	qa_timing["gate4_juice_passed"] = sync_ok and int(qa_timing["knockback_frame"]) > cf
+	var g35_player := _eval_actor_gate35(player, player_weapon_pivot)
+	var g35_enemy  := _eval_actor_gate35(enemy, enemy_weapon_pivot)
+	qa_timing["gate35_player"] = g35_player
+	qa_timing["gate35_enemy"] = g35_enemy
+	qa_timing["gate4_juice_passed"] = (
+		sync_ok
+		and int(qa_timing["knockback_frame"]) > cf
+		and bool(g35_player.get("passed", false))
+		and bool(g35_enemy.get("passed", false))
+	)
 	var f := FileAccess.open(qa_dir.path_join("combat_timing.json"), FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(qa_timing, "  "))
