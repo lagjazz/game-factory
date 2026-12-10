@@ -121,30 +121,39 @@ def key_actor_x(actor, yaw_deg: float, x_keys: list[tuple[float, float]]):
     return binding
 
 
-def add_anim_sections(binding, actor, schedule: list[tuple[float, float, object, float]]):
-    """schedule: list of (t0, t1, anim, play_rate) — play_rate=0.05 creates crisp R24 Hitstop freeze!"""
+TICK_RES = seq.get_tick_resolution().numerator  # typically 24000 ticks/sec in UE5 MovieScene
+
+
+def add_anim_sections(binding, actor, schedule: list[tuple[float, float, object, float, float]]):
+    """schedule: list of (t0, t1, anim, play_rate, anim_offset_sec)
+    Uses MovieSceneTimeWarpVariant.set_fixed_play_rate + first_loop_start_frame_offset
+    so Hitstop freezes at the EXACT impact pose (never snapping back to frame 0!) and
+    follow-through resumes seamlessly from that exact pose.
+    """
     cb = seq.add_possessable(actor.skeletal_mesh_component)
     cb.set_parent(binding)
     tr = cb.add_track(unreal.MovieSceneSkeletalAnimationTrack)
-    for t0, t1, anim, rate in schedule:
+    for t0, t1, anim, rate, offset_s in schedule:
         if not anim:
             continue
         sec = tr.add_section()
         sec.set_range(int(round(t0 * FPS)), int(round(t1 * FPS)))
         p = unreal.MovieSceneSkeletalAnimationParams()
         p.animation = anim
-        if rate != 1.0:
-            try:
-                p.play_rate = unreal.MovieSceneTimeWarpVariant(rate)
-            except Exception:
-                pass
+        if offset_s > 0.0:
+            off_ticks = unreal.FrameNumber(int(round(offset_s * TICK_RES)))
+            p.first_loop_start_frame_offset = off_ticks
+            p.start_frame_offset = off_ticks
+        tw = unreal.MovieSceneTimeWarpVariant()
+        tw.set_fixed_play_rate(float(rate))
+        p.play_rate = tw
         sec.params = p
 
 
 # Hero (starts at -68cm, never closer than 128cm to Warden -> zero body penetration!)
-# Event 1 (1.45s): Weapon-vs-Weapon CLASH -> 90ms Hitstop -> mutual recoil (-68 -> -102)!
-# Event 2 (3.75s): Warden Heavy Axe HIT -> 75ms Hitstop -> Hero knocked back (-68 -> -112)!
-# Event 3 (6.55s): Hero Heavy Sword HIT -> 85ms Hitstop -> Warden knocked back (+68 -> +115)!
+# Event 1 (1.45s): Weapon-vs-Weapon CLASH -> 90ms Hitstop FROZEN AT t=0.45s IMPACT POSE -> mutual recoil!
+# Event 2 (3.75s): Warden Heavy Axe HIT -> 90ms Hitstop FROZEN AT t=0.75s IMPACT POSE -> Hero knocked back!
+# Event 3 (6.55s): Hero Heavy Sword HIT -> 90ms Hitstop FROZEN AT t=0.75s IMPACT POSE -> follow-through from 0.75s!
 hero_bind = key_actor_x(hero, -90.0, [
     (0.0, -68.0), (1.45, -66.0), (1.55, -66.0), (1.85, -102.0),
     (2.60, -68.0), (3.75, -68.0), (3.85, -68.0), (4.20, -112.0),
@@ -152,18 +161,18 @@ hero_bind = key_actor_x(hero, -90.0, [
     (8.60, -68.0), (10.0, -68.0),
 ])
 add_anim_sections(hero_bind, hero, [
-    (0.0,  1.00, a_idle,   1.0),
-    (1.00, 1.45, a_attack, 1.0),
-    (1.45, 1.55, a_attack, 0.05),   # 90ms Weapon-vs-Weapon Clash Hitstop!
-    (1.55, 2.40, a_guard,  1.0),    # Recoil into guard
-    (2.40, 3.75, a_guard,  1.0),
-    (3.75, 3.85, a_hit,    0.05),   # 75ms Impact Hitstop!
-    (3.85, 4.90, a_hit,    1.0),    # Stagger + knockback
-    (4.90, 5.80, a_idle,   1.0),
-    (5.80, 6.55, a_heavy,  1.0),
-    (6.55, 6.65, a_heavy,  0.05),   # 85ms Heavy Contact Hitstop!
-    (6.65, 7.60, a_heavy,  1.0),
-    (7.60, 10.0, a_idle,   1.0),
+    (0.0,  1.00, a_idle,   1.0,  0.00),
+    (1.00, 1.45, a_attack, 1.0,  0.00),
+    (1.45, 1.55, a_attack, 0.02, 0.45),   # 90ms Clash Hitstop FROZEN at exact 0.45s contact pose!
+    (1.55, 2.40, a_guard,  1.0,  0.00),   # Recoil into guard
+    (2.40, 3.75, a_guard,  1.0,  0.00),
+    (3.75, 3.85, a_hit,    0.02, 0.08),   # 90ms Impact Hitstop frozen on hit-start!
+    (3.85, 4.90, a_hit,    1.0,  0.08),   # Continue hit stagger seamlessly from 0.08s
+    (4.90, 5.80, a_idle,   1.0,  0.00),
+    (5.80, 6.55, a_heavy,  1.0,  0.00),
+    (6.55, 6.65, a_heavy,  0.02, 0.75),   # 90ms Heavy Hitstop FROZEN at exact 0.75s contact pose!
+    (6.65, 7.60, a_heavy,  1.0,  0.75),   # Resume follow-through seamlessly from 0.75s!
+    (7.60, 10.0, a_idle,   1.0,  0.00),
 ])
 
 warden_bind = key_actor_x(warden, 90.0, [
@@ -173,17 +182,17 @@ warden_bind = key_actor_x(warden, 90.0, [
     (8.60, 68.0), (10.0, 68.0),
 ])
 add_anim_sections(warden_bind, warden, [
-    (0.0,  1.45, a_guard,  1.0),
-    (1.45, 1.55, a_guard,  0.05),   # 90ms Weapon-vs-Weapon Clash Hitstop!
-    (1.55, 2.40, a_hit,    0.9),    # Recoil bounce
-    (2.40, 3.00, a_idle,   1.0),
-    (3.00, 3.75, a_heavy,  1.0),
-    (3.75, 3.85, a_heavy,  0.05),   # 75ms Impact Hitstop!
-    (3.85, 4.80, a_heavy,  1.0),
-    (4.80, 6.55, a_guard,  1.0),
-    (6.55, 6.65, a_hit,    0.05),   # 85ms Heavy Contact Hitstop!
-    (6.65, 7.80, a_hit,    1.0),    # Stagger + knockback
-    (7.80, 10.0, a_idle,   1.0),
+    (0.0,  1.45, a_guard,  1.0,  0.00),
+    (1.45, 1.55, a_guard,  0.02, 0.45),   # 90ms Clash Hitstop FROZEN in guard!
+    (1.55, 2.40, a_hit,    0.9,  0.00),   # Recoil bounce
+    (2.40, 3.00, a_idle,   1.0,  0.00),
+    (3.00, 3.75, a_heavy,  1.0,  0.00),
+    (3.75, 3.85, a_heavy,  0.02, 0.75),   # 90ms Axe Hitstop FROZEN at exact 0.75s contact pose!
+    (3.85, 4.80, a_heavy,  1.0,  0.75),   # Resume follow-through seamlessly from 0.75s!
+    (4.80, 6.55, a_guard,  1.0,  0.00),
+    (6.55, 6.65, a_hit,    0.02, 0.08),   # 90ms Impact Hitstop frozen on hit-start!
+    (6.65, 7.80, a_hit,    1.0,  0.08),   # Continue stagger seamlessly from 0.08s
+    (7.80, 10.0, a_idle,   1.0,  0.00),
 ])
 
 # Key Clash/Impact Spark Burst at exact contact points (1.45s clash, 3.75s axe hit, 6.55s sword hit)
