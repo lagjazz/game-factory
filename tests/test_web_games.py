@@ -306,7 +306,7 @@ def test_sounds_need_files(tmp_path):
 @pytest.mark.parametrize(("ok", "code"), [(True, 0), (False, 1)])
 def test_check_exit_code(tmp_path, monkeypatch, ok, code):
     monkeypatch.setattr(web_game, "build_game", lambda p: {"size_mb": 1})
-    monkeypatch.setattr(cmds, "run_check", lambda p, s: {"ok": ok, "problems": []})
+    monkeypatch.setattr(cmds, "run_check", lambda p, s, q=False: {"ok": ok, "problems": []})
     assert CliRunner().invoke(cmds.web_check, [str(tmp_path)]).exit_code == code
 
 

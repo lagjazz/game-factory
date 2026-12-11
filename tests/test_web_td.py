@@ -56,6 +56,14 @@ def _set(path: str, value):
         ("waves.0.groups.0.count", 0, "count"),
         ("waves.0.groups.0.road", "north", "main"),
         ("strike.radius", KeyError, "strike"),
+        ("livse", 5, "livse"),
+        ("map.theme", "moon", "field"),
+        ("map.roads.main", [[-10, 0], [20, 0]], "must start outside"),
+        ("map.roads.main", [[-27, 0], [40, 0]], "must end inside"),
+        ("towers.mg.armor", 5, "towers.mg has no key armor"),
+        ("enemies.tank.armour", 5, "enemies.tank has no key armour"),
+        ("waves.0.groups.0.number", 5, "waves[0].groups[0] has no key number"),
+        ("strike.range", 5, "strike has no key range"),
     ],
 )
 def test_mistakes_are_named(path, value, says):
@@ -106,3 +114,14 @@ def test_each_kind_has_its_own_gate(tmp_path, monkeypatch, kind, script):
     monkeypatch.setattr(web_commands.subprocess, "run", lambda cmd, **k: ran.append(cmd) or Done())
     assert web_commands.run_check(tmp_path, tmp_path / "shots")["ok"]
     assert Path(ran[0][1]) == tmp_path / script
+
+
+def test_a_quick_check_plays_without_a_browser(tmp_path, monkeypatch):
+    script = tmp_path / "src/td/check.mjs"
+    script.parent.mkdir(parents=True)
+    (tmp_path / "game.json").write_text('{"kind": "td"}')
+    seen = []
+    monkeypatch.setattr(web_commands.subprocess, "run", lambda cmd, **kw: seen.append(cmd) or type("R", (), {"returncode": 0, "stdout": '{"ok": true}', "stderr": ""})())
+    web_commands.run_check(tmp_path, tmp_path / "shots", quick=True)
+    web_commands.run_check(tmp_path, tmp_path / "shots")
+    assert seen[0][-1] == "quick" and seen[1][-1] != "quick"

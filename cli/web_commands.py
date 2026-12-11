@@ -57,14 +57,14 @@ def web_build(project: Path):
         raise click.ClickException(str(exc)) from exc
 
 
-def run_check(project: Path, shots: Path) -> dict:
+def run_check(project: Path, shots: Path, quick: bool = False) -> dict:
     spec = project / "game.json"
     kind = json.loads(spec.read_text(encoding="utf-8")).get("kind") if spec.is_file() else None
     part = "td/check.mjs" if kind == "td" else "check.mjs"
     script = project / "src" / part
     script.write_text((web_game.KIT / part).read_text(encoding="utf-8"), encoding="utf-8")
     env = {**os.environ, "CUDA_VISIBLE_DEVICES": "0"}
-    run = subprocess.run(["node", str(script), str(project), str(shots)], cwd=project, env=env, capture_output=True, text=True, timeout=900)
+    run = subprocess.run(["node", str(script), str(project), str(shots), *(["quick"] if quick else [])], cwd=project, env=env, capture_output=True, text=True, timeout=900)
     lines = run.stdout.strip().splitlines()
     if run.returncode != 0 or not lines:
         raise RuntimeError(f"the check itself failed:\n{(run.stdout + run.stderr)[-2500:]}")
@@ -74,12 +74,13 @@ def run_check(project: Path, shots: Path) -> dict:
 @click.command("web-check")
 @click.argument("project", type=DIR)
 @click.option("--build/--no-build", default=True, help="Build first (default)")
-def web_check(project: Path, build: bool):
+@click.option("--quick", is_flag=True, help="Tower defence: only let the bots play (seconds). Not enough to be done")
+def web_check(project: Path, build: bool, quick: bool):
     """Gate: build, win it with a bot, run it in real Chrome, take pictures. Exit code 1 = not done."""
     project = project.resolve()
     try:
         built = web_game.build_game(project) if build else {}
-        report = {**built, **run_check(project, project / "shots")}
+        report = {**built, **run_check(project, project / "shots", quick)}
     except USER_ERRORS as exc:
         raise click.ClickException(str(exc)) from exc
     _show(report)

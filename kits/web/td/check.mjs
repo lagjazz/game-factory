@@ -4,7 +4,8 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CHROME, serve } from "../core/serve.mjs";
 
-const [project, shots] = process.argv.slice(2).map((p) => resolve(p));
+const [project, shots] = process.argv.slice(2, 4).map((p) => resolve(p));
+const quick = process.argv[4] === "quick";
 const load = (p) => import(pathToFileURL(join(project, "src/td", p)).href);
 mkdirSync(shots, { recursive: true });
 const problems = [];
@@ -18,10 +19,12 @@ async function playHeadless() {
   const play = (name, seed, only) => {
     const s = new Td(game, seed);
     const bot = makeBot(name, seed, only);
-    while (!s.result && s.time < 2400) (bot(s), s.step());
+    const left = []; // lives at the end of each wave
+    while (!s.result && s.time < 2400) (bot(s), s.step(), (left[Math.max(0, s.wave)] = s.lives));
+    s.left = left;
     return s;
   };
-  const brief = (s) => ({ result: s.result ?? "never ended", wave: s.wave + 1, lives: s.lives, seconds: Math.round(s.time), damage: Object.fromEntries(Object.entries(s.stats.damage).map(([k, v]) => [k, Math.round(v)])) });
+  const brief = (s) => ({ result: s.result ?? "never ended", wave: s.wave + 1, lives: s.lives, lives_after_each_wave: s.left.join(" "), seconds: Math.round(s.time), damage: Object.fromEntries(Object.entries(s.stats.damage).map(([k, v]) => [k, Math.round(v)])) });
   const smart = [1, 2, 3].map((seed) => play("smart", seed)).map(brief);
   const novice = [1, 2, 3].map((seed) => play("novice", seed)).map(brief);
   const one = Object.fromEntries(Object.keys(game.towers).map((k) => [k, brief(play("smart", 1, k))]));
@@ -162,5 +165,5 @@ async function freeCell() {
 }
 
 const games = await playHeadless();
-const browser = await playInBrowser(await freeCell());
+const browser = quick ? "not tested: run without --quick before you call it done" : await playInBrowser(await freeCell());
 console.log(JSON.stringify({ games, browser, shots, notes, problems: [...new Set(problems)], ok: problems.length === 0 }));

@@ -14,8 +14,8 @@ const LAYERS = 4;
 // sun colour and strength, strength of the sky, haze colour, exposure, where the sun stands (degrees)
 export const LIGHT = {
   day: { sun: 0xffe2b8, power: 4.6, sky: 0.62, haze: 0xb9b6a8, near: 62, far: 190, exposure: 1.0, from: 132, up: 38, clouds: 0.2 },
-  dusk: { sun: 0xff9a52, power: 4.6, sky: 0.55, haze: 0x9c7a68, near: 50, far: 150, exposure: 1.05, from: 160, up: 17, clouds: 0.2 },
-  night: { sun: 0x9db8ff, power: 1.6, sky: 0.35, haze: 0x141b28, near: 45, far: 140, exposure: 1.25, from: 120, up: 45, clouds: 0.2 },
+  dusk: { sun: 0xffad70, power: 4.6, sky: 0.55, haze: 0x9c7a68, near: 50, far: 150, exposure: 1.05, from: 160, up: 17, clouds: 0.2 },
+  night: { sun: 0xa9bcf0, power: 2.3, sky: 0.6, haze: 0x1c2230, near: 45, far: 140, exposure: 1.3, from: 120, up: 45, clouds: 0.2 },
 };
 
 // smooth value noise, 0..1
@@ -233,8 +233,8 @@ export async function buildScenery(scene, renderer, sim, env, mobile) {
   floor.receiveShadow = true;
   scene.add(floor);
 
-  for (const route of sim.roads) {
-    const end = route.at(route.length);
+  // two roads may end at the same post
+  for (const end of new Map(sim.ends.map((e) => [`${e.x},${e.y}`, e])).values()) {
     const post = new THREE.Mesh(commandPost(), weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
     post.position.set(end.x, 0, -end.y);
     post.rotation.y = end.yaw;

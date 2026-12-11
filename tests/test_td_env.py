@@ -96,3 +96,9 @@ def test_blender_never_sees_the_gpu_of_strata(monkeypatch):
     monkeypatch.setattr(blender_worker.subprocess, "run", run)
     blender_worker._run_blender_script("pass", [])
     assert seen["CUDA_VISIBLE_DEVICES"] == "0" and seen["CUDA_DEVICE_ORDER"] == "PCI_BUS_ID"
+
+
+def test_the_spec_checker_knows_every_theme():
+    from factory.pipelines import web_td
+
+    assert set(web_td.THEMES) == set(td_env.THEMES)

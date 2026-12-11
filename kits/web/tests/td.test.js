@@ -50,7 +50,7 @@ describe("building", () => {
     expect(s.money).toBe(900);
     expect(s.build("mg", 1.4, 5.2).why).toBe("taken");
   });
-  it.each([[1, 1, "road"], [-3, 5, "blocked"], [25, 5, "outside"]])("refuses %s,%s: %s", (x, y, why) => {
+  it.each([[1, 1, "road"], [19, 3, "blocked"], [-3, 5, "blocked"], [25, 5, "outside"]])("refuses %s,%s: %s", (x, y, why) => {
     const s = new Td(game());
     expect(s.build("mg", x, y).why).toBe(why);
     expect(s.money).toBe(1000);

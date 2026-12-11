@@ -51,6 +51,6 @@
     {"bonus": 120, "groups": [{"enemy": "heli", "count": 6, "every": 2.5}, {"enemy": "jeep", "count": 8, "every": 1.2, "delay": 3}]},
     {"bonus": 130, "groups": [{"enemy": "soldier", "count": 36, "every": 0.35}, {"enemy": "tank", "count": 4, "every": 4, "delay": 5}]},
     {"bonus": 140, "groups": [{"enemy": "heli", "count": 10, "every": 1.8, "hp": 1.3}, {"enemy": "tank", "count": 6, "every": 3.5, "delay": 3, "hp": 1.2}]},
-    {"groups": [{"enemy": "tank", "count": 14, "every": 2.6, "hp": 2.4}, {"enemy": "jeep", "count": 22, "every": 0.8, "hp": 1.4, "delay": 4}, {"enemy": "heli", "count": 12, "every": 1.6, "delay": 10, "hp": 1.7}, {"enemy": "soldier", "count": 60, "every": 0.3, "hp": 1.5, "delay": 2}]}
+    {"groups": [{"enemy": "tank", "count": 14, "every": 2.6, "hp": 2.64}, {"enemy": "jeep", "count": 22, "every": 0.8, "hp": 1.654, "delay": 4}, {"enemy": "heli", "count": 12, "every": 1.6, "delay": 10, "hp": 1.87}, {"enemy": "soldier", "count": 60, "every": 0.3, "hp": 1.65, "delay": 2}]}
   ]
 }

@@ -7,6 +7,7 @@ export const REFUND = 0.7;
 export const EARLY_PAY = 2; // money per second of rest given up
 const AIR_HEIGHT = 5;
 const ROAD_HALF = 2;
+const POST_HALF = 4; // the command post at the end of a road
 const AIMED = 0.14; // radians
 const MIN_DAMAGE = 0.15; // the part of a hit that armour can never stop
 
@@ -38,6 +39,7 @@ export class Td {
     Object.assign(this, { wave: -1, rest: null, queue: [], enemies: [], towers: [], shots: [], strikes: [], strikeReady: 0, result: null, events: [], ids: 0 });
     this.stats = { kills: 0, leaked: 0, damage: Object.fromEntries(Object.keys(game.towers).map((k) => [k, 0])), built: {} };
     this.roads = Object.entries(this.routes).filter(([k]) => !k.endsWith("/air")).map(([, r]) => r);
+    this.ends = this.roads.map((r) => r.at(r.length));
   }
 
   // ---- what the player can do ----
@@ -53,6 +55,7 @@ export class Td {
     if (this.roads.some((r) => r.distance(x, y) < ROAD_HALF + cell / 2)) return "road";
     const h = cell / 2 - 0.01;
     if (blocked.some((b) => x + h > b[0] && x - h < b[2] && y + h > b[1] && y - h < b[3])) return "blocked";
+    if (this.ends.some((e) => Math.hypot(e.x - x, e.y - y) < POST_HALF)) return "blocked";
     if (this.towers.some((t) => t.x === x && t.y === y)) return "taken";
     return null;
   }
