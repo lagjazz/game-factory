@@ -21,6 +21,20 @@ from pathlib import Path
 from factory.config import PATHS
 
 SPECIES_PRESETS: dict[str, dict] = {
+    "towering_ancient_oak": {
+        "height_m": 26.0,
+        "trunk_radius": 1.48,
+        "trunk_segs": 10,
+        "trunk_gnarl": 0.62,
+        "root_count": 8,
+        "primary_boughs": 8,
+        "secondary_per_bough": 4,
+        "twigs_per_secondary": 3,
+        "bough_spread_deg": 56.0,
+        "leaf_card_size": 3.25,
+        "cards_per_twig": 11,
+        "cards_per_secondary": 6,
+    },
     "coastal_oak": {
         "height_m": 15.0,
         "trunk_radius": 0.92,
@@ -412,3 +426,162 @@ def generate_procedural_tree(
         }
     finally:
         Path(script_path).unlink(missing_ok=True)
+
+
+_BLENDER_PLANTGEN_SCRIPT = r'''
+import json, math, os, random, sys, bpy, bmesh
+from mathutils import Vector, Euler
+
+argv = sys.argv[sys.argv.index("--") + 1:]
+cfg = json.loads(argv[0])
+dst_glb = cfg["dst_glb"]
+plant_type = cfg["plant_type"]
+seed = int(cfg["seed"])
+scale_m = float(cfg["scale_m"])
+rng = random.Random(seed)
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+
+def make_mat(name, color, rough=0.75):
+    m = bpy.data.materials.new(name=name)
+    m.use_nodes = True
+    bsdf = m.node_tree.nodes.get("Principled BSDF")
+    if bsdf:
+        bsdf.inputs["Base Color"].default_value = (*color, 1.0)
+        bsdf.inputs["Roughness"].default_value = rough
+    return m
+
+bm = bmesh.new()
+uv_layer = bm.loops.layers.uv.verify()
+col_layer = bm.loops.layers.color.verify()
+
+def add_curved_card(center, rot_mat, w, h, mat_idx, h_max, phase, anchor_bottom=False):
+    grid = []
+    for iy in range(3):
+        vc = iy * 0.5
+        ly = vc * h if anchor_bottom else (vc - 0.5) * h
+        row = []
+        for ix in range(3):
+            uc = ix * 0.5
+            lx = (uc - 0.5) * w
+            # Gentle 3D arch/cup curvature
+            lz = -0.18 * h * (vc ** 1.7) if anchor_bottom else -0.15 * w * ((uc - 0.5) ** 2 + (vc - 0.5) ** 2) * 2.2
+            wp = center + rot_mat @ Vector((lx, lz, ly)) if anchor_bottom else center + rot_mat @ Vector((lx, ly, lz))
+            v = bm.verts.new(wp)
+            fl = vc ** 1.3 if anchor_bottom else min(1.0, 0.35 + math.hypot(uc - 0.5, vc - 0.5) * 1.2)
+            row.append((v, uc, vc, fl))
+        grid.append(row)
+    for iy in range(2):
+        for ix in range(2):
+            v00, u00, w00, f00 = grid[iy][ix]
+            v10, u10, w10, f10 = grid[iy][ix + 1]
+            v11, u11, w11, f11 = grid[iy + 1][ix + 1]
+            v01, u01, w01, f01 = grid[iy + 1][ix]
+            f = bm.faces.new((v00, v10, v11, v01))
+            f.material_index = mat_idx
+            for l, (u, v_uv, fl) in zip(f.loops, [(u00, w00, f00), (u10, w10, f10), (u11, w11, f11), (u01, w01, f01)]):
+                l[uv_layer].uv = (u, v_uv)
+                hw = max(0.0, min(1.0, (l.vert.co.z + 0.1) / max(h_max, 0.2)))
+                l[col_layer] = (hw, fl, phase, 1.0)
+
+mats = []
+canopy_center = Vector((0.0, 0.0, scale_m * 0.45))
+
+if plant_type == "coastal_bush":
+    mats = [make_mat("BushFoliage", (0.14, 0.28, 0.10), 0.68)]
+    n_cards = 52
+    for i in range(n_cards):
+        ang = rng.uniform(0, 2 * math.pi)
+        rad = rng.uniform(0.0, scale_m * 0.58)
+        z = rng.uniform(0.22, scale_m * 0.78)
+        pos = Vector((math.cos(ang) * rad, math.sin(ang) * rad, z))
+        rot = Euler((rng.uniform(-1.0, 1.0), rng.uniform(-1.0, 1.0), rng.uniform(0, 6.28)), 'XYZ').to_matrix()
+        sz = scale_m * rng.uniform(0.45, 0.72)
+        add_curved_card(pos, rot, sz, sz, 0, scale_m, rng.uniform(0, 1), anchor_bottom=False)
+
+elif plant_type == "coastal_grass_tuft":
+    mats = [make_mat("GrassFoliage", (0.18, 0.32, 0.10), 0.62)]
+    canopy_center = Vector((0.0, 0.0, 0.0))
+    n_blades = 18
+    for i in range(n_blades):
+        ang = (2.0 * math.pi * i / n_blades) + rng.uniform(-0.25, 0.25)
+        dist = rng.uniform(0.0, scale_m * 0.45)
+        pos = Vector((math.cos(ang) * dist, math.sin(ang) * dist, -0.08))
+        rot = Euler((rng.uniform(-0.25, 0.25), rng.uniform(-0.25, 0.25), ang), 'XYZ').to_matrix()
+        bw = scale_m * rng.uniform(0.75, 1.25)
+        bh = scale_m * rng.uniform(0.78, 1.18)
+        add_curved_card(pos, rot, bw, bh, 0, scale_m, rng.uniform(0, 1), anchor_bottom=True)
+
+elif plant_type == "castle_ivy":
+    mats = [make_mat("BushFoliage", (0.12, 0.26, 0.09), 0.66)]
+    canopy_center = Vector((0.0, 0.0, 0.0))
+    # Cascading drapery hanging down from Z=0 to Z=-scale_m along a wall face (Y=0)
+    for v_strand in range(6):
+        sx = (v_strand - 2.5) * (scale_m * 0.18) + rng.uniform(-0.2, 0.2)
+        strand_len = scale_m * rng.uniform(0.65, 1.05)
+        for k in range(9):
+            t = k / 8.0
+            px = sx + math.sin(t * 4.5 + v_strand) * 0.35
+            py = rng.uniform(-0.22, 0.22)
+            pz = -t * strand_len
+            rot = Euler((rng.uniform(-0.4, 0.4), rng.uniform(-0.4, 0.4), rng.uniform(0, 6.28)), 'XYZ').to_matrix()
+            sz = scale_m * rng.uniform(0.18, 0.28)
+            add_curved_card(Vector((px, py, pz)), rot, sz, sz, 0, scale_m, rng.uniform(0, 1), anchor_bottom=False)
+
+bm.normal_update()
+me = bpy.data.meshes.new(os.path.splitext(os.path.basename(dst_glb))[0])
+bm.to_mesh(me)
+bm.free()
+for poly in me.polygons:
+    poly.use_smooth = True
+
+# Smooth outward/upward botanical normals so foliage glows softly under sunlight!
+custom_normals = []
+for poly in me.polygons:
+    for loop_idx in poly.loop_indices:
+        v = me.vertices[me.loops[loop_idx].vertex_index]
+        n_out = (v.co - canopy_center)
+        n_out = n_out.normalized() if n_out.length > 1e-4 else Vector((0, 0, 1))
+        n_final = (n_out * 0.55 + Vector((0, 0, 0.45))).normalized()
+        custom_normals.append(n_final)
+me.normals_split_custom_set(custom_normals)
+
+obj = bpy.data.objects.new(me.name, me)
+bpy.context.collection.objects.link(obj)
+for m in mats:
+    obj.data.materials.append(m)
+
+bpy.ops.object.select_all(action="DESELECT")
+obj.select_set(True)
+bpy.context.view_layer.objects.active = obj
+os.makedirs(os.path.dirname(dst_glb), exist_ok=True)
+bpy.ops.export_scene.gltf(
+    filepath=dst_glb, export_format="GLB", use_selection=True,
+    export_yup=True, export_normals=True, export_attributes=True,
+)
+print(f"PLANTGEN_EXPORTED {os.path.basename(dst_glb)} ({plant_type}): {len(me.polygons)} faces (seed={seed})")
+'''
+
+
+def generate_procedural_plant(
+    dst_glb: Path | str,
+    plant_type: str = "coastal_bush",
+    seed: int = 42,
+    scale_m: float = 2.6,
+) -> dict:
+    """Generate a wind-ready procedural bush, grass/fern clump, or cascading ivy GLB via Blender 5.3."""
+    dst_path = Path(dst_glb)
+    dst_path.parent.mkdir(parents=True, exist_ok=True)
+    cfg = {"dst_glb": str(dst_path), "plant_type": plant_type, "seed": int(seed), "scale_m": float(scale_m)}
+    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False) as tf:
+        tf.write(_BLENDER_PLANTGEN_SCRIPT)
+        sp = tf.name
+    try:
+        proc = subprocess.run(
+            [str(PATHS.blender_bin), "--background", "--python", sp, "--", json.dumps(cfg)],
+            capture_output=True, text=True, check=True, timeout=90,
+        )
+        summary = next((l.strip() for l in proc.stdout.splitlines() if "PLANTGEN_EXPORTED" in l), "")
+        return {"output": str(dst_path), "plant_type": plant_type, "seed": seed, "summary": summary}
+    finally:
+        Path(sp).unlink(missing_ok=True)
