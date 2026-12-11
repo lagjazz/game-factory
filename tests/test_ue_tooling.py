@@ -111,12 +111,12 @@ def test_mcp_without_editor_says_how_to_start_it(monkeypatch):
 @pytest.fixture
 def engine(tmp_path, monkeypatch) -> Path:
     root = tmp_path / "engine"
-    t = root / "Templates" / proj.TEMPLATE_NAME
-    src = t / "Source" / proj.TEMPLATE_NAME
+    t = root / "Templates" / proj.KINDS["melee"].template
+    src = t / "Source" / proj.KINDS["melee"].template
     src.mkdir(parents=True)
-    (src / f"{proj.TEMPLATE_NAME}.h").write_text(f"class {proj.TEMPLATE_NAME};")
+    (src / f"{proj.KINDS['melee'].template}.h").write_text(f"class {proj.KINDS['melee'].template};")
     for target in ("", "Editor"):
-        (t / "Source" / f"{proj.TEMPLATE_NAME}{target}.Target.cs").write_text(proj.TEMPLATE_NAME)
+        (t / "Source" / f"{proj.KINDS['melee'].template}{target}.Target.cs").write_text(proj.KINDS["melee"].template)
     (t / "Content").mkdir()
     asset = t / "Content/a.uasset"
     asset.write_text("x")
@@ -124,7 +124,7 @@ def engine(tmp_path, monkeypatch) -> Path:
     (t / "Config").mkdir()
     for ini in ("DefaultEditor", "DefaultGame", "DefaultInput", "DefaultEngine"):
         (t / f"Config/{ini}.ini").write_text("[A]\nMap=/Game/ThirdPerson/Lvl_ThirdPerson.Lvl_ThirdPerson\n")
-    for pack in proj.SHARED_PACKS:
+    for _, pack in proj.KINDS["melee"].packs:
         (root / "Templates/TemplateResources/High" / pack / "Content").mkdir(parents=True)
     monkeypatch.setattr(proj, "PATHS", dataclasses.replace(proj.PATHS, ue5_root=root))
     return root
@@ -139,6 +139,38 @@ def test_scaffold_creates_a_usable_project(engine, tmp_path):
     assert (out / "Content/Python/gf_ue/scene.py").exists()
     assert "Lvl_Combat" in (out / "Config/DefaultEngine.ini").read_text()
     (out / "Content/a.uasset").write_text("writable")
+
+
+def test_shooter_kind_uses_epics_shooter_template(engine, tmp_path):
+    kind = proj.KINDS["shooter"]
+    root = engine / "Templates" / kind.template
+    (root / "Source" / kind.template).mkdir(parents=True)
+    (root / "Source" / kind.template / f"{kind.template}.h").write_text(f"class {kind.template};")
+    for target in ("", "Editor"):
+        (root / "Source" / f"{kind.template}{target}.Target.cs").write_text(f'ExtraModuleNames.Add("{kind.template}");')
+    (root / "Content").mkdir()
+    (root / "Config").mkdir()
+    for ini in ("DefaultEditor", "DefaultGame", "DefaultInput"):
+        (root / f"Config/{ini}.ini").write_text("")
+    (root / "Config/DefaultEngine.ini").write_text(f"EditorStartupMap={kind.start_map[0]}\n")
+    for detail, pack in kind.packs:
+        d = engine / "Templates/TemplateResources" / detail / pack / "Content"
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "a.uasset").write_text("x")
+
+    out = tmp_path / "game"
+    res = proj.create_ue5_project(out, "MyWar", "shooter")
+    assert res["kind"] == "shooter"
+    ini = (out / "Config/DefaultEngine.ini").read_text()
+    assert "Lvl_Shooter" in ini and "TP_FirstPersonCharacter" in ini and "TP_ThirdPerson" not in ini
+    assert (out / "Content/Weapons/a.uasset").exists()
+    assert (out / "Source/MyWar/MyWar.h").read_text() == "class MyWar;"
+    assert "GameFactoryCombat" in (out / "Source/MyWar.Target.cs").read_text()
+
+
+def test_unknown_kind_names_the_choices(engine, tmp_path):
+    with pytest.raises(ValueError, match="melee, shooter"):
+        proj.create_ue5_project(tmp_path / "g", "MyGame", "racing")
 
 
 @pytest.mark.parametrize("name", ["1abc", "a b", "x", "../evil"])

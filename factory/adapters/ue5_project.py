@@ -1,7 +1,8 @@
 """Scaffold and compile AAA-track Unreal Engine 5.8 C++ projects.
 
-A project is Epic's own TP_ThirdPerson template (combat variant included: combo + charged attack
-montages, StateTree enemy AI, damage interfaces, life bars) plus the Game Factory plugin set,
+A project is one of Epic's own templates - "melee" (third person: combo + charged attack montages,
+StateTree enemies, life bars) or "shooter" (first person: guns, rifle and pistol animations, StateTree
+enemies that shoot back) - plus the Game Factory plugin set,
 renderer settings and C++ combat module. Nothing here is hand-written gameplay that Epic already ships.
 """
 from __future__ import annotations
@@ -11,12 +12,34 @@ import os
 import re
 import shutil
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 from factory.config import PATHS, REPO_ROOT
 
-TEMPLATE_NAME = "TP_ThirdPerson"
-SHARED_PACKS = ("Characters", "Input", "LevelPrototyping")
+
+@dataclass(frozen=True)
+class ProjectKind:
+    """Which Epic template a project starts from."""
+
+    template: str
+    start_map: tuple[str, str]  # (the template's own, the one we open instead)
+    packs: tuple[tuple[str, str], ...]  # (detail level, shared content pack)
+
+
+_PACKS = (("High", "Characters"), ("High", "Input"), ("High", "LevelPrototyping"))
+KINDS = {
+    "melee": ProjectKind(
+        "TP_ThirdPerson",
+        ("/Game/ThirdPerson/Lvl_ThirdPerson.Lvl_ThirdPerson", "/Game/Variant_Combat/Lvl_Combat.Lvl_Combat"),
+        _PACKS,
+    ),
+    "shooter": ProjectKind(
+        "TP_FirstPerson",
+        ("/Game/FirstPerson/Lvl_FirstPerson.Lvl_FirstPerson", "/Game/Variant_Shooter/Lvl_Shooter.Lvl_Shooter"),
+        (*_PACKS, ("Standard", "Weapons")),
+    ),
+}
 OVERLAY_SOURCE = REPO_ROOT / "kits/ue5-aaa/Source/GameFactoryCombat"
 OVERLAY_PYTHON = REPO_ROOT / "kits/ue5-aaa/Python"
 # Strata already listens on 8000, which is also Unreal MCP's default.
@@ -55,17 +78,17 @@ EDITOR_PLUGINS = (
 _NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{2,24}$")
 
 
-def _renderer_ini(name: str) -> str:
+def _renderer_ini(name: str, template: str) -> str:
     return f"""
 [/Script/NavigationSystem.RecastNavMesh]
 bForceRebuildOnLoad=False
 
 [/Script/Engine.Engine]
-+ActiveGameNameRedirects=(OldGameName="{TEMPLATE_NAME}",NewGameName="/Script/{name}")
-+ActiveGameNameRedirects=(OldGameName="/Script/{TEMPLATE_NAME}",NewGameName="/Script/{name}")
-+ActiveClassRedirects=(OldClassName="{TEMPLATE_NAME}PlayerController",NewClassName="{name}PlayerController")
-+ActiveClassRedirects=(OldClassName="{TEMPLATE_NAME}GameMode",NewClassName="{name}GameMode")
-+ActiveClassRedirects=(OldClassName="{TEMPLATE_NAME}Character",NewClassName="{name}Character")
++ActiveGameNameRedirects=(OldGameName="{template}",NewGameName="/Script/{name}")
++ActiveGameNameRedirects=(OldGameName="/Script/{template}",NewGameName="/Script/{name}")
++ActiveClassRedirects=(OldClassName="{template}PlayerController",NewClassName="{name}PlayerController")
++ActiveClassRedirects=(OldClassName="{template}GameMode",NewClassName="{name}GameMode")
++ActiveClassRedirects=(OldClassName="{template}Character",NewClassName="{name}Character")
 
 [/Script/Engine.RendererSettings]
 r.Nanite.ProjectEnabled=True
@@ -121,11 +144,11 @@ def _copy_renamed_source(template: Path, dst: Path, name: str) -> None:
     for src in sorted((template / "Source").rglob("*")):
         if src.is_dir():
             continue
-        rel = Path(str(src.relative_to(template)).replace(TEMPLATE_NAME, name))
+        rel = Path(str(src.relative_to(template)).replace(template.name, name))
         out = dst / rel
         out.parent.mkdir(parents=True, exist_ok=True)
         text = src.read_text(encoding="utf-8-sig")
-        text = text.replace(TEMPLATE_NAME.upper(), name.upper()).replace(TEMPLATE_NAME, name)
+        text = text.replace(template.name.upper(), name.upper()).replace(template.name, name)
         out.write_text(text, encoding="utf-8")
 
 
@@ -165,11 +188,14 @@ def _make_writable(root: Path) -> None:
             p.chmod(p.stat().st_mode | 0o200)
 
 
-def create_ue5_project(project_dir: Path, name: str) -> dict:
+def create_ue5_project(project_dir: Path, name: str, kind: str = "melee") -> dict:
     """Create a new UE 5.8 C++ project. Refuses to write into a non-empty directory."""
     if not _NAME_RE.match(name):
         raise ValueError(f"Project name must match {_NAME_RE.pattern}, got {name!r}")
-    template = PATHS.ue5_root / "Templates" / TEMPLATE_NAME
+    if kind not in KINDS:
+        raise ValueError(f"Unknown project kind {kind!r}; choose one of: {', '.join(KINDS)}")
+    spec = KINDS[kind]
+    template = PATHS.ue5_root / "Templates" / spec.template
     if not template.exists():
         raise FileNotFoundError(f"UE template missing: {template}")
     if project_dir.exists() and any(project_dir.iterdir()):
@@ -178,17 +204,17 @@ def create_ue5_project(project_dir: Path, name: str) -> dict:
 
     _copy_renamed_source(template, project_dir, name)
     shutil.copytree(template / "Content", project_dir / "Content")
-    resources = PATHS.ue5_root / "Templates/TemplateResources/High"
-    for pack in SHARED_PACKS:
-        shutil.copytree(resources / pack / "Content", project_dir / "Content" / pack)
+    resources = PATHS.ue5_root / "Templates/TemplateResources"
+    for detail, pack in spec.packs:
+        shutil.copytree(resources / detail / pack / "Content", project_dir / "Content" / pack)
 
     cfg = project_dir / "Config"
     cfg.mkdir()
     for fname in ("DefaultEditor.ini", "DefaultGame.ini", "DefaultInput.ini"):
         shutil.copy2(template / "Config" / fname, cfg / fname)
     engine_ini = (template / "Config/DefaultEngine.ini").read_text(encoding="utf-8-sig")
-    engine_ini = engine_ini.replace("/Game/ThirdPerson/Lvl_ThirdPerson.Lvl_ThirdPerson", "/Game/Variant_Combat/Lvl_Combat.Lvl_Combat")
-    (cfg / "DefaultEngine.ini").write_text(engine_ini.rstrip() + "\n" + _renderer_ini(name), encoding="utf-8")
+    engine_ini = engine_ini.replace(*spec.start_map)
+    (cfg / "DefaultEngine.ini").write_text(engine_ini.rstrip() + "\n" + _renderer_ini(name, spec.template), encoding="utf-8")
     (cfg / "DefaultEditorPerProjectUserSettings.ini").write_text(_editor_settings_ini(), encoding="utf-8")
 
     uproject = project_dir / f"{name}.uproject"
@@ -196,7 +222,7 @@ def create_ue5_project(project_dir: Path, name: str) -> dict:
     overlay = sync_overlay(project_dir)
     uproject.write_text(json.dumps(_uproject(name, overlay["combat_module"]), indent=2), encoding="utf-8")
     _make_writable(project_dir)
-    return {"project": str(uproject), "mcp_url": f"http://127.0.0.1:{MCP_PORT}/mcp", **overlay}
+    return {"project": str(uproject), "kind": kind, "mcp_url": f"http://127.0.0.1:{MCP_PORT}/mcp", **overlay}
 
 
 def build_ue5_project(uproject: Path, max_parallel: int = 6, timeout: int = 5400) -> dict:

@@ -11,7 +11,14 @@ from pathlib import Path
 import click
 
 from factory.adapters.ue5_adapter import get_system_memory_gb, ue5_env
-from factory.adapters.ue5_project import MCP_PORT, build_ue5_project, create_ue5_project, sync_overlay, sync_python
+from factory.adapters.ue5_project import (
+    KINDS,
+    MCP_PORT,
+    build_ue5_project,
+    create_ue5_project,
+    sync_overlay,
+    sync_python,
+)
 from factory.config import PATHS
 from factory.scheduler.gpu_lock import free_comfyui_vram, query_gpus
 from factory.utils.ue_jobs import EditorNotRunning, editor_running, run_in_editor
@@ -36,10 +43,11 @@ def _editor_pid_file(project: Path) -> Path:
 @click.command("ue5-new")
 @click.argument("project", type=click.Path(path_type=Path))
 @click.option("--name", required=True, help="C++ module / project name, e.g. StormKeep")
+@click.option("--kind", type=click.Choice(list(KINDS)), default="melee", show_default=True, help="melee = swords, third person; shooter = guns, first person")
 @click.option("--build/--no-build", default=True)
-def ue5_new(project: Path, name: str, build: bool):
-    """Create a UE 5.8 C++ action-game project (Epic combat template + Game Factory combat module)."""
-    res = create_ue5_project(project.resolve(), name)
+def ue5_new(project: Path, name: str, kind: str, build: bool):
+    """Create a UE 5.8 C++ action-game project (Epic template + Game Factory combat module)."""
+    res = create_ue5_project(project.resolve(), name, kind)
     if build:
         res["build"] = build_ue5_project(Path(res["project"]))
     click.echo(json.dumps(res, indent=2))
