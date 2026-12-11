@@ -34,3 +34,7 @@ gf = "cli.gf:main"
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["factory*", "cli*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs Blender or other local tools"]

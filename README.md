@@ -1,5 +1,10 @@
 # Local Game Factory (`gf`)
 
+> ## ▶ Start here (2026-12)
+>
+> **Unreal Engine 5.8 is the main line**; Godot is for mobile/light games only. Step-by-step guides (Chinese), written so that any AI including a local LLM can follow them: [`docs/guides/`](docs/guides/00-start-here.md), or `gf guide`.
+
+
 > **English** | **[简体中文](./README_zh.md)**
 
 **A 100% local, zero-cloud 2D/3D AI game development factory and deterministic QA engine.**

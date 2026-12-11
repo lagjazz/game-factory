@@ -1,5 +1,19 @@
 # Local Game Factory (`gf`) — 本地全栈 AI 游戏开发工厂
 
+> ## ▶ 从这里开始（2026-12）
+>
+> **主线是 Unreal Engine 5.8**；Godot 只用于手机/轻量游戏。完整的中文流程指南在 [`docs/guides/`](docs/guides/00-start-here.md)，写给任何 AI（包括本地 LLM）照着做：
+>
+> ```bash
+> gf guide                                                             # 列出全部指南
+> gf ue5-scene   项目 kits/ue5-aaa/specs/castle_court.json --shots 目录   # 一份 JSON → 整个场景 + 截图
+> gf ue5-moveset 项目 kits/ue5-aaa/specs/greatsword.json                # 动作重定向 + 双手握剑 + 伤害窗口 + 音效
+> gf ue5-hittest 项目 /Game/GF/Anim/Manny/AM_gs_combo                   # 门禁：刀刃真实命中测试
+> ```
+>
+> ![城堡](docs/guides/img/castle_court_hero.jpg)
+
+
 > **[English](./README.md)** | **简体中文**
 
 **一套 100% 本地运行、零云端依赖的 2D/3D AI 游戏资产生产流水线与确定性自动化质检引擎。**

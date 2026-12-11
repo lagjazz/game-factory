@@ -9,16 +9,14 @@ Routing policy (empirically verified 2026-12-09 on sheet-brazier.jpg & human/dra
 from __future__ import annotations
 
 import glob
-import json
 import os
 import shutil
 import subprocess
-import sys
-import tempfile
 import time
 from pathlib import Path
 
 from factory.config import PATHS
+from factory.workers.uv_worker import bake_normals_from_high, prepare_uv_mesh
 from factory.scheduler.gpu_lock import acquire_gpu0
 from factory.utils import comfy_client as comfy
 
@@ -108,7 +106,7 @@ def _run_triposg_stage7(
     dst_glb: Path,
     work_dir: Path,
     seed: int = 42,
-    target_faces: int = 30000,
+    target_faces: int = 120000,
 ) -> dict:
     """Hole-free fast prop chain: TripoSG watertight -> Blender/xatlas UV clay -> Espalier Stage-7 4K PBR."""
     t0 = time.time()
@@ -120,6 +118,7 @@ def _run_triposg_stage7(
     dense_ply = work_dir / "dense.ply"
     cutout_png = work_dir / "cutout.png"
     clay_glb = work_dir / "clay_uv.glb"
+    textured_glb = work_dir / "textured.glb"
 
     # 1. TripoSG watertight white mesh
     p1 = subprocess.run(
@@ -179,24 +178,8 @@ def _run_triposg_stage7(
     if p3.returncode != 0:
         raise RuntimeError(f"Espalier 1_cutout failed:\n{(p3.stdout + p3.stderr)[-1500:]}")
 
-    # 3. Clean low-poly + xatlas UV unwrap (clay) BEFORE Stage-7 bake (prevents UV scrambling!)
-    p4 = subprocess.run(
-        [
-            str(PATHS.blender_bin),
-            "-b",
-            "--factory-startup",
-            "-P",
-            str(PATHS.uvprep_script),
-            "--",
-            str(white_glb),
-            str(clay_glb),
-        ],
-        capture_output=True,
-        text=True,
-        timeout=240,
-    )
-    if p4.returncode != 0 or not clay_glb.exists():
-        raise RuntimeError(f"uvprep failed:\n{(p4.stdout + p4.stderr)[-1500:]}")
+    # 3. Weld + decimate + xatlas unwrap BEFORE Stage-7, so the 4K atlas is actually used
+    uv_report = prepare_uv_mesh(white_glb, clay_glb, target_faces=target_faces)
 
     # 4. Official Espalier Stage-7 TRELLIS.2 4K PBR bake onto watertight UV mesh
     p5 = subprocess.run(
@@ -206,7 +189,7 @@ def _run_triposg_stage7(
             str(cutout_png),
             str(dense_ply),
             str(clay_glb),
-            str(dst_glb),
+            str(textured_glb),
             "--texture",
             "4096",
             "--seed",
@@ -219,10 +202,15 @@ def _run_triposg_stage7(
         text=True,
         timeout=600,
     )
-    if p5.returncode != 0 or not dst_glb.exists():
+    if p5.returncode != 0 or not textured_glb.exists():
         raise RuntimeError(f"Espalier 7_albedo failed:\n{(p5.stdout + p5.stderr)[-2000:]}")
 
+    # 5. Recover the detail decimation removed as a tangent-space normal map
+    normal_report = bake_normals_from_high(dense_ply, textured_glb, dst_glb)
+
     return {
+        "uv": uv_report,
+        "normal_bake": normal_report,
         "generator": "triposg_stage7",
         "license_tier": "commercial_safe",
         "elapsed_s": round(time.time() - t0, 2),

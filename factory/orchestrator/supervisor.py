@@ -15,7 +15,6 @@ import os
 import shutil
 import subprocess
 import time
-from pathlib import Path
 
 from factory.config import PATHS
 from factory.orchestrator.auditor import audit_project
@@ -158,7 +157,7 @@ def run_supervised_vertical_slice(project_id: str, creative_pitch: str) -> dict:
     critic_res = critique_render(
         contact_png,
         asset_description=f"Godot 3D ARPG combat impact frame for '{creative_pitch}': slash arc, hit flash, sparks, braziers",
-        mode="4view",
+        mode="gameplay",
         pass_threshold=6.5,
     )
     report["stages"]["visual_critic"] = critic_res
@@ -184,7 +183,7 @@ def run_supervised_vertical_slice(project_id: str, creative_pitch: str) -> dict:
             critic_res2 = critique_render(
                 contact_png,
                 asset_description=f"Godot 3D ARPG combat impact frame (after self-heal) for '{creative_pitch}'",
-                mode="4view",
+                mode="gameplay",
                 pass_threshold=6.5,
             )
             report["stages"]["self_healing"] = {

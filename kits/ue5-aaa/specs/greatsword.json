@@ -1,0 +1,58 @@
+{
+  "two_handed": true,
+  "grip_from": "gs_combo",
+  "off_hand_cm": -14.0,
+  "weapon": {
+    "name": "GS",
+    "glb": "/mnt/ai/game-factory-data/staging/frostblade_greatsword/stage/gs_canon.glb",
+    "damage": 1.0,
+    "hitstop_s": 0.08,
+    "sounds": {
+      "manifest": "/mnt/ai/game-factory-data/staging/sfx_combat/sfx_manifest.json",
+      "swing": "sword_swing",
+      "impact": "sword_hit_armor"
+    }
+  },
+  "equip": [
+    "/Game/Variant_Combat/Blueprints/BP_CombatCharacter"
+  ],
+  "clips": [
+    {
+      "name": "gs_combo",
+      "fbx": "/home/tony/workspace/sweethome/backend/atelier/_motionlib/mixamo/raw/twosword_combo_two_hand_sword_combo.fbx",
+      "attack": true
+    },
+    {
+      "name": "gs_idle",
+      "fbx": "/home/tony/workspace/sweethome/backend/atelier/_motionlib/mixamo/raw/greatsword_idle_great_sword_idle.fbx",
+      "root_motion": false
+    },
+    {
+      "name": "gs_walk",
+      "fbx": "/home/tony/workspace/sweethome/backend/atelier/_motionlib/mixamo/raw/greatsword_walk_great_sword_walk.fbx",
+      "root_motion": false
+    },
+    {
+      "name": "gs_run",
+      "fbx": "/home/tony/workspace/sweethome/backend/atelier/_motionlib/mixamo/raw/run_Running.fbx",
+      "root_motion": false,
+      "upper_from": "gs_walk"
+    },
+    {
+      "name": "gs_impact",
+      "fbx": "/home/tony/workspace/sweethome/backend/atelier/_motionlib/mixamo/raw/greatsword_impact_great_sword_impact.fbx",
+      "root_motion": false
+    },
+    {
+      "name": "gs_death",
+      "fbx": "/home/tony/workspace/sweethome/backend/atelier/_motionlib/mixamo/raw/twohand_sword_death_two_handed_sword_death.fbx",
+      "two_handed": false
+    }
+  ],
+  "locomotion": {
+    "idle": "gs_idle",
+    "walk": "gs_walk",
+    "run": "gs_run",
+    "combo": "gs_combo"
+  }
+}

@@ -10,6 +10,8 @@ import jsonschema
 from rich.console import Console
 from rich.table import Table
 
+from cli.asset_commands import COMMANDS as ASSET_COMMANDS
+from cli.ue5_commands import COMMANDS as UE5_COMMANDS
 from factory.adapters.godot_adapter import verify_glb_in_godot
 from factory.adapters.ue5_adapter import detect_ue5, verify_glb_in_ue5
 from factory.config import PATHS
@@ -21,14 +23,13 @@ from factory.qa.gate_3d import evaluate_3d_asset
 from factory.qa.visual_critic import critique_render
 from factory.scheduler.gpu_lock import check_comfyui_health, query_gpus
 from factory.workers.anim_worker import pack_mixamo_animations
-from factory.workers.audio_worker import generate_bgm_acestep, generate_sfx_stable_audio, synthesize_combat_sfx_pack
+from factory.workers.audio_worker import generate_bgm_acestep, generate_sfx_stable_audio
 from factory.workers.blender_worker import bake_high_to_low, inspect_glb_blender, render_contact_sheet
 from factory.workers.compress_worker import compress_for_godot, compress_for_threejs
 from factory.workers.generate_worker import generate_3d_from_image, recommend_generator
 from factory.workers.image2d_worker import edit_2d_asset, generate_2d_asset
-from factory.workers.mesh_worker import generate_coacd_collider, repair_watertight, retopo_quadwild
+from factory.workers.mesh_worker import generate_coacd_collider
 from factory.workers.rig_worker import run_rig
-from factory.workers.specialty_worker import audit_arkit_blendshapes, inspect_specialty_backends
 
 console = Console()
 
@@ -36,6 +37,10 @@ console = Console()
 @click.group()
 def main():
     """Local Game Factory CLI — 100% local 2D/3D game asset & QA engine."""
+
+
+for _command in (*UE5_COMMANDS, *ASSET_COMMANDS):
+    main.add_command(_command)
 
 
 @main.command()
@@ -56,6 +61,8 @@ def doctor():
         ("gltf-transform", PATHS.gltf_transform_bin.exists(), str(PATHS.gltf_transform_bin)),
         ("gltfpack", PATHS.gltfpack_bin.exists(), str(PATHS.gltfpack_bin)),
         ("toktx (KTX2/BasisU)", PATHS.toktx_bin.exists(), str(PATHS.toktx_bin)),
+        ("MOSS SoundEffect v2", (PATHS.apps_root / "MOSS-SoundEffect/.venv/bin/python").exists(), "gf sfx-set"),
+        ("Kimodo text-to-motion", (PATHS.apps_root / "Kimodo/.venv/bin/python").exists(), "needs gated Llama-3-8B weights"),
         ("QuadWild-BiMDF (ReQuad)", PATHS.quadwild_bin.exists(), str(PATHS.quadwild_bin)),
     ]
     for name, ok, detail in checks:

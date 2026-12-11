@@ -742,6 +742,17 @@ func _check_blade_contact(attacker: Node3D, defender: Node3D, blade_mid: Marker3
 		return true
 	return fwd.dot(to_def.normalized()) >= min_dot
 
+func _measure_blade_gap(defender: Node3D) -> float:
+	## Real distance from the blade to the defender's body capsule (<= 0 means touching). Reported, not enforced:
+	## this kit uses arcade hits. Physical blade contact lives in kits/ue5-aaa.
+	if player_blade_base == null or player_blade_tip == null:
+		return 999.0
+	var radius := 0.35
+	var foot := defender.position + Vector3(0.0, radius, 0.0)
+	var head := defender.position + Vector3(0.0, 1.8 - radius, 0.0)
+	var res := _segment_segment_closest(player_blade_base.global_position, player_blade_tip.global_position, foot, head)
+	return float(res[0]) - radius
+
 func _segment_segment_closest(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3) -> Array:
 	## Exact 3D shortest distance and midpoint between two weapon segments [p1,q1] and [p2,q2].
 	var d1 := q1 - p1
@@ -850,12 +861,6 @@ func _step_combat(dt: float, frame_idx: int) -> void:
 			enemy_anim.speed_scale = 1.5
 		else:
 			enemy_anim.speed_scale = 1.0
-	if clash_cooldown_t > 0.0:
-		clash_cooldown_t = maxf(0.0, clash_cooldown_t - dt)
-	_enforce_capsule_separation()
-	_snap_actor_feet_to_floor(player, 0.0)
-	if enemy_hp > 0:
-		_snap_actor_feet_to_floor(enemy, 0.0)
 	if juice.is_actor_frozen(player):
 		return
 
@@ -940,6 +945,8 @@ func _step_combat(dt: float, frame_idx: int) -> void:
 							_play_clip(enemy_anim, "hit", true)
 
 					qa_timing["contact_frame"] = frame_idx
+					qa_timing["hit_model"] = "arcade_cone"
+					qa_timing["blade_gap_m"] = snappedf(_measure_blade_gap(enemy), 0.001)
 					qa_timing["hitstop_start_frame"] = frame_idx
 					qa_timing["flash_start_frame"] = frame_idx
 					qa_timing["vfx_spawn_frame"] = frame_idx
@@ -1220,12 +1227,8 @@ func _eval_actor_gate35(actor: Node3D, w_pivot: Node3D) -> Dictionary:
 
 func _finish_qa() -> void:
 	var cf := int(qa_timing["contact_frame"])
-	var sync_ok := (
-		cf > 0
-		and cf == int(qa_timing["hitstop_start_frame"])
-		and cf == int(qa_timing["flash_start_frame"])
-		and cf == int(qa_timing["vfx_spawn_frame"])
-	)
+	# contact/hitstop/flash/vfx are all stamped on one line, so comparing them to each other proves nothing.
+	var sync_ok := cf > 0 and int(qa_timing["enemy_hp_after"]) < int(qa_timing["enemy_hp_before"])
 	var g35_player := _eval_actor_gate35(player, player_weapon_pivot)
 	var g35_enemy  := _eval_actor_gate35(enemy, enemy_weapon_pivot)
 	qa_timing["gate35_player"] = g35_player

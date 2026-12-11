@@ -1,0 +1,217 @@
+"""Scaffold and compile AAA-track Unreal Engine 5.8 C++ projects.
+
+A project is Epic's own TP_ThirdPerson template (combat variant included: combo + charged attack
+montages, StateTree enemy AI, damage interfaces, life bars) plus the Game Factory plugin set,
+renderer settings and C++ combat module. Nothing here is hand-written gameplay that Epic already ships.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from factory.config import PATHS, REPO_ROOT
+
+TEMPLATE_NAME = "TP_ThirdPerson"
+SHARED_PACKS = ("Characters", "Input", "LevelPrototyping")
+OVERLAY_SOURCE = REPO_ROOT / "kits/ue5-aaa/Source/GameFactoryCombat"
+OVERLAY_PYTHON = REPO_ROOT / "kits/ue5-aaa/Python"
+# Strata already listens on 8000, which is also Unreal MCP's default.
+MCP_PORT = 8765
+
+RUNTIME_PLUGINS = (
+    "StateTree",
+    "GameplayStateTree",
+    "PoseSearch",
+    "Chooser",
+    "MotionWarping",
+    "AnimationWarping",
+    "PhysicsControl",
+    "IKRig",
+    "ControlRig",
+    "GameplayAbilities",
+    "Niagara",
+    "NiagaraFluids",
+    "Metasound",
+    "PCG",
+    "PCGBiomeCore",
+    "ProceduralVegetationEditor",
+    "GeometryScripting",
+    "Water",
+)
+EDITOR_PLUGINS = (
+    "ModelingToolsEditorMode",
+    "PythonScriptPlugin",
+    "EditorScriptingUtilities",
+    "MovieRenderPipeline",
+    "GLTFExporter",
+    "ModelContextProtocol",
+    "AllToolsets",
+)
+
+_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{2,24}$")
+
+
+def _renderer_ini(name: str) -> str:
+    return f"""
+[/Script/Engine.Engine]
++ActiveGameNameRedirects=(OldGameName="{TEMPLATE_NAME}",NewGameName="/Script/{name}")
++ActiveGameNameRedirects=(OldGameName="/Script/{TEMPLATE_NAME}",NewGameName="/Script/{name}")
++ActiveClassRedirects=(OldClassName="{TEMPLATE_NAME}PlayerController",NewClassName="{name}PlayerController")
++ActiveClassRedirects=(OldClassName="{TEMPLATE_NAME}GameMode",NewClassName="{name}GameMode")
++ActiveClassRedirects=(OldClassName="{TEMPLATE_NAME}Character",NewClassName="{name}Character")
+
+[/Script/Engine.RendererSettings]
+r.Nanite.ProjectEnabled=True
+r.RayTracing=True
+r.Lumen.HardwareRayTracing=True
+r.SkinCache.CompileShaders=True
+r.MegaLights.EnableForProject=True
+r.Substrate=False
+r.AntiAliasingMethod=4
+r.VirtualTextures=True
+r.CustomDepth=3
+
+[/Script/Engine.AudioSettings]
+bEnableOcclusion=True
+"""
+
+
+def _editor_settings_ini() -> str:
+    # bEnableToolSearch keeps tools/list at three entries, which is what lets a small local LLM cope
+    # with several hundred editor tools.
+    return f"""[/Script/ModelContextProtocolEngine.ModelContextProtocolSettings]
+ServerUrlPath=/mcp
+ServerPortNumber={MCP_PORT}
+bAutoStartServer=True
+bEnableToolSearch=True
+"""
+
+
+def _uproject(name: str, combat_module: bool) -> dict:
+    modules = [
+        {
+            "Name": name,
+            "Type": "Runtime",
+            "LoadingPhase": "Default",
+            "AdditionalDependencies": ["Engine", "AIModule", "UMG"],
+        }
+    ]
+    if combat_module:
+        modules.append({"Name": "GameFactoryCombat", "Type": "Runtime", "LoadingPhase": "Default"})
+    plugins = [{"Name": p, "Enabled": True} for p in RUNTIME_PLUGINS]
+    plugins += [{"Name": p, "Enabled": True, "TargetAllowList": ["Editor"]} for p in EDITOR_PLUGINS]
+    return {
+        "FileVersion": 3,
+        "EngineAssociation": "5.8",
+        "Category": "",
+        "Description": f"{name} - Game Factory AAA-track UE 5.8 project",
+        "Modules": modules,
+        "Plugins": plugins,
+    }
+
+
+def _copy_renamed_source(template: Path, dst: Path, name: str) -> None:
+    for src in sorted((template / "Source").rglob("*")):
+        if src.is_dir():
+            continue
+        rel = Path(str(src.relative_to(template)).replace(TEMPLATE_NAME, name))
+        out = dst / rel
+        out.parent.mkdir(parents=True, exist_ok=True)
+        text = src.read_text(encoding="utf-8-sig")
+        text = text.replace(TEMPLATE_NAME.upper(), name.upper()).replace(TEMPLATE_NAME, name)
+        out.write_text(text, encoding="utf-8")
+
+
+def _install_combat_module(dst: Path, name: str) -> bool:
+    if not OVERLAY_SOURCE.exists():
+        return False
+    shutil.copytree(OVERLAY_SOURCE, dst / "Source/GameFactoryCombat", dirs_exist_ok=True)
+    for target in (dst / "Source").glob("*.Target.cs"):
+        text = target.read_text(encoding="utf-8")
+        add = 'ExtraModuleNames.Add("GameFactoryCombat");'
+        if add not in text:
+            anchor = f'ExtraModuleNames.Add("{name}");'
+            target.write_text(text.replace(anchor, f"{anchor}\n\t\t{add}"), encoding="utf-8")
+    return True
+
+
+def sync_python(project_dir: Path) -> None:
+    """Copy the editor recipes; picked up by the next job without restarting the editor."""
+    if OVERLAY_PYTHON.exists():
+        shutil.copytree(OVERLAY_PYTHON, project_dir / "Content/Python", dirs_exist_ok=True)
+
+
+def sync_overlay(project_dir: Path) -> dict:
+    """Refresh the factory-owned C++ module and editor Python in an existing project."""
+    uprojects = list(project_dir.glob("*.uproject"))
+    if len(uprojects) != 1:
+        raise FileNotFoundError(f"Expected exactly one .uproject in {project_dir}, found {len(uprojects)}")
+    combat = _install_combat_module(project_dir, uprojects[0].stem)
+    sync_python(project_dir)
+    return {"project": str(uprojects[0]), "combat_module": combat}
+
+
+def _make_writable(root: Path) -> None:
+    """Engine template files are read-only; left so, every later save of a template Blueprint fails."""
+    for p in root.rglob("*"):
+        if p.is_file() and not p.is_symlink():
+            p.chmod(p.stat().st_mode | 0o200)
+
+
+def create_ue5_project(project_dir: Path, name: str) -> dict:
+    """Create a new UE 5.8 C++ project. Refuses to write into a non-empty directory."""
+    if not _NAME_RE.match(name):
+        raise ValueError(f"Project name must match {_NAME_RE.pattern}, got {name!r}")
+    template = PATHS.ue5_root / "Templates" / TEMPLATE_NAME
+    if not template.exists():
+        raise FileNotFoundError(f"UE template missing: {template}")
+    if project_dir.exists() and any(project_dir.iterdir()):
+        raise FileExistsError(f"{project_dir} is not empty; use sync_overlay() to update it")
+    project_dir.mkdir(parents=True, exist_ok=True)
+
+    _copy_renamed_source(template, project_dir, name)
+    shutil.copytree(template / "Content", project_dir / "Content")
+    resources = PATHS.ue5_root / "Templates/TemplateResources/High"
+    for pack in SHARED_PACKS:
+        shutil.copytree(resources / pack / "Content", project_dir / "Content" / pack)
+
+    cfg = project_dir / "Config"
+    cfg.mkdir()
+    for fname in ("DefaultEditor.ini", "DefaultGame.ini", "DefaultInput.ini"):
+        shutil.copy2(template / "Config" / fname, cfg / fname)
+    engine_ini = (template / "Config/DefaultEngine.ini").read_text(encoding="utf-8-sig")
+    engine_ini = engine_ini.replace("/Game/ThirdPerson/Lvl_ThirdPerson.Lvl_ThirdPerson", "/Game/Variant_Combat/Lvl_Combat.Lvl_Combat")
+    (cfg / "DefaultEngine.ini").write_text(engine_ini.rstrip() + "\n" + _renderer_ini(name), encoding="utf-8")
+    (cfg / "DefaultEditorPerProjectUserSettings.ini").write_text(_editor_settings_ini(), encoding="utf-8")
+
+    uproject = project_dir / f"{name}.uproject"
+    uproject.write_text("{}", encoding="utf-8")
+    overlay = sync_overlay(project_dir)
+    uproject.write_text(json.dumps(_uproject(name, overlay["combat_module"]), indent=2), encoding="utf-8")
+    _make_writable(project_dir)
+    return {"project": str(uproject), "mcp_url": f"http://127.0.0.1:{MCP_PORT}/mcp", **overlay}
+
+
+def build_ue5_project(uproject: Path, max_parallel: int = 6, timeout: int = 5400) -> dict:
+    """Compile the editor target. Parallelism is capped because Strata holds most of the RAM."""
+    script = PATHS.ue5_root / "Engine/Build/BatchFiles/Linux/Build.sh"
+    log = uproject.parent / "Saved/Logs/gf_build.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        str(script),
+        f"{uproject.stem}Editor",
+        "Linux",
+        "Development",
+        f"-Project={uproject}",
+        "-WaitMutex",
+        f"-MaxParallelActions={max_parallel}",
+    ]
+    with open(log, "w", encoding="utf-8") as fp:
+        proc = subprocess.run(cmd, stdout=fp, stderr=subprocess.STDOUT, timeout=timeout, env=os.environ.copy())
+    lines = log.read_text(encoding="utf-8", errors="ignore").splitlines()
+    errors = [ln for ln in lines if re.search(r"\berror\b[:\s]", ln, re.I)][:20]
+    return {"ok": proc.returncode == 0, "returncode": proc.returncode, "log": str(log), "errors": errors, "tail": lines[-6:]}

@@ -74,6 +74,26 @@ def check_comfyui_health(timeout: float = 3.0) -> dict:
         return {"ok": False, "error": str(exc)}
 
 
+class GPU0BusyError(RuntimeError):
+    """GPU0 cannot take this job right now."""
+
+
+def ue5_editors_on_gpu0() -> list[int]:
+    """PIDs of running Unreal editors. Sharing GPU0 with a diffusion job freezes the editor for good."""
+    pids = []
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            argv = (proc / "cmdline").read_bytes().decode(errors="ignore").split("\0")
+        except OSError:
+            continue
+        # `-game` is a play/streaming session the user started on purpose; only editors block.
+        if Path(argv[0]).name == "UnrealEditor" and "-game" not in argv:
+            pids.append(int(proc.name))
+    return pids
+
+
 @contextlib.contextmanager
 def acquire_gpu0(job_name: str, unload_comfy: bool = True, min_free_mb: int = 12000) -> Iterator[dict]:
     """Exclusive cross-process lock on GPU0 to prevent concurrent OOMs."""
@@ -88,6 +108,12 @@ def acquire_gpu0(job_name: str, unload_comfy: bool = True, min_free_mb: int = 12
             fp.write(json.dumps(meta))
             fp.flush()
 
+            editors = ue5_editors_on_gpu0()
+            if editors:
+                raise GPU0BusyError(
+                    f"Unreal editor (pid {editors}) is using GPU0. Run `gf ue5-editor <project> --stop` before GPU jobs."
+                )
+
             if unload_comfy:
                 free_comfyui_vram()
 
@@ -98,6 +124,8 @@ def acquire_gpu0(job_name: str, unload_comfy: bool = True, min_free_mb: int = 12
                 time.sleep(2.0)
                 gpus = query_gpus()
                 gpu0 = next((g for g in gpus if g.get("index") == 0), None)
+            if gpu0 and gpu0["mem_free_mb"] < min_free_mb:
+                raise GPU0BusyError(f"{job_name} needs {min_free_mb} MB on GPU0, only {gpu0['mem_free_mb']} MB free")
 
             yield {"job": job_name, "gpu0": gpu0}
         finally:

@@ -1,0 +1,7 @@
+{"events": [
+  {"id": "sword_swing", "prompt": "a heavy greatsword swinging fast through the air, sharp deep whoosh, close, dry", "seconds": 0.7, "variants": 4},
+  {"id": "sword_hit_armor", "prompt": "a heavy steel sword striking plate armor, hard metallic impact clang, close, dry", "seconds": 0.9, "variants": 4},
+  {"id": "sword_hit_flesh", "prompt": "a blade slashing into flesh, wet heavy impact, close, dry", "seconds": 0.6, "variants": 4},
+  {"id": "footstep_stone", "prompt": "a single heavy armored boot footstep on stone, close, dry", "seconds": 0.5, "variants": 6},
+  {"id": "body_fall", "prompt": "an armored body falling onto stone ground, heavy thud with armor rattle, close, dry", "seconds": 1.2, "variants": 3}
+]}

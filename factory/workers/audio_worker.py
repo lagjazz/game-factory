@@ -33,7 +33,7 @@ def _write_wav_16bit(path: Path, samples: np.ndarray, sample_rate: int = 48000) 
 def master_audio_ffmpeg(
     src_path: Path,
     dst_path: Path,
-    target_lufs: float = -14.0,
+    target_lufs: float | None = -14.0,
     sample_rate: int = 48000,
     trim_silence: bool = True,
 ) -> dict:
@@ -42,7 +42,8 @@ def master_audio_ffmpeg(
     filters = ["highpass=f=35"]
     if trim_silence:
         filters.append("silenceremove=start_periods=1:start_silence=0.02:start_threshold=-50dB")
-    filters.append(f"loudnorm=I={target_lufs}:TP=-1.5:LRA=11")
+    if target_lufs is not None:  # None for one-shots: loudnorm needs seconds of audio and flattens the attack
+        filters.append(f"loudnorm=I={target_lufs}:TP=-1.5:LRA=11")
 
     cmd = [
         "ffmpeg",
@@ -108,7 +109,7 @@ def synthesize_combat_sfx_pack(out_dir: Path | None = None, sample_rate: int = 4
         raw_wav = target / f"{name}_raw.wav"
         final_wav = target / f"{name}.wav"
         _write_wav_16bit(raw_wav, mix, sample_rate)
-        master_audio_ffmpeg(raw_wav, final_wav, target_lufs=-14.0, sample_rate=sample_rate, trim_silence=False)
+        master_audio_ffmpeg(raw_wav, final_wav, target_lufs=None, sample_rate=sample_rate, trim_silence=False)
         raw_wav.unlink(missing_ok=True)
         outputs[name] = str(final_wav)
 
@@ -129,7 +130,7 @@ def synthesize_combat_sfx_pack(out_dir: Path | None = None, sample_rate: int = 4
     raw_w = target / "sfx_swing_raw.wav"
     final_w = target / "sfx_swing.wav"
     _write_wav_16bit(raw_w, whoosh_band * env_w * 0.9, sample_rate)
-    master_audio_ffmpeg(raw_w, final_w, target_lufs=-16.0, sample_rate=sample_rate, trim_silence=False)
+    master_audio_ffmpeg(raw_w, final_w, target_lufs=None, sample_rate=sample_rate, trim_silence=False)
     raw_w.unlink(missing_ok=True)
     outputs["sfx_swing"] = str(final_w)
 
@@ -181,7 +182,6 @@ def generate_bgm_acestep(
     """Generate instrumental game BGM via local ComfyUI ACE-Step 1.5 Turbo + seamless loop mastering."""
     import glob
     import os
-    import sys
     import time
     from factory.config import PATHS
     from factory.scheduler.gpu_lock import acquire_gpu0
@@ -257,7 +257,6 @@ def generate_sfx_stable_audio(prompt: str, dst_wav: Path, duration_s: float = 3.
     """Generate foley/SFX via local ComfyUI Stable Audio Open 1.0 + ffmpeg -14 LUFS mastering."""
     import glob
     import os
-    import sys
     import time
     from factory.config import PATHS
     from factory.scheduler.gpu_lock import acquire_gpu0

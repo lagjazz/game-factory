@@ -8,6 +8,7 @@ from pathlib import Path
 
 from factory.config import PATHS
 from factory.qa.gate_3d import evaluate_3d_asset
+from factory.qa.gate_asset_quality import evaluate_asset_quality
 from factory.qa.visual_critic import critique_render
 from factory.registry.manifest import AssetRegistry
 from factory.workers.blender_worker import (
@@ -170,6 +171,10 @@ def process_3d_asset(spec: dict, work_root: Path | None = None) -> dict:
         require_uv=(repair_mode in {"none", "light_clean"} and retopo_mode != "quadwild"),
         is_weapon=is_weapon,
     )
+    quality = evaluate_asset_quality(cur_mesh, metallic=is_weapon)
+    qa_report["quality"] = quality
+    if not quality["passed"]:
+        qa_report["status"] = "FAIL"
     sheet_png = qa_dir / f"{asset_id}_qa.png"
     # Render cur_mesh (pre-KTX2 PNG textures) because Blender's glTF importer does not decode KTX2
     render_contact_sheet(cur_mesh, sheet_png, mode="pose_test" if require_rig else "4view")
