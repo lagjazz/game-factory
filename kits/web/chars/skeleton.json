@@ -1,0 +1,16 @@
+{
+  "name": "skeleton",
+  "model": "/mnt/ai/game-factory-data/staging/web_chars/skeleton_rig.glb",
+  "height": 1.8,
+  "weapon": {"model": "/mnt/ai/game-factory-data/staging/web_chars/rusty_canon.glb", "length": 1.1},
+  "sprites": "2d",
+  "clips": {
+    "idle": "small_idle_Standing_Idle.fbx",
+    "run": "injured_walking.fbx",
+    "dodge": {"fbx": "dodge_back_dodge_backward.fbx", "speed": 1.4},
+    "hurt": {"fbx": "small_hit_side.fbx", "speed": 1.5},
+    "death": {"fbx": "small_death_back.fbx", "speed": 1.3},
+    "attack1": {"fbx": "small_slash_horizontal.fbx", "attack": true, "windup": 0.7, "recover": 0.6},
+    "attack2": {"fbx": "small_slash_down.fbx", "attack": true, "windup": 0.8, "recover": 0.6}
+  }
+}

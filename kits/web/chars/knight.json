@@ -1,0 +1,18 @@
+{
+  "name": "knight",
+  "model": "/mnt/ai/game-factory-data/staging/web_chars/knight_rig.glb",
+  "height": 1.85,
+  "weapon": {"model": "/mnt/ai/game-factory-data/staging/frostblade_greatsword/stage/gs_canon.glb", "length": 1.35},
+  "sprites": "2d",
+  "clips": {
+    "idle": "greatsword_idle_great_sword_idle.fbx",
+    "run": "run_Running.fbx",
+    "jump": "greatsword_jump_great_sword_jump.fbx",
+    "dodge": {"fbx": "dash_Standing_Dodge_Forward.fbx", "speed": 1.5},
+    "hurt": {"fbx": "greatsword_impact_great_sword_impact.fbx", "speed": 1.6},
+    "death": {"fbx": "twohand_sword_death_two_handed_sword_death.fbx", "speed": 1.2},
+    "combo": {"fbx": "twosword_combo_two_hand_sword_combo.fbx", "attack": true, "speed": 1.25, "windup": 0.2, "recover": 0.4,
+              "split": ["attack1", "attack2", "attack3"]},
+    "heavy": {"fbx": "melee_down_melee_attack_downward.fbx", "attack": true, "speed": 1.2, "windup": 0.45, "recover": 0.5}
+  }
+}

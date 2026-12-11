@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the factory's AI tools under /mnt/ai/apps. Usage: tools/install_tools.sh moss|kimodo|python
+# Install the factory's AI tools under /mnt/ai/apps. Usage: tools/install_tools.sh moss|kimodo|python|web
 set -euo pipefail
 APPS="${GF_APPS_ROOT:-/mnt/ai/apps}"
 DATA="${GF_DATA_ROOT:-/mnt/ai/game-factory-data}"
@@ -32,8 +32,12 @@ case "${1:-}" in
   python) # libraries the factory itself needs
     "$UV" pip install --python "$DATA/.venv/bin/python" xatlas pymeshlab trimesh soundfile pytest pytest-cov ruff
     ;;
+  web) # browser games: Phaser, Three.js, Vite, Playwright's Chrome
+    mkdir -p "$APPS/webkit" && cp "$(dirname "$(realpath "$0")")/webkit-package.json" "$APPS/webkit/package.json"
+    cd "$APPS/webkit" && npm install --ignore-scripts --no-audit --no-fund && npx playwright install chromium
+    ;;
   *)
-    echo "usage: $0 moss|kimodo|python" >&2
+    echo "usage: $0 moss|kimodo|python|web" >&2
     exit 2
     ;;
 esac

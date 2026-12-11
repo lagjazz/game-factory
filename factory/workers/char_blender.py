@@ -1,0 +1,439 @@
+"""Runs inside Blender: rigged GLB + Mixamo FBX clips + weapon -> animated GLB, blade tracks, sprite frames.
+
+Character space in the JSON: metres, +x forward, +y left, +z up, origin between the feet. The GLB faces +Z (glTF).
+"""
+import json
+import math
+import os
+import sys
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+JOB = json.load(open(sys.argv[sys.argv.index("--") + 1]))
+OUT = JOB["out"]
+FPS = 30
+IN_PLACE = {"idle", "walk", "run", "jump"}
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+
+
+def world_verts(objs):
+    dg = bpy.context.evaluated_depsgraph_get()
+    for o in objs:
+        ev = o.evaluated_get(dg)
+        me = ev.to_mesh()
+        co = np.empty(len(me.vertices) * 3, np.float32)
+        me.vertices.foreach_get("co", co)
+        ev.to_mesh_clear()
+        yield co.reshape(-1, 3) @ np.array(o.matrix_world.to_3x3()).T + np.array(o.matrix_world.translation)
+
+
+def load_character():
+    bpy.ops.import_scene.gltf(filepath=JOB["model"])
+    arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+    for o in [o for o in bpy.data.objects if o.type == "EMPTY" or (o.type == "MESH" and not o.vertex_groups)]:
+        bpy.data.objects.remove(o, do_unlink=True)
+    meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+    if arm.animation_data:
+        arm.animation_data_clear()
+    for a in list(bpy.data.actions):
+        bpy.data.actions.remove(a)
+    for pb in arm.pose.bones:
+        pb.matrix_basis = Matrix.Identity(4)
+        pb.rotation_mode = "QUATERNION"
+    for m in meshes:  # a vertex no bone owns would stay behind and stretch the skin into spikes
+        loose = [v.index for v in m.data.vertices if sum(g.weight for g in v.groups) < 1e-4]
+        if loose:
+            m.vertex_groups.get(bone_named(arm, "Hips")).add(loose, 1.0, "REPLACE")
+    faces = sum(len(m.data.polygons) for m in meshes)
+    for m in meshes:
+        if faces > JOB["faces"]:
+            mod = m.modifiers.new("dec", "DECIMATE")
+            mod.ratio = JOB["faces"] / faces
+            m.modifiers.move(len(m.modifiers) - 1, 0)
+            bpy.context.view_layer.objects.active = m
+            bpy.ops.object.modifier_apply(modifier="dec")
+    bpy.context.view_layer.update()
+    co = np.concatenate(list(world_verts(meshes)))
+    lo, hi = co.min(0), co.max(0)
+    s = JOB["height"] / (hi[2] - lo[2])
+    hips = bone_named(arm, "Hips")
+    hx = arm.matrix_world @ arm.data.bones[hips].head_local
+    top = [o for o in [arm, *meshes] if o.parent is None]
+    M = Matrix.Scale(s, 4) @ Matrix.Translation((-hx.x, -hx.y, -lo[2]))
+    for o in top:
+        o.matrix_world = M @ o.matrix_world
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in [arm, *meshes]:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    bpy.context.view_layer.update()
+    arm.animation_data_create()
+    return arm, meshes
+
+
+def key(name):
+    return name.split(":")[-1].lower()
+
+
+def bone_named(arm, name):
+    return next(b.name for b in arm.data.bones if key(b.name) == name.lower())
+
+
+def retarget(arm, fbx):
+    """Poses of one FBX clip on our rig: [(hips offset in metres, {bone: quaternion})], one entry per source frame."""
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.fbx(filepath=fbx, automatic_bone_orientation=False, ignore_leaf_bones=True)
+    new = [o for o in bpy.data.objects if o not in before]
+    src = next(o for o in new if o.type == "ARMATURE")
+    f0, f1 = (round(v) for v in src.animation_data.action.frame_range)
+    tm = arm.matrix_world.to_3x3().normalized()
+    sm = src.matrix_world.to_3x3().normalized()
+    tgt = {key(b.name): b.name for b in arm.data.bones}
+    pairs = [b for b in src.data.bones if key(b.name) in tgt]
+    names = {b.name for b in pairs}
+    trest = {t: (tm @ arm.data.bones[t].matrix_local.to_3x3()).normalized() for t in tgt.values()}
+    srest, align, parent = {}, {}, {}
+    for b in pairs:
+        r = (sm @ b.matrix_local.to_3x3()).normalized()
+        srest[b.name] = r.inverted()
+        align[b.name] = trest[tgt[key(b.name)]].col[1].rotation_difference(r.col[1]).to_matrix()
+        p = b.parent
+        while p is not None and p.name not in names:
+            p = p.parent
+        parent[b.name] = p.name if p else None
+    hips_s, hips_t = bone_named(src, "Hips"), bone_named(arm, "Hips")
+    rest_s = src.matrix_world @ src.data.bones[hips_s].head_local
+    ratio = (arm.matrix_world @ arm.data.bones[hips_t].head_local).z / max(rest_s.z, 1e-6)
+    poses, prev = [], {}
+    for f in range(f0, f1 + 1):
+        scene.frame_set(f)
+        dW = {b.name: (sm @ src.pose.bones[b.name].matrix.to_3x3()).normalized() @ srest[b.name] @ align[b.name] for b in pairs}
+        q = {}
+        for b in pairs:
+            t = tgt[key(b.name)]
+            rel = dW[parent[b.name]].inverted() @ dW[b.name] if parent[b.name] else dW[b.name]
+            r = (trest[t].inverted() @ rel @ trest[t]).to_quaternion()
+            if t in prev and r.dot(prev[t]) < 0:
+                r = -r
+            q[t] = prev[t] = r
+        poses.append(((src.matrix_world @ src.pose.bones[hips_s].head - rest_s) * ratio, q))
+    for o in new:
+        bpy.data.objects.remove(o, do_unlink=True)
+    return poses
+
+
+def set_pose(arm, pose):
+    off, quats = pose
+    for t, q in quats.items():
+        arm.pose.bones[t].rotation_quaternion = q
+    h = bone_named(arm, "Hips")
+    rest = arm.matrix_world.to_3x3() @ arm.data.bones[h].matrix_local.to_3x3()
+    arm.pose.bones[h].location = rest.inverted() @ Vector(off)
+    bpy.context.view_layer.update()
+
+
+def smooth(x, n):
+    return np.convolve(np.pad(x, n // 2, mode="edge"), np.ones(n) / n, "valid")
+
+
+def ground(arm, meshes, poses, flying):
+    """Move the hips so that the lowest vertex touches the floor."""
+    low = []
+    for p in poses:
+        set_pose(arm, p)
+        low.append(min(v[:, 2].min() for v in world_verts(meshes)))
+    low = np.array(low)
+    fix = np.full(len(low), low[:3].min()) if flying else smooth(low, 5)
+    return [(Vector((o.x, o.y, o.z - float(d))), q) for (o, q), d in zip(poses, fix)]
+
+
+def palm(arm, side):
+    w = arm.matrix_world
+    hand = arm.pose.bones[bone_named(arm, side + "Hand")]
+    mid = next((b for b in arm.pose.bones if key(b.name) == (side + "HandMiddle1").lower()), None)
+    end = w @ (mid.head if mid else hand.tail)
+    return (w @ hand.head).lerp(end, 0.75), (w @ hand.matrix).to_3x3().normalized()
+
+
+def attach_weapon(arm, poses):
+    """Blade along the line of the two fists, edge toward the knuckles."""
+    w = JOB["weapon"]
+    before = set(bpy.data.objects)
+    bpy.ops.import_scene.gltf(filepath=w["model"])
+    new = [o for o in bpy.data.objects if o not in before]
+    mesh = [o for o in new if o.type == "MESH"]
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in mesh:
+        o.data.transform(o.matrix_world)
+        o.parent = None
+        o.matrix_world = Matrix.Identity(4)
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = mesh[0]
+    if len(mesh) > 1:
+        bpy.ops.object.join()
+    weapon = bpy.context.view_layer.objects.active
+    for o in new:
+        if o.name in bpy.data.objects and o is not weapon:
+            bpy.data.objects.remove(o, do_unlink=True)
+    weapon.name = "weapon"
+    if len(weapon.data.polygons) > 6000:
+        mod = weapon.modifiers.new("dec", "DECIMATE")
+        mod.ratio = 6000 / len(weapon.data.polygons)
+        bpy.ops.object.modifier_apply(modifier="dec")
+    co = np.empty(len(weapon.data.vertices) * 3, np.float32)
+    weapon.data.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3)
+    size = co.max(0) - co.min(0)
+    scale = w.get("length", float(size[2])) / float(size[2])
+    weapon.data.transform(Matrix.Scale(scale, 4))
+    top = float(co[:, 2].max()) * scale
+    dirs = []
+    for p in poses[:: max(1, len(poses) // 20)]:
+        set_pose(arm, p)
+        (r, hand), (left, _) = palm(arm, "Right"), palm(arm, "Left")
+        d = hand.inverted() @ (r - left).normalized()
+        dirs.append(d)
+    blade = sum(dirs, Vector()).normalized()
+    agree = sum(d.dot(blade) for d in dirs) / len(dirs)
+    edge = Vector((0, 1, 0))
+    edge = (edge - blade * edge.dot(blade)).normalized()
+    wide = 0 if size[0] >= size[1] else 1
+    cols = [None, None, blade]
+    cols[wide] = edge
+    cols[1 - wide] = blade.cross(edge) if wide == 0 else edge.cross(blade)
+    local = Matrix(cols).transposed()
+    set_pose(arm, poses[0])
+    pos, hand = palm(arm, "Right")
+    hb = bone_named(arm, "RightHand")
+    weapon.parent, weapon.parent_type, weapon.parent_bone = arm, "BONE", hb
+    bpy.context.view_layer.update()
+    weapon.matrix_world = Matrix.Translation(pos) @ (hand @ local).to_4x4()
+    bpy.context.view_layer.update()
+    return weapon, top, agree
+
+
+def to_char(v):
+    return [round(-v.y, 3), round(v.x, 3), round(v.z, 3)]
+
+
+def tracks(arm, weapon, top, poses):
+    base, tip = [], []
+    for p in poses:
+        set_pose(arm, p)
+        if weapon:
+            m = weapon.matrix_world
+            base.append(to_char(m @ Vector((0, 0, top * 0.12))))
+            tip.append(to_char(m @ Vector((0, 0, top))))
+        else:
+            r, _ = palm(arm, "Right")
+            base.append(to_char(r))
+            tip.append(to_char(r))
+    return base, tip
+
+
+def windows(tip, speed):
+    """[start, end] frame pairs where the tip moves fast enough to cut."""
+    v = smooth(np.linalg.norm(np.diff(np.array(tip), axis=0), axis=1) * FPS * speed, 3)
+    on = v > 0.45 * v.max()
+    out = []
+    for i, flag in enumerate(on):
+        if flag and (i == 0 or not on[i - 1]):
+            out.append([i, i])
+        if flag:
+            out[-1][1] = i + 1
+    merged = []
+    for w in out:
+        if merged and w[0] - merged[-1][1] < 0.16 * FPS * speed:
+            merged[-1][1] = w[1]
+        else:
+            merged.append(w)
+    return sorted(sorted(merged, key=lambda w: -float(v[w[0] : w[1]].max()))), v
+
+
+def cut(spec, tip):
+    """Attack clips: (name, first, last, window) with the dead time before and after the swing removed."""
+    speed = spec.get("speed", 1.0)
+    wins, _ = windows(tip, speed)
+    names = spec.get("split") or [spec["name"]]
+    if len(wins) < len(names):
+        raise SystemExit(f"clip {spec['name']}: wanted {len(names)} swings, found {len(wins)}")
+    if len(wins) > len(names):  # keep the ones that travel furthest, in time order
+        t = np.array(tip)
+        far = sorted(wins, key=lambda w: -np.linalg.norm(np.diff(t[w[0] : w[1] + 1], axis=0), axis=1).sum())[: len(names)]
+        wins = sorted(far)
+    pre, post = spec.get("windup", 0.35) * FPS * speed, spec.get("recover", 0.45) * FPS * speed
+    out, floor = [], 0
+    for i, (name, (a, b)) in enumerate(zip(names, wins)):
+        stop = wins[i + 1][0] if i + 1 < len(wins) else len(tip)
+        last = int(min(len(tip) - 1, b + post, max(b + 2, stop)))
+        first = int(max(floor, a - pre, 0))
+        out.append((name, first, last, [a - first, b - first]))
+        floor = b
+    return out
+
+
+def bake(arm, name, poses):
+    act = bpy.data.actions.new(name)
+    arm.animation_data.action = act
+    h = bone_named(arm, "Hips")
+    for f, p in enumerate(poses):
+        set_pose(arm, p)
+        for t in p[1]:
+            arm.pose.bones[t].keyframe_insert("rotation_quaternion", frame=f)
+        arm.pose.bones[h].keyframe_insert("location", frame=f)
+    arm.animation_data.action = None
+    tr = arm.animation_data.nla_tracks.new()
+    tr.name = name
+    tr.strips.new(name, 0, act).name = name
+    tr.mute = True
+
+
+def split_root(poses, keep):
+    """Horizontal travel leaves the animation and becomes a track the game applies (or is thrown away when keep is False)."""
+    x0, y0 = poses[0][0].x, poses[0][0].y
+    root = [[round(-(o.y - y0), 3), round(o.x - x0, 3)] for o, _ in poses] if keep else None
+    return [(Vector((0, 0, o.z)), q) for o, q in poses], root
+
+
+def process(arm, meshes):
+    first = retarget(arm, JOB["grip_fbx"])
+    weapon, top, agree = attach_weapon(arm, first) if JOB.get("weapon") else (None, 0, 1)
+    clips = {}
+    for spec in JOB["clips"]:
+        speed = spec.get("speed", 1.0)
+        flying = spec["name"].startswith("jump")
+        poses = ground(arm, meshes, retarget(arm, spec["fbx"]), flying)
+        if spec.get("trim"):
+            a, b = (round(t * FPS) for t in spec["trim"])
+            poses = poses[a : b + 1]
+        if spec.get("attack"):
+            parts = cut(spec, tracks(arm, weapon, top, poses)[1])
+        else:
+            parts = [(spec["name"], 0, len(poses) - 1, None)]
+        for name, a, b, win in parts:
+            part, root = split_root(poses[a : b + 1], name not in IN_PLACE and not name.startswith("jump"))
+            row = {"duration": round((len(part) - 1) / FPS / speed, 3), "rate": speed, "frames": len(part)}
+            if spec.get("loop"):
+                row["loop"] = True
+            if spec.get("attack"):
+                base, tip = tracks(arm, weapon, top, part)
+                # the game reads these at time t * fps
+                row |= {"window": [round(v / FPS / speed, 3) for v in win], "fps": FPS * speed, "base": base, "tip": tip}
+                row["reach"] = round(max(math.hypot(*tip[i][:2]) + root[i][0] * 0 for i in range(win[0], win[1] + 1)), 2)
+            if root:
+                row |= {"root": root, "fps": FPS * speed}
+            bake(arm, name, part)
+            clips[name] = row
+    return weapon, clips, agree
+
+
+def export_glb(path):
+    for t in bpy.data.objects:
+        t.select_set(t.type in ("ARMATURE", "MESH"))
+    arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
+    for t in arm.animation_data.nla_tracks:
+        t.mute = False
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True, export_frame_step=1)
+    for t in arm.animation_data.nla_tracks:
+        t.mute = True
+
+
+def emission_normals():
+    """Camera-space normals as colour, for lighting the sprite in the game."""
+    m = bpy.data.materials.new("normals")
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.clear()
+    geo, vt, mad, em, out = (nt.nodes.new(n) for n in ("ShaderNodeNewGeometry", "ShaderNodeVectorTransform", "ShaderNodeVectorMath", "ShaderNodeEmission", "ShaderNodeOutputMaterial"))
+    vt.vector_type, vt.convert_from, vt.convert_to = "NORMAL", "WORLD", "CAMERA"
+    mad.operation = "MULTIPLY_ADD"
+    mad.inputs[1].default_value = (0.5, 0.5, -0.5)  # Blender's camera space looks down +Z here; glTF wants +Z toward the viewer
+    mad.inputs[2].default_value = (0.5, 0.5, 0.5)
+    nt.links.new(geo.outputs["Normal"], vt.inputs["Vector"])  # by name: 5.3 put a hidden socket first
+    nt.links.new(vt.outputs[0], mad.inputs[0])
+    nt.links.new(mad.outputs[0], em.inputs[0])
+    nt.links.new(em.outputs[0], out.inputs[0])
+    return m
+
+
+def light_studio():
+    world = bpy.data.worlds.new("w")
+    scene.world = world
+    world.use_nodes = True
+    nt = world.node_tree
+    bg = next(n for n in nt.nodes if n.type == "BACKGROUND")
+    # bright above, dark below: even light makes metal look like grey plastic
+    geo, sep, ramp = (nt.nodes.new(n) for n in ("ShaderNodeNewGeometry", "ShaderNodeSeparateXYZ", "ShaderNodeValToRGB"))
+    nt.links.new(geo.outputs["Incoming"], sep.inputs[0])
+    nt.links.new(sep.outputs["Z"], ramp.inputs[0])
+    ramp.color_ramp.elements[0].position, ramp.color_ramp.elements[0].color = 0.0, (1.0, 1.05, 1.15, 1)
+    ramp.color_ramp.elements[1].position, ramp.color_ramp.elements[1].color = 0.5, (0.05, 0.045, 0.04, 1)
+    nt.links.new(ramp.outputs[0], bg.inputs[0])
+    bg.inputs[1].default_value = 1.0
+    for energy, rot, color in ((3.6, (50, 0, 35), (1, 0.95, 0.86)), (4.5, (60, 0, 200), (0.75, 0.85, 1))):
+        light = bpy.data.lights.new("sun", "SUN")
+        light.energy, light.color = energy, color
+        o = bpy.data.objects.new("sun", light)
+        o.rotation_euler = [math.radians(a) for a in rot]
+        scene.collection.objects.link(o)
+
+
+def render_sprites(arm, clips):
+    sp = JOB["sprites"]
+    try:
+        scene.render.engine = "BLENDER_EEVEE"
+    except TypeError:
+        scene.render.engine = "BLENDER_EEVEE_NEXT"
+    scene.eevee.taa_render_samples = 16
+    light_studio()
+    cam_data = bpy.data.cameras.new("cam")
+    cam_data.type, cam_data.ortho_scale = "ORTHO", sp["span"]
+    cam = bpy.data.objects.new("cam", cam_data)
+    scene.collection.objects.link(cam)
+    scene.camera = cam
+    el = math.radians(sp["elevation"])
+    mid = Vector((0, 0, sp["span"] * 0.30))
+    cam.location = mid + Vector((0, -20 * math.cos(el), 20 * math.sin(el)))
+    cam.rotation_euler = (math.pi / 2 - el, 0, 0)
+    r = scene.render
+    r.resolution_x = r.resolution_y = sp["cell"]
+    r.resolution_percentage = 100
+    r.film_transparent = True
+    r.image_settings.file_format, r.image_settings.color_mode = "PNG", "RGBA"
+    r.image_settings.compression = 10
+    passes = [("c", None, "Standard")] + ([("n", emission_normals(), "Raw")] if sp.get("normals") else [])
+    layer = bpy.context.view_layer
+    for name, row in clips.items():
+        n = max(2, min(40, round(row["duration"] * sp["fps"]) + 1))
+        row["sprite_frames"] = n
+        for t in arm.animation_data.nla_tracks:
+            t.mute = t.name != name
+        for d in range(sp["directions"]):
+            arm.rotation_mode = "XYZ"
+            arm.rotation_euler = (0, 0, math.pi / 2 + math.tau * d / sp["directions"])
+            for i in range(n):
+                f = i / (n if row.get("loop") else n - 1) * (row["frames"] - 1)
+                scene.frame_set(int(f), subframe=f % 1)
+                for tag, mat, view in passes:
+                    layer.material_override = mat
+                    scene.view_settings.view_transform = view
+                    r.filepath = os.path.join(OUT, "frames", f"{name}_{d}_{i:02d}_{tag}.png")
+                    bpy.ops.render.render(write_still=True)
+    # where the feet are in the cell, 0..1 from the top left
+    from bpy_extras.object_utils import world_to_camera_view
+
+    u, v, _ = world_to_camera_view(scene, cam, Vector((0, 0, 0)))
+    return [u, 1 - v]
+
+
+arm, meshes = load_character()
+weapon, clips, agree = process(arm, meshes)
+export_glb(os.path.join(OUT, JOB["name"] + "_raw.glb"))
+report = {"clips": clips, "grip_agreement": round(agree, 2)}
+if JOB.get("sprites"):
+    report["feet"] = render_sprites(arm, clips)
+json.dump(report, open(os.path.join(OUT, "bake.json"), "w"))

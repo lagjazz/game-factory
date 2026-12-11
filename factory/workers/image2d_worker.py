@@ -56,6 +56,11 @@ PROMPT_TEMPLATES: dict[str, tuple[str, str]] = {
         "vibrant readable colors, game UI art",
         "text, watermark, border frame, cropped, blurry, busy background",
     ),
+    "painted_cutout": (
+        "{subject}, hand-painted 2D side-scroller game scenery, painterly realistic brushwork, muted natural colours, "
+        "soft rim light, no outlines, isolated on empty transparent background",
+        "cartoon, thick outlines, cel shading, icon, sticker, text, watermark, frame, sky, background scenery, ground plane",
+    ),
     "seamless_pbr": (
         "seamless tileable top-down PBR albedo texture of {subject}, flat orthogonal view, even diffuse lighting, "
         "no directional shadows, no perspective distortion, high detail game material",
@@ -369,7 +374,7 @@ def generate_2d_asset(
     pos_tpl, neg_prompt = PROMPT_TEMPLATES.get(mode, PROMPT_TEMPLATES["3d_concept_prop"])
     pos_prompt = pos_tpl.format(subject=subject)
 
-    want_native_rgba = (backend == "qwen21") and (rgba or mode == "sprite_alpha")
+    want_native_rgba = (backend == "qwen21") and (rgba or mode in ("sprite_alpha", "painted_cutout"))
     if want_native_rgba:
         pos_prompt = _wrap_qwen21_rgba(pos_prompt)
     elif mode == "sprite_alpha" and backend == "sd35":

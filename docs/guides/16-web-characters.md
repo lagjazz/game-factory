@@ -1,0 +1,56 @@
+# 网页游戏的新人物
+
+只换数值或颜色，**不用读这页**，改 `game.json` 的 `fighters` 就行（13）。
+
+## 从一句话到能打的人物
+
+每步约 1–7 分钟，GPU0 要空着。**全程用绝对路径。**
+
+```bash
+D=/mnt/ai/game-factory-data/staging/我的人物 && mkdir -p $D
+# 1. 概念图。写清楚衣服、材质、颜色；结尾必须有 hands empty（空手）
+gf gen2d "an undead skeleton warrior, aged bone, ragged leather tunic, rusty helmet, fantasy game enemy, hands empty" $D/c.png --mode 3d_concept_biped --seed 5
+# 2. 看图：全身、双臂张开、双腿分开、空手。不对就换 --seed 重来
+gf gen3d $D/c.png $D/raw.glb --kind rigged_biped
+gf rig $D/raw.glb $D/rig.glb --backend mia_v2
+# 3. 武器（可以直接用现成的）
+gf gen2d "a rusty medieval arming sword, straight blade, vertical" $D/w.png --mode 3d_concept_prop
+gf gen3d $D/w.png $D/w_raw.glb --kind hero_prop
+gf weapon-prep $D/w_raw.glb $D/weapon.glb --length 1.1 --grip 0.12
+```
+
+不要给人物穿拖地长袍、大披风，绑骨会坏。武器不要画在概念图里。
+
+## 人物 JSON
+
+```json
+{
+  "name": "skeleton",
+  "model": "/绝对路径/rig.glb",
+  "height": 1.8,
+  "weapon": {"model": "/绝对路径/weapon.glb", "length": 1.1},
+  "clips": {
+    "idle": "small_idle_Standing_Idle.fbx",
+    "run": "injured_walking.fbx",
+    "dodge": {"fbx": "dodge_back_dodge_backward.fbx", "speed": 1.4},
+    "hurt": {"fbx": "small_hit_side.fbx", "speed": 1.5},
+    "death": {"fbx": "small_death_back.fbx", "speed": 1.3},
+    "attack1": {"fbx": "small_slash_horizontal.fbx", "attack": true, "windup": 0.7, "recover": 0.6}
+  }
+}
+```
+
+- 必须有：`idle` `run` `dodge` `hurt` `death`，加至少一个 `"attack": true`；主角做 2D 游戏还要 `jump`
+- `fbx` 写文件名就行，在动作库里找：`ls $GF_MIXAMO_RAW_DIR`（在 `.env` 里）
+- `speed`：播放速度。`windup`：出手前留几秒前摇，**主角 0.2，敌人 0.7**（要让玩家看得见）。`recover`：收招秒数
+- 连击动作用 `"split": ["attack1", "attack2", "attack3"]` 自动切成几刀
+- 伤害时段不用写，自动从刀尖速度算出来
+
+单独试：`gf web-char 人物.json 输出目录`，会打印每一招的伤害时段和攻击距离。放进游戏：把 JSON 的路径写进 `game.json` 的 `chars`。
+
+| 报错 | 怎么改 |
+|---|---|
+| `wanted 3 swings, found 2` | 动作里没那么多刀，`split` 少写一个 |
+| `hands do not hold one handle` | 加 `"grip_from": "greatsword_idle_great_sword_idle.fbx"` |
+| `cut off at the edge` | 加 `"sprites": {"span": 5.5}` |
+| `no motion called` | 文件名写错 |

@@ -1,0 +1,137 @@
+{
+  "kind": "2.5d",
+  "title": "月下城门",
+  "heroName": "流浪骑士",
+  "intro": "趁着月色，夺回城门。",
+  "chars": {
+    "knight": "kits/web/chars/knight.json",
+    "skeleton": "kits/web/chars/skeleton.json"
+  },
+  "player": "knight",
+  "fighters": {
+    "knight": {
+      "char": "knight",
+      "hp": 120,
+      "speed": 5.2,
+      "attacks": [
+        {
+          "clip": "attack1",
+          "damage": 18,
+          "knock": 3,
+          "hitstop": 0.06
+        },
+        {
+          "clip": "attack2",
+          "damage": 20,
+          "knock": 4,
+          "hitstop": 0.07
+        },
+        {
+          "clip": "attack3",
+          "damage": 30,
+          "knock": 7,
+          "hitstop": 0.1
+        }
+      ],
+      "heavy": {
+        "clip": "heavy",
+        "damage": 45,
+        "knock": 9,
+        "hitstop": 0.12
+      }
+    },
+    "skeleton": {
+      "char": "skeleton",
+      "hp": 60,
+      "speed": 2.3,
+      "aggro": 12,
+      "cooldown": 1.5,
+      "attacks": [
+        {
+          "clip": "attack1",
+          "damage": 12
+        },
+        {
+          "clip": "attack2",
+          "damage": 18
+        }
+      ]
+    },
+    "captain": {
+      "char": "skeleton",
+      "hp": 160,
+      "speed": 2.7,
+      "aggro": 30,
+      "cooldown": 1.1,
+      "scale": 1.25,
+      "armor": true,
+      "tint": "#ff9a80",
+      "attacks": [
+        {
+          "clip": "attack2",
+          "damage": 24,
+          "knock": 8
+        },
+        {
+          "clip": "attack1",
+          "damage": 16
+        }
+      ]
+    }
+  },
+  "level": {
+    "start": [
+      0,
+      -17,
+      90
+    ],
+    "arena": [
+      -14,
+      -22,
+      14,
+      -1
+    ],
+    "waves": [
+      [
+        {
+          "fighter": "skeleton",
+          "at": [
+            -3,
+            -8
+          ]
+        },
+        {
+          "fighter": "skeleton",
+          "at": [
+            3,
+            -6
+          ]
+        }
+      ],
+      [
+        {
+          "fighter": "skeleton",
+          "at": [
+            -5,
+            -4
+          ]
+        },
+        {
+          "fighter": "captain",
+          "at": [
+            0,
+            -3
+          ]
+        },
+        {
+          "fighter": "skeleton",
+          "at": [
+            5,
+            -4
+          ]
+        }
+      ]
+    ]
+  },
+  "scene": "kits/web/specs/night_gate.json"
+}

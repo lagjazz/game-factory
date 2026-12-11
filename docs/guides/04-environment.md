@@ -50,12 +50,32 @@ gf ue5-scene 项目目录 我的场景.json --shots 截图目录
 
 搭完跑 `gf ue5-playtest`（见 06）。报 `not on walkable ground` 就挪那个敌人。
 
-- `surfaces`：材质。`id` 来自 `gf polyhaven search textures stone wall`
+- `surfaces`：材质。`id` 来自 `gf polyhaven search textures stone wall`（可选的 id 见下面“可用的材质和模型”）
+- `ground`：必填，`{"surface": "earth"}`。**地面不能用墙的材质**
 - `slots`：构件默认材质，键为 `wall` `trim` `roof` `floor`（地板专用，可省略）。某个构件想不同，就在它里面写 `"slots": {"wall": "别的"}`
 - `lighting`：`noon` `golden` `overcast` `moonlit`
 - `repeat`：排成一行。`skip` 里的序号留空（好给门让位）
 - `scatter`：随机撒。`area` 是 [x 小, y 小, x 大, y 大]；`keep_out` 是不许撒的矩形（路、建筑、镜头前）
 - `params`：`DisplacementScale`（石头凹凸，细构件用 0.3）、`NormalStrength`、`RoughnessScale`、`MacroDark`、`MacroLight`
+
+## 可用的材质和模型
+
+**id 不能猜，猜的一定是错的。** 不想搜就从这里选（都存在）：
+
+| 用途 | `surfaces` 的 id |
+|---|---|
+| 石墙 | `castle_wall_slates` `medieval_blocks_03` `medieval_blocks_05` `old_stone_wall_02` `castle_brick_01` `stone_brick_wall_001` |
+| 石板、卵石地 | `cobblestone_floor_08` `mossy_cobblestone` `stone_tiles_02` |
+| 屋顶 | `grey_roof_tiles_02` `roof_09` |
+| 土、草、雪地 | `forrest_ground_01` `rocky_terrain_02` `brown_mud_leaves_01` `snow_02` `sand_01` |
+| 木 | `weathered_planks` `wood_floor_deck` |
+
+| 用途 | `models` 的 id |
+|---|---|
+| 草、蕨 | `grass_medium_01` `fern_02` |
+| 树 | `island_tree_02`（阔叶）`fir_tree_01`（冷杉）`pine_tree_01` |
+| 石头 | `rock_moss_set_01` `rock_moss_set_02` `boulder_01` |
+| 物件 | `Lantern_01` `wooden_lantern_01` `Barrel_01` `wine_barrel_01` `wooden_crate_01` `treasure_chest` `gothic_statue` |
 
 ## 构件（网格 4 米）
 

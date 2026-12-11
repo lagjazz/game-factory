@@ -1,0 +1,324 @@
+{
+  "kind": "2d",
+  "title": "骨林",
+  "heroName": "流浪骑士",
+  "intro": "穿过骨林，到达光柱。",
+  "chars": {
+    "knight": "kits/web/chars/knight.json",
+    "skeleton": "kits/web/chars/skeleton.json"
+  },
+  "player": "knight",
+  "fighters": {
+    "knight": {
+      "char": "knight",
+      "hp": 120,
+      "speed": 5.2,
+      "attacks": [
+        {
+          "clip": "attack1",
+          "damage": 18,
+          "knock": 3,
+          "hitstop": 0.06
+        },
+        {
+          "clip": "attack2",
+          "damage": 20,
+          "knock": 4,
+          "hitstop": 0.07
+        },
+        {
+          "clip": "attack3",
+          "damage": 30,
+          "knock": 7,
+          "hitstop": 0.1
+        }
+      ],
+      "heavy": {
+        "clip": "heavy",
+        "damage": 45,
+        "knock": 9,
+        "hitstop": 0.12
+      }
+    },
+    "skeleton": {
+      "char": "skeleton",
+      "hp": 60,
+      "speed": 2.3,
+      "aggro": 12,
+      "cooldown": 1.5,
+      "attacks": [
+        {
+          "clip": "attack1",
+          "damage": 12
+        },
+        {
+          "clip": "attack2",
+          "damage": 18
+        }
+      ]
+    },
+    "captain": {
+      "char": "skeleton",
+      "hp": 150,
+      "speed": 2.7,
+      "aggro": 30,
+      "cooldown": 1.1,
+      "scale": 1.25,
+      "armor": true,
+      "tint": "#ff9a80",
+      "attacks": [
+        {
+          "clip": "attack2",
+          "damage": 18,
+          "knock": 8
+        },
+        {
+          "clip": "attack1",
+          "damage": 14
+        }
+      ]
+    }
+  },
+  "level": {
+    "start": [
+      2,
+      0
+    ],
+    "goal": 86,
+    "ground": [
+      [
+        0,
+        18,
+        0
+      ],
+      [
+        20.5,
+        38,
+        0
+      ],
+      [
+        38,
+        50,
+        1.2
+      ],
+      [
+        52.6,
+        68,
+        0
+      ],
+      [
+        68,
+        74,
+        1.4
+      ],
+      [
+        74,
+        90,
+        0
+      ]
+    ],
+    "platforms": [
+      [
+        25,
+        29,
+        2
+      ],
+      [
+        31,
+        35,
+        2.6
+      ],
+      [
+        57,
+        62,
+        2.1
+      ]
+    ],
+    "enemies": [
+      {
+        "fighter": "skeleton",
+        "x": 12
+      },
+      {
+        "fighter": "skeleton",
+        "x": 28
+      },
+      {
+        "fighter": "skeleton",
+        "x": 33
+      },
+      {
+        "fighter": "skeleton",
+        "x": 45
+      },
+      {
+        "fighter": "skeleton",
+        "x": 58
+      },
+      {
+        "fighter": "skeleton",
+        "x": 63
+      },
+      {
+        "fighter": "captain",
+        "x": 80
+      }
+    ],
+    "lights": [
+      {
+        "x": 8,
+        "z": 2.2,
+        "radius": 3
+      },
+      {
+        "x": 36,
+        "z": 2.2,
+        "radius": 3
+      },
+      {
+        "x": 66,
+        "z": 2.2,
+        "radius": 3
+      },
+      {
+        "x": 82,
+        "z": 2.4,
+        "radius": 4
+      }
+    ],
+    "healOnKill": 6
+  },
+  "art": {
+    "sky": "#1a1d24",
+    "layers": [
+      {
+        "prompt": "misty ancient dead forest at dawn, pale golden light through fog, distant ruined gothic abbey on a hill, dark fantasy side scrolling game background, muted teal and gold colours, empty foreground",
+        "depth": 0.06
+      },
+      {
+        "prompt": "a dense row of tall dark bare twisted forest trees standing side by side, silhouettes, foggy blue grey, side view, dark fantasy game parallax layer",
+        "depth": 0.25,
+        "drop": 0.02
+      },
+      {
+        "prompt": "a row of broken gothic stone arches and ruined columns overgrown with ivy, side view, dark fantasy game parallax layer",
+        "depth": 0.5,
+        "scale": 0.8,
+        "drop": 0.02
+      }
+    ],
+    "ground": {
+      "block": "rock_wall_08",
+      "top": "forrest_ground_01"
+    },
+    "pictures": {
+      "torch": {
+        "prompt": "a tall iron standing brazier torch with burning fire, side view",
+        "height": 2.3
+      },
+      "grave": {
+        "prompt": "an old cracked grey stone gravestone with a little moss, side view",
+        "height": 1.1
+      },
+      "tree": {
+        "prompt": "one big dead gnarled leafless tree, side view, full tree with roots",
+        "height": 6.5
+      },
+      "grass": {
+        "prompt": "a wide clump of tall wild dry grass and thistles, side view",
+        "height": 0.8
+      }
+    },
+    "props": [
+      {
+        "picture": "tree",
+        "x": 5
+      },
+      {
+        "picture": "torch",
+        "x": 8
+      },
+      {
+        "picture": "grave",
+        "x": 11
+      },
+      {
+        "picture": "grave",
+        "x": 14.5,
+        "flip": true
+      },
+      {
+        "picture": "grass",
+        "x": 3,
+        "front": true
+      },
+      {
+        "picture": "grass",
+        "x": 16,
+        "front": true
+      },
+      {
+        "picture": "tree",
+        "x": 24,
+        "flip": true
+      },
+      {
+        "picture": "grave",
+        "x": 27
+      },
+      {
+        "picture": "torch",
+        "x": 36
+      },
+      {
+        "picture": "grass",
+        "x": 30,
+        "front": true
+      },
+      {
+        "picture": "grave",
+        "x": 42
+      },
+      {
+        "picture": "grave",
+        "x": 43.5,
+        "flip": true
+      },
+      {
+        "picture": "tree",
+        "x": 47
+      },
+      {
+        "picture": "grass",
+        "x": 55,
+        "front": true
+      },
+      {
+        "picture": "tree",
+        "x": 60
+      },
+      {
+        "picture": "torch",
+        "x": 66
+      },
+      {
+        "picture": "grave",
+        "x": 71
+      },
+      {
+        "picture": "grass",
+        "x": 76,
+        "front": true
+      },
+      {
+        "picture": "torch",
+        "x": 82
+      },
+      {
+        "picture": "tree",
+        "x": 88,
+        "flip": true
+      }
+    ]
+  }
+}

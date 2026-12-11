@@ -20,6 +20,8 @@ def _run_blender_script(script_src: str, args: list[str], timeout: int = 300) ->
             str(PATHS.blender_bin),
             "-b",
             "--factory-startup",
+            "--python-exit-code",  # otherwise a Python error still exits 0
+            "1",
             "-P",
             str(script_path),
             "--",

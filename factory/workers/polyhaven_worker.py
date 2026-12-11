@@ -40,6 +40,29 @@ def search(kind: str, *words: str) -> list[dict]:
     return sorted(hits, key=lambda h: -h["downloads"])
 
 
+def _files(asset_id: str, kinds: tuple[str, ...] = KINDS) -> dict:
+    """File list of one asset; a wrong id gets suggestions instead of a bare 404."""
+    if not asset_id.replace("_", "").replace("-", "").isalnum():
+        raise ValueError(f"bad asset id: {asset_id!r}")
+    try:
+        return _get(f"/files/{asset_id}")
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code != 404:
+            raise
+    raise ValueError(f"Poly Haven has nothing called {asset_id!r}; similar {kinds[0]}: {', '.join(similar(asset_id, kinds)) or 'none'}")
+
+
+def similar(asset_id: str, kinds: tuple[str, ...]) -> list[str]:
+    """Ids sharing the most words with a wrong one."""
+    words = [w for w in asset_id.lower().split("_") if len(w) > 2 and not w.isdigit()]
+    score: dict[str, int] = {}
+    for kind in kinds:
+        for w in words:
+            for hit in search(kind, w):
+                score[hit["id"]] = score.get(hit["id"], 0) + (3 if w in hit["id"].lower() else 1)
+    return sorted(score, key=lambda i: -score[i])[:8]
+
+
 def safe_target(root: Path, rel: str) -> Path:
     """Remote file names are untrusted: refuse anything that could land outside root."""
     p = PurePosixPath(rel)
@@ -78,9 +101,7 @@ def _fetch(url: str, dst: Path, md5: str | None) -> None:
 
 def download(asset_id: str, resolution: str = "2k", root: Path | None = None) -> dict:
     """Fetch one asset. Models/textures arrive as glTF + maps; HDRIs as .hdr."""
-    if not asset_id.replace("_", "").replace("-", "").isalnum():
-        raise ValueError(f"bad asset id: {asset_id!r}")
-    files = _get(f"/files/{asset_id}")
+    files = _files(asset_id, ("models", "hdris"))
     out = (root or library_dir()) / f"{asset_id}_{resolution}"
     if "hdri" in files:
         entry = files["hdri"][resolution]["hdr"]
@@ -105,9 +126,7 @@ TEXTURE_MAPS = {"Diffuse": "diff", "nor_dx": "nor", "arm": "arm", "Displacement"
 
 def download_texture_set(asset_id: str, resolution: str = "2k", root: Path | None = None) -> dict:
     """Fetch one tiling surface as plain JPGs ready for Unreal. Returns {"maps": {diff, nor, arm, disp}, "size_m"}."""
-    if not asset_id.replace("_", "").replace("-", "").isalnum():
-        raise ValueError(f"bad asset id: {asset_id!r}")
-    files = _get(f"/files/{asset_id}")
+    files = _files(asset_id, ("textures",))
     out = (root or library_dir()) / f"{asset_id}_{resolution}_maps"
     maps: dict[str, str] = {}
     for remote, short in TEXTURE_MAPS.items():

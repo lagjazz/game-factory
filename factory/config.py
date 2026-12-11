@@ -87,7 +87,7 @@ class FactoryPaths:
     quadwild_bin: Path = field(default_factory=lambda: _env_path("GF_QUADWILD_BIN", _default_data_root() / "tools/quadwild"))
     quadwild_dir: Path = field(default_factory=lambda: _env_path("GF_QUADWILD_DIR", _default_data_root() / "tools/quadwild-bimdf"))
     toktx_bin: Path = field(default_factory=lambda: _env_path("GF_TOKTX_BIN", _default_data_root() / "tools/ktx/bin/toktx"))
-    npm_bin_dir: Path = field(default_factory=lambda: _env_path("GF_NPM_BIN_DIR", _default_data_root() / "tools/npm/node_modules/.bin"))
+    npm_bin_dir: Path = field(default_factory=lambda: _env_path("GF_NPM_BIN_DIR", _default_apps_root() / "webkit/node_modules/.bin"))
 
     # Service endpoints
     comfy_url: str = field(default_factory=lambda: os.environ.get("COMFY_URL", "http://127.0.0.1:9091"))

@@ -98,6 +98,7 @@ def run_rig(
     use_postprocess: bool = False,
 ) -> dict:
     """Run local neural auto-rigging on GPU0 under cross-process lock."""
+    src_glb, dst_glb = Path(src_glb).resolve(), Path(dst_glb).resolve()  # the backends run in their own folders
     t0 = time.time()
     dst_glb.parent.mkdir(parents=True, exist_ok=True)
 

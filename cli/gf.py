@@ -12,6 +12,7 @@ from rich.table import Table
 
 from cli.asset_commands import COMMANDS as ASSET_COMMANDS
 from cli.ue5_commands import COMMANDS as UE5_COMMANDS
+from cli.web_commands import COMMANDS as WEB_COMMANDS
 from factory.adapters.godot_adapter import verify_glb_in_godot
 from factory.adapters.ue5_adapter import detect_ue5, verify_glb_in_ue5
 from factory.config import PATHS
@@ -39,7 +40,7 @@ def main():
     """Local Game Factory CLI — 100% local 2D/3D game asset & QA engine."""
 
 
-for _command in (*UE5_COMMANDS, *ASSET_COMMANDS):
+for _command in (*UE5_COMMANDS, *ASSET_COMMANDS, *WEB_COMMANDS):
     main.add_command(_command)
 
 
