@@ -1,4 +1,4 @@
-"""`gf web-*`: 2D, 2.5D and 3D games that run in a browser."""
+"""`gf web-*`: 2D, 2.5D, 3D and tower defence games that run in a browser."""
 from __future__ import annotations
 
 import json
@@ -58,10 +58,13 @@ def web_build(project: Path):
 
 
 def run_check(project: Path, shots: Path) -> dict:
-    script = project / "src/check.mjs"
-    script.write_text((web_game.KIT / "check.mjs").read_text(encoding="utf-8"), encoding="utf-8")
+    spec = project / "game.json"
+    kind = json.loads(spec.read_text(encoding="utf-8")).get("kind") if spec.is_file() else None
+    part = "td/check.mjs" if kind == "td" else "check.mjs"
+    script = project / "src" / part
+    script.write_text((web_game.KIT / part).read_text(encoding="utf-8"), encoding="utf-8")
     env = {**os.environ, "CUDA_VISIBLE_DEVICES": "0"}
-    run = subprocess.run(["node", str(script), str(project), str(shots)], cwd=project, env=env, capture_output=True, text=True, timeout=420)
+    run = subprocess.run(["node", str(script), str(project), str(shots)], cwd=project, env=env, capture_output=True, text=True, timeout=900)
     lines = run.stdout.strip().splitlines()
     if run.returncode != 0 or not lines:
         raise RuntimeError(f"the check itself failed:\n{(run.stdout + run.stderr)[-2500:]}")

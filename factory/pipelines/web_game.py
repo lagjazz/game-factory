@@ -1,4 +1,4 @@
-"""game.json -> a playable browser folder. Three kinds (2d, 2.5d, 3d), one rule book."""
+"""game.json -> a playable browser folder. Four kinds: 2d, 2.5d and 3d sword fights share one rule book; td is tower defence."""
 from __future__ import annotations
 
 import hashlib
@@ -9,12 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from factory.config import PATHS, REPO_ROOT
+from factory.pipelines import web_td
 from factory.workers.char_worker import SPRITE_PRESETS, bake_character
+from factory.workers.td_env import build_td_env
 from factory.workers.web_art import build_art
 from factory.workers.web_env import build_env
 
 KIT = REPO_ROOT / "kits/web"
-KINDS = ("2d", "2.5d", "3d")
+KINDS = ("2d", "2.5d", "3d", "td")
 WEBKIT = PATHS.apps_root / "webkit"
 SOUNDS = ("swing", "hit", "hurt", "step", "fall", "dodge", "alert", "cry", "ambience", "music")
 DEFAULT_SOUNDS = {
@@ -106,6 +108,11 @@ def _check_arena(game: dict[str, Any]) -> None:
 
 
 def validate(game: dict[str, Any]) -> None:
+    if game.get("kind") == "td":
+        try:
+            return web_td.validate(game)
+        except web_td.TdSpecError as exc:
+            raise GameSpecError(str(exc)) from exc
     _need("game.json", game, "kind", "title", "player", "fighters", "chars", "level")
     if game["kind"] not in KINDS:
         raise GameSpecError(f"kind must be one of {', '.join(KINDS)}")
@@ -159,10 +166,10 @@ def _characters(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any
     return baked
 
 
-def _stock_sounds() -> dict[str, str]:
-    """The default sounds that exist on this machine."""
+def _stock_sounds(table: dict[str, str]) -> dict[str, str]:
+    """The sounds of the table that exist on this machine."""
     lib = PATHS.data_root / "staging/sfx_combat"
-    picks = {name: next((r for r in (ref, FALLBACK_SOUNDS.get(ref)) if r and any(lib.glob(f"{r}_*.wav"))), None) for name, ref in DEFAULT_SOUNDS.items()}
+    picks = {name: next((r for r in (ref, FALLBACK_SOUNDS.get(ref)) if r and any(lib.glob(f"{r}_*.wav"))), None) for name, ref in table.items()}
     return {name: ref for name, ref in picks.items() if ref}
 
 
@@ -171,7 +178,7 @@ def _sounds(table: dict[str, Any], out: Path) -> dict[str, list[str]]:
     lib = PATHS.data_root / "staging/sfx_combat"
     out.mkdir(parents=True, exist_ok=True)
     done: dict[str, list[str]] = {}
-    for name in SOUNDS:
+    for name in (*SOUNDS, *(k for k in web_td.SOUNDS if k not in SOUNDS)):
         ref = table.get(name)
         if ref is None:
             continue
@@ -196,7 +203,7 @@ def sync_kit(project: Path) -> None:
     """Engine code always comes from the factory, so a fix there reaches every game."""
     src = project / "src"
     shutil.rmtree(src, ignore_errors=True)
-    for part in ("core", "flat2d", "three"):
+    for part in ("core", "flat2d", "three", "td"):
         shutil.copytree(KIT / part, src / part)
     shutil.copy2(KIT / "index.html", project / "index.html")
     shutil.copy2(KIT / "vite.config.js", project / "vite.config.js")
@@ -240,18 +247,23 @@ def build_game(project: Path) -> dict[str, Any]:
     game = load_game(project)
     assets = project / "public/assets"
     assets.mkdir(parents=True, exist_ok=True)
-    _characters(game, project, assets / "chars")
-    out = {**game, "sounds": _sounds({**_stock_sounds(), **game.get("sounds", {})}, assets / "sfx")}
+    tower_defence = game["kind"] == "td"
+    if not tower_defence:
+        _characters(game, project, assets / "chars")
+    stock = _stock_sounds(web_td.SOUNDS if tower_defence else DEFAULT_SOUNDS)
+    out = {**game, "sounds": _sounds({**stock, **game.get("sounds", {})}, assets / "sfx")}
     report: dict[str, Any] = {"kind": game["kind"]}
     if game["kind"] == "2d":
         out["art"] = build_art(game.get("art", {}), project / "art", assets / "art")
+    elif tower_defence:
+        build_td_env(game["map"].get("theme", "field"), game.get("lighting", "day"), assets / "env")
     else:
         scene = _load_ref(game["scene"], project)
         scene = {"level": "/Game/web", "cameras": {"a": {"at": [0, -20, 2], "look": [0, 0, 2]}}, "pieces": [], **scene}
         env = build_env(scene, assets / "env")
         report["plant_triangles"] = env["model_tris"]
         out["scene"] = "env"
-    out.pop("chars")
+    out.pop("chars", None)
     (assets / "game.json").write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
     sync_kit(project)
     _run_vite(project)

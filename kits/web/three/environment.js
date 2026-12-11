@@ -69,10 +69,10 @@ function surfaceMaker(env, renderer) {
   };
 }
 
-const clock = { value: 0 };
+export const clock = { value: 0 };
 const feet = { value: new THREE.Vector3() };
 // Cards lit by their own flat normals look like black paper: light grass like the ground, and a tree crown like a ball.
-function softLeaves(geometry, material, isGrass) {
+export function softLeaves(geometry, material, isGrass) {
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox;
   const middle = new THREE.Vector3((min.x + max.x) / 2, min.y + (max.y - min.y) * 0.35, (min.z + max.z) / 2);

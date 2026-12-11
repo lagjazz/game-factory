@@ -1,8 +1,8 @@
 // Gate for one built game: node check.mjs PROJECT SHOTS_DIR -> JSON on the last line.
-import { createServer } from "node:http";
 import { mkdirSync, readFileSync } from "node:fs";
-import { extname, join, resolve, sep } from "node:path";
+import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { CHROME, serve } from "./core/serve.mjs";
 
 const [project, shots] = process.argv.slice(2).map((p) => resolve(p));
 const load = (p) => import(pathToFileURL(join(project, p)).href);
@@ -35,26 +35,11 @@ async function playHeadless() {
 }
 
 // ---- 2. does it run in a real browser? ----
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".ogg": "audio/ogg", ".glb": "model/gltf-binary" };
-function serve(root) {
-  const server = createServer((q, s) => {
-    const path = resolve(root, "." + decodeURIComponent(new URL(q.url, "http://x").pathname));
-    if (path !== root && !path.startsWith(root + sep)) return s.writeHead(403).end();
-    try {
-      const file = path === root ? join(root, "index.html") : path;
-      s.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));
-    } catch {
-      s.writeHead(404).end();
-    }
-  });
-  return new Promise((ok) => server.listen(0, "127.0.0.1", () => ok(server)));
-}
-
 async function playInBrowser(seed) {
   const { chromium } = await import("playwright");
   const server = await serve(join(project, "dist"));
   const url = `http://127.0.0.1:${server.address().port}/`;
-  const browser = await chromium.launch({ args: ["--use-angle=vulkan", "--enable-features=Vulkan", "--disable-vulkan-surface", "--ignore-gpu-blocklist", "--enable-gpu"] });
+  const browser = await chromium.launch({ args: CHROME });
   const out = {};
   const open = async (opts, query) => {
     const page = await (await browser.newContext(opts)).newPage();

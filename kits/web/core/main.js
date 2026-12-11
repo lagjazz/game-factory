@@ -19,6 +19,7 @@ const json = async (url) => {
 
 async function main() {
   const game = await json("./assets/game.json");
+  if (game.kind === "td") return (await import("../td/main.js")).run(game, gf);
   const names = [...new Set(Object.values(game.fighters).map((f) => f.char))];
   const chars = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await json(`./assets/chars/${n}.json`)])));
   const env = game.kind === "2d" ? null : await json("./assets/env/env.json");

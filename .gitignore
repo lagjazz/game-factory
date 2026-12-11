@@ -12,3 +12,4 @@ projects
 *.log
 .DS_Store
 .coverage
+waveletNoiseTile.bin

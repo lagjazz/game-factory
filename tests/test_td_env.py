@@ -1,0 +1,98 @@
+"""Battlefield files and simulated smoke, without Blender or the network."""
+from __future__ import annotations
+
+import dataclasses
+import json
+from contextlib import nullcontext
+from pathlib import Path
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from factory.workers import flipbook_worker as fb
+from factory.workers import td_env
+
+
+def _frames(folder: Path, count: int, fire: bool, size: int = 32) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    for i in range(1, count + 1):
+        for name in ("sun", "sky", *(("fire",) if fire else ())):
+            Image.new("RGBA", (size, size), (i, i, i, 200)).save(folder / f"{name}_{i:03d}.png")
+
+
+def test_a_sheet_keeps_the_light_passes_apart(tmp_path):
+    _frames(tmp_path, fb.FRAMES, fire=False)
+    sheet = np.asarray(fb.pack(tmp_path, lead=0, loop=0))
+    assert sheet.shape == (fb.ROWS * 32, fb.COLS * 32, 4)
+    assert tuple(sheet[16, 16]) == (1, 1, 0, 200)  # sun, sky, no glow, alpha
+    assert sheet[16, 32 + 16][0] == 2  # second frame, one to the right
+    assert sheet[0, 0][3] == 0  # nothing touches the border
+
+
+def test_a_loop_melts_into_its_beginning(tmp_path):
+    _frames(tmp_path, 10 + fb.FRAMES, fire=True)
+    sheet = np.asarray(fb.pack(tmp_path, lead=10, loop=4))
+    first, last = sheet[16, 16][0], sheet[-16, -16][0]
+    assert first == 11 and last < 25  # frame 58 is mostly frame 10 now
+
+
+@pytest.fixture
+def lab(tmp_path, monkeypatch):
+    monkeypatch.setattr(fb, "PATHS", dataclasses.replace(fb.PATHS, data_root=tmp_path / "data"))
+    monkeypatch.setattr(fb, "acquire_gpu0", lambda *a, **k: nullcontext())
+    runs = []
+
+    def blender(script, args, timeout):
+        job = json.loads(Path(args[0]).read_text())
+        runs.append(job["kind"])
+        _frames(Path(job["out"]), job["frames"], fire=True)
+
+    monkeypatch.setattr(fb, "_run_blender_script", blender)
+    return runs
+
+
+def test_each_effect_is_simulated_once(lab, tmp_path):
+    stale = fb.flipbook_dir() / "puff_0000.webp"
+    stale.parent.mkdir(parents=True)
+    stale.write_bytes(b"old")
+    names = fb.bake_all(tmp_path / "env")
+    assert set(names) == set(fb.KINDS) == set(lab)
+    assert all((tmp_path / "env" / f).exists() for f in names.values()) and not stale.exists()
+    fb.bake_all(tmp_path / "env2")
+    assert len(lab) == len(fb.KINDS)
+
+
+def test_environment_is_complete_and_kept(tmp_path, monkeypatch):
+    picture = tmp_path / "t.jpg"
+    Image.new("RGB", (8, 8), (90, 80, 70)).save(picture)
+    (tmp_path / "x.hdr").write_bytes(b"sky")
+    (tmp_path / "tree.glb").write_bytes(b"glb")
+    monkeypatch.setattr(td_env, "TILE", 8)
+    monkeypatch.setattr(td_env.poly, "download_texture_set", lambda i, r: {"maps": {k: str(picture) for k in ("diff", "nor", "arm")}})
+    monkeypatch.setattr(td_env.poly, "download", lambda i, r: {"file": str(tmp_path / "x.hdr")})
+    monkeypatch.setattr(td_env, "prepare_model", lambda p: [{"file": str(tmp_path / "tree.glb")}])
+    monkeypatch.setattr(td_env, "web_model", lambda p: {"file": str(p), "tris": 10, "height": 2.0, "radius": 1.0})
+    baked = []
+    monkeypatch.setattr(td_env.flipbook_worker, "bake_all", lambda out: baked.append(1) or {"puff": "puff.webp"})
+    out = tmp_path / "env"
+    env = td_env.build_td_env("field", "day", out)
+    assert Image.open(out / "ground_colour.webp").size == (8, 8 * len(td_env.LAYERS))
+    assert len(env["ground"]["metres"]) == len(td_env.LAYERS) and env["models"]["tree"][0]["glb"] == "tree.glb"
+    assert td_env.build_td_env("field", "day", out) == env and len(baked) == 1
+    with pytest.raises(td_env.ThemeError, match="field"):
+        td_env.build_td_env("moon", "day", out)
+
+
+def test_blender_never_sees_the_gpu_of_strata(monkeypatch):
+    from factory.workers import blender_worker
+
+    seen = {}
+
+    def run(cmd, env, **kw):
+        seen.update(env)
+        return type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})()
+
+    monkeypatch.setattr(blender_worker.subprocess, "run", run)
+    blender_worker._run_blender_script("pass", [])
+    assert seen["CUDA_VISIBLE_DEVICES"] == "0" and seen["CUDA_DEVICE_ORDER"] == "PCI_BUS_ID"
