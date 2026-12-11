@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import tempfile
 import textwrap
@@ -9,6 +10,11 @@ import time
 from pathlib import Path
 
 from factory.config import PATHS
+
+
+def _gpu0_env() -> dict[str, str]:
+    """GPU1 belongs to Strata: Blender must not even see it."""
+    return {**os.environ, "CUDA_DEVICE_ORDER": "PCI_BUS_ID", "CUDA_VISIBLE_DEVICES": "0"}
 
 
 def _run_blender_script(script_src: str, args: list[str], timeout: int = 300) -> str:
@@ -27,7 +33,7 @@ def _run_blender_script(script_src: str, args: list[str], timeout: int = 300) ->
             "--",
             *args,
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=_gpu0_env())
         if proc.returncode != 0:
             raise RuntimeError(
                 f"Blender script failed (rc={proc.returncode}):\n"
