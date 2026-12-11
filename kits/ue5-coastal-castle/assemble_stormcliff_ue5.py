@@ -98,6 +98,98 @@ def import_glb(glb_name: str, force_reimport: bool = True):
 # ---------------------------------------------------------------------------
 # 2. Vulkan-SM6-Safe Material Builders
 # ---------------------------------------------------------------------------
+def build_wind_offset_chain(mat, sway_cm: float = 18.0, flutter_cm: float = 8.0, y_off: int = 760):
+    """Build GPU WorldPositionOffset coastal sea-breeze sway driven by TreeGen Vertex Colors (R=height, G=flutter, B=phase)."""
+    vcol = mel.create_material_expression(mat, unreal.MaterialExpressionVertexColor, -980, y_off)
+    t_node = mel.create_material_expression(mat, unreal.MaterialExpressionTime, -980, y_off + 200)
+
+    # Slow coastal breeze wave: sin(Time * 1.6 + VertexColor.B * 6.28)
+    c_spd = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -980, y_off + 300)
+    c_spd.set_editor_property("r", 1.6)
+    mul_t = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -780, y_off + 200)
+    mel.connect_material_expressions(t_node, "", mul_t, "A")
+    mel.connect_material_expressions(c_spd, "", mul_t, "B")
+
+    c_tau = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -780, y_off + 320)
+    c_tau.set_editor_property("r", 6.28)
+    mul_ph = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -600, y_off + 260)
+    mel.connect_material_expressions(vcol, "B", mul_ph, "A")
+    mel.connect_material_expressions(c_tau, "", mul_ph, "B")
+
+    add_ang = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -440, y_off + 200)
+    mel.connect_material_expressions(mul_t, "", add_ang, "A")
+    mel.connect_material_expressions(mul_ph, "", add_ang, "B")
+
+    sin_w = mel.create_material_expression(mat, unreal.MaterialExpressionSine, -300, y_off + 200)
+    mel.connect_material_expressions(add_ang, "", sin_w, "")
+
+    # Amplitude = VertexColor.R * sway_cm + VertexColor.G * flutter_cm
+    c_sway = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -780, y_off - 40)
+    c_sway.set_editor_property("r", sway_cm)
+    mul_r = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -560, y_off - 40)
+    mel.connect_material_expressions(vcol, "R", mul_r, "A")
+    mel.connect_material_expressions(c_sway, "", mul_r, "B")
+
+    if flutter_cm > 0.01:
+        c_fl = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -780, y_off + 60)
+        c_fl.set_editor_property("r", flutter_cm)
+        mul_g = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -560, y_off + 60)
+        mel.connect_material_expressions(vcol, "G", mul_g, "A")
+        mel.connect_material_expressions(c_fl, "", mul_g, "B")
+        amp = mel.create_material_expression(mat, unreal.MaterialExpressionAdd, -380, y_off)
+        mel.connect_material_expressions(mul_r, "", amp, "A")
+        mel.connect_material_expressions(mul_g, "", amp, "B")
+    else:
+        amp = mul_r
+
+    disp = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -200, y_off + 80)
+    mel.connect_material_expressions(amp, "", disp, "A")
+    mel.connect_material_expressions(sin_w, "", disp, "B")
+
+    # Directional coastal breeze vector (X=1.0, Y=0.45, Z=0.22)
+    c_dir = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -200, y_off + 220)
+    c_dir.set_editor_property("constant", unreal.LinearColor(1.0, 0.45, 0.22, 1.0))
+    wpo = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -40, y_off + 120)
+    mel.connect_material_expressions(disp, "", wpo, "A")
+    mel.connect_material_expressions(c_dir, "", wpo, "B")
+    mel.connect_material_property(wpo, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+
+
+def build_masked_wind_foliage_material(mat_name: str, tex_rgba):
+    """Masked TwoSidedFoliage material with real-time GPU coastal wind sway + sunlit subsurface scattering."""
+    pkg = f"{PKG_MAT}/{mat_name}"
+    if eal.does_asset_exist(pkg):
+        eal.delete_asset(pkg)
+    mat = asset_tools.create_asset(mat_name, PKG_MAT, unreal.Material, unreal.MaterialFactoryNew())
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    mat.set_editor_property("two_sided", True)
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    mat.set_editor_property("opacity_mask_clip_value", 0.35)
+
+    s_rgba = mel.create_material_expression(mat, unreal.MaterialExpressionTextureSample, -520, -180)
+    s_rgba.texture = tex_rgba
+    s_rgba.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_COLOR
+    mel.connect_material_property(s_rgba, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(s_rgba, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+
+    # Warm sunlit leaf translucency (Subsurface Color)
+    c_ss = mel.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -520, 80)
+    c_ss.set_editor_property("constant", unreal.LinearColor(0.42, 0.54, 0.16, 1.0))
+    mul_ss = mel.create_material_expression(mat, unreal.MaterialExpressionMultiply, -240, 40)
+    mel.connect_material_expressions(s_rgba, "RGB", mul_ss, "A")
+    mel.connect_material_expressions(c_ss, "", mul_ss, "B")
+    mel.connect_material_property(mul_ss, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+
+    c_rgh = mel.create_material_expression(mat, unreal.MaterialExpressionConstant, -240, 220)
+    c_rgh.set_editor_property("r", 0.58)
+    mel.connect_material_property(c_rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    build_wind_offset_chain(mat, sway_cm=18.0, flutter_cm=9.5, y_off=420)
+    mel.recompile_material(mat)
+    eal.save_asset(pkg)
+    return mat
+
+
 def build_pbr_material(
     mat_name: str,
     tex_alb,
@@ -107,6 +199,7 @@ def build_pbr_material(
     uv_tile: float = 1.0,
     tint=(1.0, 1.0, 1.0),
     rough_scale: float = 1.0,
+    wind_sway_cm: float = 0.0,
 ):
     pkg = f"{PKG_MAT}/{mat_name}"
     if eal.does_asset_exist(pkg):
@@ -154,6 +247,9 @@ def build_pbr_material(
     s_ao.sampler_type = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
     mel.connect_material_expressions(tc, "", s_ao, "UVs")
     mel.connect_material_property(s_ao, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+
+    if wind_sway_cm > 0.01:
+        build_wind_offset_chain(mat, sway_cm=wind_sway_cm, flutter_cm=0.0, y_off=760)
 
     mel.recompile_material(mat)
     eal.save_asset(pkg)
@@ -259,6 +355,7 @@ for name in ("castle_stone", "plaza_cobble", "cliff_rock", "cliff_grass", "roof_
     }
 
 tex_wave_n = import_texture(os.path.join(TEX_DIR, "ocean_wave_normal.png"), "T_SC_OceanWave_N", is_normal=True)
+tex_oak_sprig_rgba = import_texture(os.path.join(TEX_DIR, "oak_leaf_sprig_rgba.png"), "T_SC_OakLeafSprig_RGBA")
 
 print("=== Building V2 Realism Materials ===", flush=True)
 m_castle_stone = build_pbr_material(
@@ -295,14 +392,9 @@ m_oak_bark = build_pbr_material(
     "M_SC_OakBark",
     tex_packs["oak_bark"]["alb"], tex_packs["oak_bark"]["nrm"],
     tex_packs["oak_bark"]["rgh"], tex_packs["oak_bark"]["ao"],
-    uv_tile=1.4, tint=(1.05, 0.96, 0.86), rough_scale=0.95,
+    uv_tile=1.4, tint=(0.95, 0.88, 0.78), rough_scale=0.95, wind_sway_cm=18.0,
 )
-m_oak_foliage = build_pbr_material(
-    "M_SC_OakFoliage",
-    tex_packs["oak_foliage"]["alb"], tex_packs["oak_foliage"]["nrm"],
-    tex_packs["oak_foliage"]["rgh"], tex_packs["oak_foliage"]["ao"],
-    uv_tile=1.6, tint=(0.98, 1.08, 0.85), rough_scale=0.82,
-)
+m_oak_foliage = build_masked_wind_foliage_material("M_SC_DynOakLeaf", tex_oak_sprig_rgba)
 m_window_glow = build_simple_material("M_SC_WindowGlow", (0.92, 0.58, 0.18), 0.22, emissive_rgb=(1.45, 0.65, 0.14))
 m_royal_banner = build_simple_material("M_SC_RoyalBanner", (0.48, 0.05, 0.055), 0.82, two_sided=True)
 m_flame = build_simple_material("M_SC_BrazierFlame", (1.0, 0.6, 0.15), 0.2, emissive_rgb=(14.0, 5.5, 1.0))
@@ -324,9 +416,11 @@ arch_names = [
 ]
 meshes = {n: import_glb(n, force_reimport=True) for n in arch_names}
 
-# Import TRELLIS.2-4B sculpted hero assets (preserving their baked 2K PBR textures!)
-meshes["SM_HeroAncientOak"] = import_glb("SM_HeroAncientOak", force_reimport=True)
-meshes["SM_HeroRoyalFountain"] = import_glb("SM_HeroRoyalFountain", force_reimport=True)
+# Import 4 unique TreeGen procedural wind-ready Coastal Oaks + TripoSG sculpted Royal Fountain!
+for idx in range(1, 5):
+    k = f"SM_DynOak_0{idx}"
+    meshes[k] = import_glb(k, force_reimport=True)
+meshes["SM_HeroRoyalFountain"] = import_glb("SM_HeroRoyalFountain", force_reimport=False)
 
 plaza_bb = meshes["SM_GrandPlazaDeck"].get_bounding_box()
 Y_SIGN = 1.0 if abs(plaza_bb.max.y) >= abs(plaza_bb.min.y) else -1.0
@@ -454,8 +548,9 @@ tree_specs = [
     ("Oak_Rear_W",    -32.5, 84.0, 26.5, 175.0, 1.10),
     ("Oak_Rear_E",     32.5, 84.0, 26.5, 355.0, 1.06),
 ]
-for lbl, tx, ty, tz, tyaw, tsc in tree_specs:
-    spawn_sm(lbl, "SM_HeroAncientOak", pt(tx, ty, tz), yaw=tyaw, scale=(tsc, tsc, tsc), keep_baked_mats=False)
+for i_tree, (lbl, tx, ty, tz, tyaw, tsc) in enumerate(tree_specs):
+    variant_key = f"SM_DynOak_0{(i_tree % 4) + 1}"
+    spawn_sm(lbl, variant_key, pt(tx, ty, tz), yaw=tyaw, scale=(tsc, tsc, tsc), keep_baked_mats=False)
 
 # Warm Glowing Stone Braziers along the Bridge, Plaza Fountain & Gatehouse Portal
 cyl_sm = eal.load_asset("/Engine/BasicShapes/Cylinder")
