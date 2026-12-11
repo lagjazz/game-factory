@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "GFMeleeComponent.generated.h"
 
+class UAnimMontage;
 class UGFWeaponData;
 class UStaticMeshComponent;
 
@@ -52,6 +53,13 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Melee")
 	TObjectPtr<UGFWeaponData> Weapon;
+
+	/** Played when this character is struck. Also interrupts whatever it was doing. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Melee")
+	TObjectPtr<UAnimMontage> HitReact;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Melee", meta = (ClampMin = 0.1, ClampMax = 5))
+	float HitReactRate = 1.8f;
 
 	/** Fires once per target per swing. */
 	UPROPERTY(BlueprintAssignable, Category = "Melee")

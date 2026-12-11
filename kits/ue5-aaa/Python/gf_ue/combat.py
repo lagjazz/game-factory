@@ -22,8 +22,11 @@ def weapon_data(path, mesh, **props):
     return data
 
 
-def add_melee(bp_path, weapon):
-    """Give a character Blueprint a GFMeleeComponent holding `weapon`. Safe to repeat."""
+def add_melee(bp_path, weapon, hit_react=None):
+    """Give a character Blueprint a GFMeleeComponent holding `weapon`. Safe to repeat.
+
+    hit_react = montage played when this character is struck.
+    """
     bp = unreal.load_asset(bp_path)
     sub = unreal.get_engine_subsystem(unreal.SubobjectDataSubsystem)
     lib = unreal.SubobjectDataBlueprintFunctionLibrary
@@ -40,6 +43,8 @@ def add_melee(bp_path, weapon):
         if comp is None:
             raise RuntimeError("could not add GFMeleeComponent: " + str(reason))
     comp.set_editor_property("weapon", weapon)
+    if hit_react:
+        comp.set_editor_property("hit_react", unreal.load_asset(hit_react))
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
     save(bp)
     return comp.get_name()

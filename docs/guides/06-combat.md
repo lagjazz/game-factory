@@ -17,6 +17,18 @@ gf ue5-hittest 项目目录 /Game/GF/Anim/Manny/AM_gs_combo --near 180 --far 600
 - 近处打不中：改小 `--near` 试 130；还不中就检查武器是否装上、伤害窗口对不对
 - 远处打中了：**有假命中，严重错误**
 
+## 门禁：机器人实战
+
+```bash
+gf ue5-playtest 项目目录 /Game/GF/Maps/CastleCourt --shots 图片目录
+```
+
+机器人先站着等敌人来打，再还手，直到一方死光。**谁赢无所谓**，`"ok": true` 表示：敌人会走、会打，刀能砍死人，帧率 ≥ 30。一定要看截图。
+
+![城堡战斗](img/castle_fight.jpg)
+
+敌人之间不会误伤：只有一方带 `Player` 标签时才算命中。
+
 ## 调手感：改武器数据，不改代码
 
 `/Game/GF/Weapons/武器名/DA_武器名`：
@@ -44,7 +56,7 @@ save(d)' | gf ue5-py 项目目录 -
 
 ## 受击反应
 
-监听组件的 `OnMeleeHit`，里面有 `Side`（Front/Back/Left/Right）和 `BladeVelocityDir`。按 `Side` 播不同受击动作，按 `BladeVelocityDir` 喷血和击退。**不要**所有方向播同一个动作。
+动作 JSON 里写 `"hit_react": "gs_impact"`，被砍就会打断当前动作并播放它。想按方向播不同动作：监听组件的 `OnMeleeHit`，用里面的 `Side`。
 
 ## 好战斗的节奏
 

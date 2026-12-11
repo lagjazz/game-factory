@@ -17,7 +17,9 @@
 | 走路、跑步、连击 | 05 | `gf ue5-walktest` |
 | 音效 | 07 | `gf sfx-set` |
 | 光照、截图 | 08 | `gf ue5-scene --shots` |
-| 特效 | 09 | `gf ue5-mcp` |
+| 特效 | 09 | `gf ue5-vfx` |
+| 能玩的关卡（放敌人） | 04、06 | `gf ue5-playtest` |
+| 用文字生成动作 | 05 | `gf motion` |
 | 蓝图、UI、AI 等其他 UE 功能 | 10 | `gf ue5-mcp` |
 | 出错了 | 12 | |
 

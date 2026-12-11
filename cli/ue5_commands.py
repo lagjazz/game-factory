@@ -238,6 +238,88 @@ def walk_verdict(rep: dict) -> bool:
     return rep["moved_cm"] > 200 and rep["foot_lift_cm"] > 5 and rep["slide_ratio"] <= 0.2 and len(rep["combo_sections"]) >= 3
 
 
+@click.command("ue5-playtest")
+@click.argument("project", type=DIR)
+@click.argument("level")
+@click.option("--shots", type=click.Path(path_type=Path), default=None, help="save a screenshot of the first hits here")
+@click.option("--seconds", type=float, default=60.0)
+def ue5_playtest(project: Path, level: str, shots: Path | None, seconds: float):
+    """Gate: a bot fights the enemies of a LEVEL made by ue5-scene (needs a "gameplay" block)."""
+    out = project.resolve() / "Saved/GFJobs/fight.json"
+    out.unlink(missing_ok=True)
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+    _job(project, "import gf_ue.pie as p\np.begin(ARGS['l'], enemy=None)", {"l": level})
+    try:
+        time.sleep(8)
+        args = {"o": str(out), "s": seconds, "d": str(shots.resolve()) if shots else None}
+        _job(project, "import gf_ue.pie as p\np.fight(ARGS['o'], ARGS['s'], ARGS['d'])", args)
+        deadline = time.time() + seconds + 60
+        while not out.exists() and time.time() < deadline:
+            time.sleep(0.5)
+        time.sleep(1)  # let the last screenshot finish
+    finally:
+        _job(project, "import gf_ue.pie as p\np.end()", {})
+    if not out.exists():
+        raise click.ClickException(f"no report; see {project}/Saved/Logs/editor.log")
+    rep = json.loads(out.read_text(encoding="utf-8"))
+    rep["problems"] = fight_problems(rep)
+    rep["ok"] = not rep["problems"]
+    click.echo(json.dumps(rep, indent=2))
+    if not rep["ok"]:
+        raise SystemExit(1)
+
+
+def fight_problems(rep: dict) -> list[str]:
+    """Losing the fight is fine. A fight that never happens is not."""
+    if "error" in rep:
+        return [rep["error"]]
+    if not rep["enemies"]:
+        return ["no enemies: add gameplay.enemies to the scene spec"]
+    out = []
+    if max(rep["enemies_moved_cm"]) < 100:
+        out.append("enemies never moved: navigation missing, check gameplay.arena")
+    if not rep["enemies_attacked"]:
+        out.append("enemies never attacked")
+    if not rep["killed"] and rep["ended"] != "player died":
+        out.append("nothing died: the player cannot reach or hurt the enemies")
+    if rep["fps"] < 30:
+        out.append(f"only {rep['fps']} fps")
+    return out
+
+
+@click.command("ue5-vfx")
+@click.argument("project", type=DIR)
+@click.argument("spec", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+def ue5_vfx(project: Path, spec: Path):
+    """Make a Niagara effect from one JSON spec (see kits/ue5-aaa/specs/vfx_sparks.json)."""
+    from factory.workers.ue_vfx import TOOLSET, VfxError, apply
+
+    data = json.loads(spec.read_text(encoding="utf-8"))
+    path = f"/Game/GF/VFX/{data['name']}"
+    copy = (
+        "import unreal\nL = unreal.EditorAssetLibrary\n"
+        "if L.does_asset_exist(ARGS['p']): L.delete_asset(ARGS['p'])\n"
+        "if L.duplicate_asset(ARGS['t'], ARGS['p']) is None: raise RuntimeError('no template ' + ARGS['t'])"
+    )
+    _job(project, copy, {"p": path, "t": data["template"]})
+    try:
+        mcp = UnrealMCP()
+
+        def call(tool: str, args: dict):
+            raw = mcp.tool("call_tool", {"toolset_name": TOOLSET, "tool_name": tool, "arguments": args})
+            try:
+                return json.loads(raw)["returnValue"]
+            except (ValueError, KeyError):
+                return raw
+
+        changed = apply(call, f"{path}.{data['name']}", data)
+    except (UnrealMCPError, VfxError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    _job(project, "import unreal\nfrom gf_ue.assets import save\nsave(unreal.load_asset(ARGS['p']))", {"p": path})
+    click.echo(json.dumps({"effect": path, "changed": changed}, indent=2))
+
+
 @click.command("ue5-scene")
 @click.argument("project", type=DIR)
 @click.argument("spec", type=click.Path(exists=True, dir_okay=False, path_type=Path))
@@ -251,7 +333,12 @@ def ue5_scene(project: Path, spec: Path, shots: Path | None):
     except SceneSpecError as exc:
         raise click.ClickException(str(exc)) from exc
     res = _job(project, "import gf_ue.scene as s\nRESULT = s.build(ARGS['spec'])", {"spec": full}, 3600.0)
-    click.echo(json.dumps(res["result"], indent=2))
+    report = dict(res["result"] or {})
+    if full.get("gameplay", {}).get("enemies"):
+        report["stuck_enemies"] = _bake_navigation(project, full["gameplay"]["enemies"])
+    click.echo(json.dumps(report, indent=2))
+    if report.get("stuck_enemies"):
+        raise SystemExit(1)
     if not shots:
         return
     shots = shots.resolve()
@@ -266,6 +353,14 @@ def ue5_scene(project: Path, spec: Path, shots: Path | None):
             else:
                 png.unlink(missing_ok=True)
         _wait_for_shaders()
+
+
+def _bake_navigation(project: Path, enemies: list) -> list[str]:
+    for step in ("resize_navigation", "bake_navigation"):
+        time.sleep(3)
+        _job(project, f"import gf_ue.scene as s\ns.{step}()", {})
+    time.sleep(5)
+    return _job(project, "import gf_ue.scene as s\nRESULT = s.finish_navigation(ARGS['e'])", {"e": enemies})["result"]
 
 
 def _shoot(project: Path, cam: str, png: Path) -> None:
@@ -320,4 +415,4 @@ def ue5_mcp(action: str, toolset: str | None, tool: str | None, args_json: str):
         raise click.ClickException(str(exc)) from exc
 
 
-COMMANDS = (ue5_new, ue5_build, ue5_editor, ue5_py, ue5_mcp, ue5_moveset, ue5_hittest, ue5_walktest, ue5_scene)
+COMMANDS = (ue5_new, ue5_build, ue5_editor, ue5_py, ue5_mcp, ue5_moveset, ue5_hittest, ue5_walktest, ue5_playtest, ue5_vfx, ue5_scene)

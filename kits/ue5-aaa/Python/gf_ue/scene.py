@@ -142,6 +142,60 @@ def _light(label, at, spec):
     c.set_cast_shadows(True)
 
 
+GAME_MODE = "/Game/Variant_Combat/Blueprints/BP_CombatGameMode.BP_CombatGameMode_C"
+ENEMY = "/Game/Variant_Combat/Blueprints/AI/BP_CombatEnemy.BP_CombatEnemy_C"
+
+
+def _gameplay(world, g):
+    """{"start": [x, y, yaw], "enemies": [[x, y], ...], "arena": [x0, y0, x1, y1]}, metres. Makes the level playable."""
+    sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    world.get_world_settings().set_editor_property("default_game_mode", unreal.load_class(None, GAME_MODE))
+
+    def spawn(cls, label, x, y, z, yaw=0.0):
+        a = sub.spawn_actor_from_class(cls, unreal.Vector(x * 100, y * 100, z), unreal.Rotator(roll=0, pitch=0, yaw=yaw))
+        a.set_actor_label(label)
+        return a
+
+    x, y, yaw = (list(g["start"]) + [0.0])[:3]
+    spawn(unreal.PlayerStart, "GF_start", x, y, 110.0, yaw)
+    for i, (ex, ey) in enumerate(g.get("enemies", [])):
+        face = unreal.MathLibrary.find_look_at_rotation(unreal.Vector(ex, ey, 0), unreal.Vector(x, y, 0)).yaw
+        spawn(unreal.load_class(None, ENEMY), "GF_enemy_%d" % i, ex, ey, 110.0, face)
+    x0, y0, x1, y1 = g["arena"]
+    nav = spawn(unreal.NavMeshBoundsVolume, "GF_nav", (x0 + x1) / 2.0, (y0 + y1) / 2.0, 200.0)
+    nav.set_actor_scale3d(unreal.Vector((x1 - x0) / 2.0, (y1 - y0) / 2.0, 5.0))  # the default brush is 2 m
+    return {"enemies": len(g.get("enemies", []))}
+
+
+def resize_navigation():
+    """Scaling the volume from Python does not tell the navigation system; without this it bakes a 2 m square."""
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    system = unreal.NavigationSystemV1.get_navigation_system(world)
+    for volume in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.NavMeshBoundsVolume):
+        system.on_navigation_bounds_updated(volume)
+
+
+def bake_navigation():
+    """Ask for a navmesh. Must be its own job, some frames after resize_navigation()."""
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    for mesh in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.RecastNavMesh):
+        # A rebuild on load does not finish before Play starts, and then there is no navmesh at all.
+        mesh.set_editor_property("force_rebuild_on_load", False)
+    unreal.SystemLibrary.execute_console_command(world, "RebuildNavigation")
+
+
+def finish_navigation(enemies):
+    """Save the navmesh. Returns the enemies standing where they cannot walk."""
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_editor_world()
+    stuck = []
+    for i, (x, y) in enumerate(enemies):
+        at = unreal.Vector(x * 100, y * 100, 100)
+        if unreal.NavigationSystemV1.project_point_to_navigation(world, at, None, None, unreal.Vector(100, 100, 300)) is None:
+            stuck.append("enemies[%d] at %s is not on walkable ground" % (i, [x, y]))
+    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
+    return stuck
+
+
 def build(spec):
     level = spec["level"]
     if not level.startswith("/Game/"):
@@ -179,6 +233,8 @@ def build(spec):
     lighting.setup(spec.get("lighting", "golden"))
     for name, c in spec["cameras"].items():
         shots.camera("GF_cam_" + name, [v * 100 for v in c["at"]], [v * 100 for v in c["look"]], c.get("fov", 50))
+    if spec.get("gameplay"):
+        report["gameplay"] = _gameplay(world, spec["gameplay"])
     unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
     report["models"] = {k: len(v) for k, v in library.items()}
     return report

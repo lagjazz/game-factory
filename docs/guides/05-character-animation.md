@@ -48,6 +48,15 @@ gf ue5-walktest 项目目录 --shots 图片目录
 | `foot_lift_cm` 抬脚高度 | > 5 |
 | `combo_sections` | 至少 3 段 |
 
+## 动作库里没有？用文字生成
+
+```bash
+gf ue5-editor 项目目录 --stop                    # 先让出 GPU0
+gf motion "A person limps forward holding their side" 输出目录 --seconds 4
+```
+
+英文描述，4 分钟左右，给 3 个版本，选最好的填进 `clips[].fbx`。适合走路、手势、受伤、倒地这类**日常动作**。**攻击动作仍用 Mixamo**：生成的挥砍太慢没力气。
+
 ## 报告怎么看
 
 | 数据 | 及格 | 不及格怎么办 |
@@ -72,4 +81,4 @@ gf ue5-walktest 项目目录 --shots 图片目录
 - 装配后的攻击蒙太奇：`/Game/GF/Anim/Manny/AM_名字`
 - `gf ue5-hittest` 只播放连击的第一段；后面几段由 `gf ue5-walktest` 检查能否接上。
 - 跳跃仍用 UE 模板的空手动作。
-- 文字生成动作（Kimodo）已装在 `/mnt/ai/apps/Kimodo`，但缺 Llama-3 授权，**目前不能用**。
+- 敌人也能用：把敌人蓝图写进 `equip`，用 `tint` 换颜色。

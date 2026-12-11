@@ -4,6 +4,7 @@ import json
 import unreal
 
 from . import anim, audio, combat, grip, layer, locomotion, meshes, rootfix
+from .assets import save
 
 MAX_SLIDE_CM_S = 15.0
 MAX_SLIDE_RATIO = 0.08  # of the clip's own ground speed
@@ -72,8 +73,23 @@ def build(spec):
     if w.get("sounds"):
         with open(w["sounds"]["manifest"], encoding="utf-8") as fp:
             report["sounds"] = audio.equip(json.load(fp), folder + "/DA_" + w["name"], w["sounds"]["swing"], w["sounds"]["impact"])
+    if w.get("impact_vfx"):
+        vfx = unreal.load_asset(w["impact_vfx"])
+        if vfx is None:
+            report["problems"].append("impact_vfx %s does not exist: run gf ue5-vfx first" % w["impact_vfx"])
+        else:
+            data.set_editor_property("impact_vfx", vfx)
+            save(data)
+    if w.get("impact_shake"):
+        data.set_editor_property("impact_shake", unreal.load_class(None, w["impact_shake"]))
+        save(data)
+    react = None
+    if spec.get("hit_react"):
+        react = base + "AM_" + spec["hit_react"]
+        combat.montage(base + "A_" + spec["hit_react"], react)
+        unreal.EditorAssetLibrary.save_asset(react)
     for bp in spec.get("equip", []):
-        combat.add_melee(bp, data)
+        combat.add_melee(bp, data, react)
     if spec.get("locomotion"):
         report["locomotion"] = _locomotion(spec, report["clips"])
     report["weapon"] = {"mesh": mesh, "blade_tip_cm": round(tip, 1)}
@@ -100,5 +116,5 @@ def _locomotion(spec, rows):
         montage = rows[loco["combo"]]["montage"]
         sections = locomotion.combo(montage, rows[loco["combo"]]["windows"])
     for bp in spec.get("equip", []):
-        locomotion.apply(bp, abp, run_speed, montage, sections)
+        locomotion.apply(bp, abp, run_speed, montage, sections, spec.get("tint", {}).get(bp))
     return {"run_speed_cm_s": run_speed, "walk_speed_cm_s": round(speed(loco["walk"])), "combo_sections": sections}

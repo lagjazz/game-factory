@@ -1,6 +1,7 @@
 #include "GFMeleeComponent.h"
 
 #include "GFWeaponData.h"
+#include "Animation/AnimMontage.h"
 #include "Camera/CameraShakeBase.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -18,6 +19,8 @@ namespace
 	constexpr int32 MaxSubsteps = 24;
 	/** CustomTimeDilation must stay above zero or animation notifies stall. */
 	constexpr float HitstopDilation = 0.02f;
+	constexpr float HopSpeed = 120.f;
+	const FName PlayerTag(TEXT("Player"));
 
 	/** A different take every time: the same sample twice in a row is what makes combat sound cheap. */
 	USoundBase* PickSound(const TArray<TObjectPtr<USoundBase>>& Sounds)
@@ -185,6 +188,11 @@ void UGFMeleeComponent::ResolveHit(const FHitResult& Hit, const FVector& BladeDi
 	{
 		return;
 	}
+	// Enemies share a weapon and crowd the player: without this they cut each other down.
+	if (Cast<ACharacter>(Target) && GetOwner()->ActorHasTag(PlayerTag) == Target->ActorHasTag(PlayerTag))
+	{
+		return;
+	}
 	// Triggers and volumes are not bodies: they must not cause hitstop or sparks.
 	if (!Hit.GetComponent() || Hit.GetComponent()->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Block)
 	{
@@ -212,7 +220,14 @@ void UGFMeleeComponent::ResolveHit(const FHitResult& Hit, const FVector& BladeDi
 	if (ACharacter* Victim = Cast<ACharacter>(Target))
 	{
 		const FVector Away = (Target->GetActorLocation() - GetOwner()->GetActorLocation()).GetSafeNormal2D();
-		Victim->LaunchCharacter(Away * Weapon->Knockback, true, false);
+		// The small hop matters: the template only ends its partial ragdoll when the victim lands.
+		Victim->LaunchCharacter(Away * Weapon->Knockback + FVector::UpVector * HopSpeed, true, true);
+		UGFMeleeComponent* VictimMelee = Victim->FindComponentByClass<UGFMeleeComponent>();
+		if (VictimMelee && VictimMelee->HitReact && !Victim->GetMesh()->IsSimulatingPhysics())
+		{
+			Victim->StopAnimMontage();
+			Victim->PlayAnimMontage(VictimMelee->HitReact, VictimMelee->HitReactRate);
+		}
 	}
 	if (Weapon->ImpactVFX)
 	{

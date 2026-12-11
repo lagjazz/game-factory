@@ -116,11 +116,26 @@ def retarget(fbx, name, root_motion=True):
     seq = unreal.load_asset(out)
     seq.set_editor_property("enable_root_motion", False)  # the raw pose is needed below
     seq.set_editor_property("force_root_lock", False)
+    if "KimodoRoot" in [str(b) for b in unreal.AnimPoseExtensions.get_bone_names(unreal.AnimPoseExtensions.get_reference_pose(mesh.get_editor_property("skeleton")))]:
+        _drop_first_frame(seq)
     rootfix.ground_root(out, in_place=not root_motion)
     seq.set_editor_property("enable_root_motion", root_motion)
     seq.set_editor_property("force_root_lock", not root_motion)  # in-place clips must not drag the mesh away
     save(seq)
     return out
+
+
+def _drop_first_frame(seq):
+    """Shift every key one frame earlier. resize_number_of_frames always cuts at the end, whatever range it is given."""
+    X, lib = unreal.AnimPoseExtensions, unreal.AnimationLibrary
+    frames = lib.get_num_frames(seq)
+    opts = unreal.AnimPoseEvaluationOptions()
+    poses = [X.get_anim_pose_at_frame(seq, i, opts) for i in range(1, frames + 1)]
+    tracks = {str(b): [X.get_bone_pose(p, b, unreal.AnimPoseSpaces.LOCAL) for p in poses] for b in lib.get_animation_track_names(seq)}
+    ctl = seq.get_editor_property("controller")
+    ctl.resize_number_of_frames(unreal.FrameNumber(frames - 1), unreal.FrameNumber(frames - 1), unreal.FrameNumber(frames), False)
+    for bone, t in tracks.items():
+        ctl.set_bone_track_keys(bone, [k.translation for k in t], [k.rotation for k in t], [k.scale3d for k in t], False)
 
 
 def measure(path, fps=30.0):

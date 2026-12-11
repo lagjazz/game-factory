@@ -20,6 +20,9 @@ grep -iE "error|failed" 项目目录/Saved/Logs/editor.log | tail -20
 | 旧模型还在 | 换了 glb 但名字一样 | 换个名字 |
 | `has no attribute` | UE Python 没有这个 API | `print(dir(unreal.类名))` 查真名 |
 | 编译失败 `Close the editor first` | 编辑器开着不能编译 | 先 `--stop` |
+| 敌人站着不动 | 没有导航网格 | 用 `gf ue5-scene` 的 `gameplay` 重搭，不要手放敌人 |
+| 特效看不见 | 颜色不够亮 | 白天用 30000 以上，见 09 |
+| 生成的动作人悬空 | 第一帧被当成站姿 | 用 `gf motion` 产出的 FBX，不要自己转 BVH |
 | MCP 连不上 | 编辑器没起来 | 看日志最后 20 行 |
 
 ## 同一个错误试了 3 次还不行

@@ -39,8 +39,22 @@ def validate(spec: dict[str, Any]) -> None:
                 raise SceneSpecError(f"{key}[{n}] uses model {item.get('model')!r}, which is not in models")
             if key == "scatter" and (len(item.get("area", [])) != 4 or item.get("count", 0) < 1):
                 raise SceneSpecError(f"scatter[{n}] needs area [x0, y0, x1, y1] in metres and count >= 1")
+    _validate_gameplay(spec.get("gameplay"))
     if not spec["cameras"]:
         raise SceneSpecError("add at least one camera")
+
+
+def _validate_gameplay(g: dict[str, Any] | None) -> None:
+    if g is None:
+        return
+    if len(g.get("start", [])) not in (2, 3):
+        raise SceneSpecError("gameplay.start must be [x, y] or [x, y, yaw]")
+    arena = g.get("arena", [])
+    if len(arena) != 4 or arena[0] >= arena[2] or arena[1] >= arena[3]:
+        raise SceneSpecError("gameplay.arena must be [x0, y0, x1, y1] with x0 < x1 and y0 < y1")
+    for where, point in [("start", g["start"])] + [(f"enemies[{i}]", e) for i, e in enumerate(g.get("enemies", []))]:
+        if len(point) < 2 or not (arena[0] <= point[0] <= arena[2] and arena[1] <= point[1] <= arena[3]):
+            raise SceneSpecError(f"gameplay.{where} must be inside gameplay.arena")
 
 
 def resolve(spec: dict[str, Any]) -> dict[str, Any]:

@@ -42,6 +42,14 @@ gf ue5-scene 项目目录 我的场景.json --shots 截图目录
 }
 ```
 
+- `gameplay`（可省略）：让关卡能玩。单位米，`start` 是出生点，所有点必须在 `arena` 里
+
+```json
+"gameplay": {"start": [0, -17, 90], "enemies": [[-3, -8], [3, -6]], "arena": [-16, -22, 16, -1]}
+```
+
+搭完跑 `gf ue5-playtest`（见 06）。报 `not on walkable ground` 就挪那个敌人。
+
 - `surfaces`：材质。`id` 来自 `gf polyhaven search textures stone wall`
 - `slots`：构件默认材质，键为 `wall` `trim` `roof` `floor`（地板专用，可省略）。某个构件想不同，就在它里面写 `"slots": {"wall": "别的"}`
 - `lighting`：`noon` `golden` `overcast` `moonlit`

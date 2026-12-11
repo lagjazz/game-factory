@@ -57,6 +57,9 @@ _NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{2,24}$")
 
 def _renderer_ini(name: str) -> str:
     return f"""
+[/Script/NavigationSystem.RecastNavMesh]
+bForceRebuildOnLoad=False
+
 [/Script/Engine.Engine]
 +ActiveGameNameRedirects=(OldGameName="{TEMPLATE_NAME}",NewGameName="/Script/{name}")
 +ActiveGameNameRedirects=(OldGameName="/Script/{TEMPLATE_NAME}",NewGameName="/Script/{name}")

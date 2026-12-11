@@ -101,16 +101,36 @@ def combo(montage_path, windows):
     return names
 
 
-def apply(bp_path, abp, run_speed, montage_path=None, section_names=None):
+def _tinted(color):
+    """Mannequin materials in another colour, so friend and foe can be told apart."""
+    out = []
+    for src in unreal.load_asset(MANNY).get_editor_property("materials"):
+        parent = src.get_editor_property("material_interface")
+        name = "%s_%02x%02x%02x" % ((parent.get_name(),) + tuple(int(c * 255) for c in color))
+        path = FOLDER + "/" + name
+        mi = unreal.load_asset(path) if EAL.does_asset_exist(path) else EAL.duplicate_asset(parent.get_path_name().split(".")[0], path)
+        lib = unreal.MaterialEditingLibrary
+        for param in lib.get_vector_parameter_names(mi):
+            if any(k in str(param).lower() for k in ("tint", "color", "colour")):
+                lib.set_material_instance_vector_parameter_value(mi, param, unreal.LinearColor(color[0], color[1], color[2], 1.0))
+        save(mi)
+        out.append(mi)
+    return out
+
+
+def apply(bp_path, abp, run_speed, montage_path=None, section_names=None, tint=None):
     """Put the mesh, animation, speed and combo on a character Blueprint."""
     bp = unreal.load_asset(bp_path)
     cdo = unreal.get_default_object(bp.generated_class())
     cdo.mesh.set_skeletal_mesh_asset(unreal.load_asset(MANNY))  # clips were fitted to these proportions
     cdo.mesh.set_anim_instance_class(abp.generated_class())
-    cdo.character_movement.set_editor_property("max_walk_speed", run_speed)
+    cdo.character_movement.set_editor_property("max_walk_speed", run_speed * (1.0 if isinstance(cdo, unreal.CombatCharacter) else 0.75))
     if montage_path:
         cdo.set_editor_property("combo_attack_montage", unreal.load_asset(montage_path))
         cdo.set_editor_property("combo_section_names", section_names)
-        cdo.set_editor_property("combo_input_cache_time_tolerance", 0.6)
+        if isinstance(cdo, unreal.CombatCharacter):  # enemies have no input to remember
+            cdo.set_editor_property("combo_input_cache_time_tolerance", 0.6)
+    if tint:
+        cdo.mesh.set_editor_property("override_materials", _tinted(tint))
     unreal.BlueprintEditorLibrary.compile_blueprint(bp)
     save(bp)

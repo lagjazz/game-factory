@@ -1,0 +1,29 @@
+{
+  "name": "NS_Sparks",
+  "template": "/Niagara/DefaultAssets/Templates/Systems/DirectionalBurst",
+  "remove": [
+    "LocationBasedRibbon"
+  ],
+  "set": {
+    "DirectionalBurst": {
+      "SpawnBurst_Instantaneous.Spawn Count": 48,
+      "InitializeParticle.Lifetime Min": 0.12,
+      "InitializeParticle.Lifetime Max": 0.45,
+      "InitializeParticle.Color": [
+        60000,
+        20000,
+        4000,
+        1
+      ],
+      "InitializeParticle.Sprite Size Min": [
+        1.6,
+        8
+      ],
+      "InitializeParticle.Sprite Size Max": [
+        2.8,
+        18
+      ],
+      "AddVelocityInCone.Cone Angle": 60
+    }
+  }
+}

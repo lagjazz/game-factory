@@ -38,6 +38,9 @@ def begin(map_path=MAP, enemy=ENEMY):
         raise RuntimeError("cannot load " + map_path)
     sub = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
     start = next(a for a in sub.get_all_level_actors() if isinstance(a, unreal.PlayerStart))
+    if enemy is None:  # a level that brings its own
+        unreal.GFMontageTools.play_in_new_window()
+        return
     cls = unreal.load_class(None, enemy)
     target = sub.spawn_actor_from_class(cls, start.get_actor_location() + unreal.Vector(400, 0, 0))
     target.set_editor_property("auto_possess_ai", unreal.AutoPossessAI.DISABLED)
@@ -161,3 +164,89 @@ def _walk_report(rows, sections, moved):
         "slide_ratio": None if slide is None else round(slide / max(speed, 1.0), 2),
         "combo_sections": sections,
     }
+
+
+REACH_CM = 170.0
+
+
+def fight(out, seconds=60.0, shot_dir=None, wait=20.0):
+    """A bot plays the open level: walks up to the nearest enemy and attacks until one side is dead."""
+    world = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem).get_game_world()
+    if world is None:
+        raise RuntimeError("not playing yet")
+    player = unreal.GameplayStatics.get_player_pawn(world, 0)
+    enemies = list(unreal.GameplayStatics.get_all_actors_of_class(world, unreal.CombatEnemy))
+    state = {"t0": time.time(), "press": 0.0, "shot": 0.0, "frames": 0, "game0": unreal.GameplayStatics.get_time_seconds(world), "ended": None, "shots": 0}
+    home = [e.get_actor_location() for e in enemies]
+    moved, swung = [0.0] * len(enemies), [False] * len(enemies)
+    dead, hp = [False] * len(enemies), [e.get_editor_property("current_hp") for e in enemies]
+    full = list(hp)
+    hp0 = player.get_editor_property("current_hp")
+    low = [hp0]
+
+    def observe(now):
+        for i, e in enumerate(enemies):
+            if dead[i]:
+                continue
+            if not unreal.SystemLibrary.is_valid(e) or e.get_editor_property("current_hp") <= 0:
+                dead[i] = True
+                continue
+            if hp[i] >= full[i]:  # after the first hit it may just be knocked back
+                moved[i] = max(moved[i], (e.get_actor_location() - home[i]).length())
+            playing = e.get_current_montage()
+            swung[i] = swung[i] or (playing is not None and playing in (e.get_editor_property("combo_attack_montage"), e.get_editor_property("charged_attack_montage")))
+            life = e.get_editor_property("current_hp")
+            if life < hp[i]:
+                hp[i] = life
+                if shot_dir and now - state["shot"] > 1.0 and state["shots"] < 4:
+                    state["shot"], state["shots"], state["due"] = now, state["shots"] + 1, now + 0.12
+        if state.get("due") and now >= state["due"]:  # past the hitstop, with the sparks in the air
+            state["due"] = None
+            unreal.SystemLibrary.execute_console_command(world, "HighResShot 1280x720 filename=\"%s/hit_%d.png\"" % (shot_dir, state["shots"]))
+        low[0] = min(low[0], player.get_editor_property("current_hp"))
+
+    def steer(now):
+        if now < wait and low[0] == hp0 and not any(swung):
+            return  # stand still first: will they come and fight?
+        alive = [e for e, d in zip(enemies, dead) if not d]
+        me = player.get_actor_location()
+        near = min(alive, key=lambda e: (e.get_actor_location() - me).length())
+        to = near.get_actor_location() - me
+        to.z = 0.0
+        player.add_movement_input(unreal.MathLibrary.normal(to), 1.0 if to.length() > REACH_CM else 0.15, False)
+        if to.length() < REACH_CM and now - state["press"] > 0.3:
+            state["press"] = now
+            player.do_combo_attack_start()
+        player.get_controller().set_control_rotation(unreal.Rotator(roll=0, pitch=-15, yaw=unreal.MathLibrary.conv_vector_to_rotator(to).yaw))
+
+    def tick(_dt):
+        now = time.time() - state["t0"]
+        try:
+            state["frames"] += 1
+            observe(now)
+            if low[0] <= 0:
+                state["ended"] = "player died"
+            elif all(dead):
+                state["ended"] = "enemies dead"
+            elif now > seconds:
+                state["ended"] = "time up"
+            else:
+                steer(now)
+                return
+            rep = {
+                "ended": state["ended"],
+                "seconds": round(now, 1),
+                "fps": round(state["frames"] / max(now, 0.01)),
+                "enemies": len(enemies),
+                "killed": sum(dead),
+                "enemies_moved_cm": [round(m) for m in moved],
+                "enemies_attacked": sum(swung),
+                "player_hp": [hp0, low[0]],
+            }
+        except Exception as exc:
+            rep = {"error": repr(exc)}
+        unreal.unregister_slate_post_tick_callback(handle)
+        with open(out, "w", encoding="utf-8") as fp:
+            json.dump(rep, fp, indent=1)
+
+    handle = unreal.register_slate_post_tick_callback(tick)

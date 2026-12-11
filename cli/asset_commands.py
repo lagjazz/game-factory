@@ -132,4 +132,21 @@ def sfx_set(spec: Path, out_dir: Path, steps: int):
         raise click.ClickException(str(exc)) from exc
 
 
-COMMANDS = (guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set)
+@click.command("motion")
+@click.argument("prompt")
+@click.argument("out_dir", type=OUT)
+@click.option("--seconds", default=3.0, show_default=True)
+@click.option("--samples", default=3, show_default=True, help="Takes to choose from")
+@click.option("--seed", default=1, show_default=True)
+def motion(prompt: str, out_dir: Path, seconds: float, samples: int, seed: int):
+    """Text to motion (Kimodo): PROMPT in English -> FBX takes for `gf ue5-moveset`. Uses GPU0: close Unreal first."""
+    from factory.scheduler.gpu_lock import GPU0BusyError
+    from factory.workers.kimodo_worker import generate_motion
+
+    try:
+        _show([str(p) for p in generate_motion(prompt, out_dir, seconds, samples, seed)])
+    except (GPU0BusyError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+COMMANDS = (motion, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set)
