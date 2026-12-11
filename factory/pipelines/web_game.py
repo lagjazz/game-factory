@@ -16,11 +16,14 @@ from factory.workers.web_env import build_env
 KIT = REPO_ROOT / "kits/web"
 KINDS = ("2d", "2.5d", "3d")
 WEBKIT = PATHS.apps_root / "webkit"
-SOUNDS = ("swing", "hit", "hurt", "step", "fall", "dodge", "music")
+SOUNDS = ("swing", "hit", "hurt", "step", "fall", "dodge", "alert", "cry", "ambience", "music")
 DEFAULT_SOUNDS = {
-    "swing": "sword_swing", "hit": "sword_hit_armor", "hurt": "sword_hit_flesh",
+    "swing": "sword_swing", "hit": "blade_hit_body", "hurt": "blade_hit_metal",
     "step": "footstep_stone", "fall": "body_fall", "dodge": "sword_swing",
+    "alert": "undead_alert", "cry": "undead_death", "ambience": "wind_storm",
 }
+# used when the sound library (gf sfx-set kits/ue5-aaa/specs/recorded_sfx.json) is not installed
+FALLBACK_SOUNDS = {"blade_hit_body": "sword_hit_armor", "blade_hit_metal": "sword_hit_flesh"}
 
 
 class GameSpecError(ValueError):
@@ -156,6 +159,13 @@ def _characters(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any
     return baked
 
 
+def _stock_sounds() -> dict[str, str]:
+    """The default sounds that exist on this machine."""
+    lib = PATHS.data_root / "staging/sfx_combat"
+    picks = {name: next((r for r in (ref, FALLBACK_SOUNDS.get(ref)) if r and any(lib.glob(f"{r}_*.wav"))), None) for name, ref in DEFAULT_SOUNDS.items()}
+    return {name: ref for name, ref in picks.items() if ref}
+
+
 def _sounds(table: dict[str, Any], out: Path) -> dict[str, list[str]]:
     """Names from the sfx library, or files -> small ogg files. One silent name must not stop a build, so it is reported instead."""
     lib = PATHS.data_root / "staging/sfx_combat"
@@ -172,9 +182,13 @@ def _sounds(table: dict[str, Any], out: Path) -> dict[str, list[str]]:
         done[name] = []
         for f in files:
             dst = out / f"{name}_{f.stem}.ogg"
-            if not dst.exists():
+            if not dst.exists() or dst.stat().st_mtime < f.stat().st_mtime:
                 subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(f), "-c:a", "libvorbis", "-q:a", "4", str(dst)], check=True, timeout=120)
             done[name].append(f"./assets/sfx/{dst.name}")
+    used = {Path(f).name for files in done.values() for f in files}
+    for old in out.glob("*.ogg"):
+        if old.name not in used:
+            old.unlink()
     return done
 
 
@@ -227,7 +241,7 @@ def build_game(project: Path) -> dict[str, Any]:
     assets = project / "public/assets"
     assets.mkdir(parents=True, exist_ok=True)
     _characters(game, project, assets / "chars")
-    out = {**game, "sounds": _sounds({**DEFAULT_SOUNDS, **game.get("sounds", {})}, assets / "sfx")}
+    out = {**game, "sounds": _sounds({**_stock_sounds(), **game.get("sounds", {})}, assets / "sfx")}
     report: dict[str, Any] = {"kind": game["kind"]}
     if game["kind"] == "2d":
         out["art"] = build_art(game.get("art", {}), project / "art", assets / "art")

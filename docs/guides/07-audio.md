@@ -1,14 +1,38 @@
 # 音效
 
-先关编辑器（占 GPU0，见 01）。
+两个来源，写在同一份清单里，**先找录音，找不到再用 AI 做**：
+
+| 来源 | 清单里写 | 占 GPU0 |
+|---|---|---|
+| Sonniss 专业录音（347 个，可商用，不用署名） | `"from": "文件名里的英文词"` | 不占 |
+| AI 生成（MOSS，可商用） | `"prompt": "英文描述"` | 占，先关编辑器（见 01） |
 
 ```bash
-gf sfx-set kits/ue5-aaa/specs/combat_sfx.json /mnt/ai/game-factory-data/staging/我的音效
+gf sfx-find sword metal        # 按文件名搜录音，显示长度和里面有几段
+gf sfx-set kits/ue5-aaa/specs/combat_sfx.json   /mnt/ai/game-factory-data/staging/sfx_combat   # AI 的
+gf sfx-set kits/ue5-aaa/specs/recorded_sfx.json /mnt/ai/game-factory-data/staging/sfx_combat   # 录音的
 ```
 
-引擎：MOSS-SoundEffect v2（Apache-2.0，48 kHz，可商用）。每个约 5–10 秒。自动裁到起音点、峰值归一到 -3 dB。
+都放进 `staging/sfx_combat`，清单会自动合并。自动裁到起音点、峰值归一到 -3 dB。
 
-## 写清单
+## 用录音
+
+```json
+{"events": [
+  {"id": "blade_hit_body", "from": "swing impacts", "at": "impact", "seconds": 0.7, "variants": 6},
+  {"id": "blade_hit_metal", "from": ["sword slide", "metal swing hit"], "at": "impact", "seconds": 0.9, "variants": 5},
+  {"id": "wind_storm", "from": "eye of the storm", "loop": true, "seconds": 40}
+]}
+```
+
+- `from`：这些词必须**刚好对上一个文件**。报 `matches N sounds` 就多写一个词。多个文件写成列表
+- `"at": "impact"`：**命中音必须写。** 录音前面常带挥动声，不写的话撞击会比画面晚 0.1–0.3 秒
+- `"loop": true`：环境音，自动做成无缝循环，`seconds` 20–60
+- 一个文件里有几段就最多切几个 `variants`
+
+**许可证禁止把 Sonniss 的声音交给任何 AI**（训练、分析、当参考音频都不行）。只按文件名找。声音文件不进 git，也不要单独上传分享；打包在游戏里没问题。
+
+## 用 AI 生成
 
 ```json
 {"events": [
@@ -26,7 +50,7 @@ gf sfx-set kits/ue5-aaa/specs/combat_sfx.json /mnt/ai/game-factory-data/staging/
 在 `gf ue5-moveset` 的 JSON 里：
 
 ```json
-"sounds": {"manifest": "/绝对路径/sfx_manifest.json", "swing": "sword_swing", "impact": "sword_hit_armor"}
+"sounds": {"manifest": "/绝对路径/sfx_manifest.json", "swing": "sword_swing", "impact": "blade_hit_body"}
 ```
 
 运行时随机选一个并随机变调 ±6%。

@@ -346,3 +346,22 @@ def test_a_wall_texture_may_not_be_the_ground():
     validate(_castle())
     with pytest.raises(SceneSpecError, match="forrest_ground_01"):
         validate({**_castle(), "ground": {"surface": "stone"}})
+
+
+def test_missing_stock_sounds_are_skipped_but_a_named_one_is_an_error(tmp_path, monkeypatch):
+    import dataclasses
+
+    from factory.pipelines import web_game as wg
+
+    monkeypatch.setattr(wg, "PATHS", dataclasses.replace(wg.PATHS, data_root=tmp_path))
+    lib = tmp_path / "staging/sfx_combat"
+    lib.mkdir(parents=True)
+    (lib / "boom_01.wav").write_bytes(b"x")
+    monkeypatch.setattr(wg.subprocess, "run", lambda cmd, **k: Path(cmd[-1]).write_bytes(b"ogg"))
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "hit_old_01.ogg").write_bytes(b"left over")
+    assert wg._sounds({"hit": "boom", "alert": None}, out) == {"hit": ["./assets/sfx/hit_boom_01.ogg"]}
+    assert not (out / "hit_old_01.ogg").exists()
+    with pytest.raises(wg.GameSpecError, match="boom"):
+        wg._sounds({"hit": "bang"}, out)

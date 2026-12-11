@@ -16,6 +16,7 @@ import soundfile as sf
 
 from factory.config import PATHS
 from factory.scheduler.gpu_lock import acquire_gpu0
+from factory.workers import sfx_library
 
 APP = PATHS.apps_root / "MOSS-SoundEffect"
 MIN_FREE_MB = 16000
@@ -63,17 +64,63 @@ def load_spec(path: Path) -> list[dict]:
     for e in events:
         if not str(e.get("id", "")).replace("_", "").isalnum():
             raise ValueError(f"bad event id: {e.get('id')!r}")
-        if not e.get("prompt"):
-            raise ValueError(f"event {e['id']} has no prompt")
-        if not 0.1 <= float(e.get("seconds", 1.0)) <= 30:
-            raise ValueError(f"event {e['id']}: seconds must be 0.1-30")
+        if bool(e.get("prompt")) == bool(e.get("from")):
+            raise ValueError(f"event {e['id']} needs either a prompt (made by AI) or from (cut from the sound library)")
+        if e.get("loop") and not e.get("from"):
+            raise ValueError(f"event {e['id']}: loop only works with from")
+        if e.get("at", "impact") != "impact":
+            raise ValueError(f"event {e['id']}: at can only be \"impact\"")
+        limit = 60 if e.get("loop") else 30
+        if not 0.1 <= float(e.get("seconds", 1.0)) <= limit:
+            raise ValueError(f"event {e['id']}: seconds must be 0.1-{limit}")
         if not 1 <= int(e.get("variants", 4)) <= 8:
             raise ValueError(f"event {e['id']}: variants must be 1-8")
     return events
 
 
+def cut_from_library(events: list[dict], out_dir: Path) -> tuple[dict[str, list[str]], dict[str, dict]]:
+    """(files, sources) of the events that name recordings instead of a prompt."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    files: dict[str, list[str]] = {}
+    sources: dict[str, dict] = {}
+    for e in events:
+        wanted = e["from"] if isinstance(e["from"], list) else [e["from"]]
+        paths = [sfx_library.one(w) for w in wanted]
+        seconds = float(e.get("seconds", 1.0))
+        sources[e["id"]] = {"files": [p.name for p in paths], "license": sfx_library.LICENSE}
+        for stale in out_dir.glob(f"{e['id']}_[0-9][0-9].wav"):
+            stale.unlink()
+        if e.get("loop"):
+            dst = out_dir / f"{e['id']}_01.wav"
+            sfx_library.cut_loop(paths[0], dst, seconds)
+            files[e["id"]] = [str(dst)]
+            continue
+        files[e["id"]] = []
+        for n, clip in enumerate(sfx_library.takes_of(paths, int(e.get("variants", 4))), 1):
+            if e.get("at") == "impact":
+                clip = clip[sfx_library.impact_at(clip, sfx_library.SR) :]
+            dst = out_dir / f"{e['id']}_{n:02d}.wav"
+            sf.write(dst, trim_one_shot(clip, sfx_library.SR, seconds), sfx_library.SR, subtype="PCM_16")
+            files[e["id"]].append(str(dst))
+    return files, sources
+
+
 def generate_sfx_set(spec_path: Path, out_dir: Path, steps: int = 50, seed: int = 100) -> dict:
+    """Every sound of the spec: recordings first (no GPU), then what only a model can make."""
     events = load_spec(spec_path)
+    files, sources = cut_from_library([e for e in events if e.get("from")], out_dir)
+    made = [e for e in events if e.get("prompt")]
+    if made:
+        files |= _generate(made, out_dir, steps, seed)
+    path = out_dir / "sfx_manifest.json"
+    old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    kept = {k: v for k, v in old.get("events", {}).items() if all(Path(f).exists() for f in v)}
+    manifest = {"license_tier": "commercial_safe", "events": {**kept, **files}, "sources": {**old.get("sources", {}), **sources}}
+    path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    return manifest
+
+
+def _generate(events: list[dict], out_dir: Path, steps: int, seed: int) -> dict[str, list[str]]:
     python = APP / ".venv/bin/python"
     if not python.exists():
         raise FileNotFoundError(f"MOSS not installed at {APP}; run tools/install_tools.sh moss")
@@ -101,6 +148,4 @@ def generate_sfx_set(spec_path: Path, out_dir: Path, steps: int = 50, seed: int 
         dst = out_dir / Path(j["out"]).name
         sf.write(dst, y, sr, subtype="PCM_16")
         files.setdefault(j["id"], []).append(str(dst))
-    manifest = {"engine": "moss_soundeffect_v2", "license_tier": "commercial_safe", "events": files}
-    (out_dir / "sfx_manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
-    return manifest
+    return files

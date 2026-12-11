@@ -54,7 +54,11 @@ async function main() {
     }
     if (e.type === "swing" || e.type === "telegraph") sound.play("swing", 0.5, pan);
     if (e.type === "step") sound.play("step", e.f === sim.player ? 0.22 : 0.1, pan);
-    if (e.type === "death") sound.play("fall", 0.7, pan);
+    if (e.type === "alert") sound.play("alert", 0.5, pan);
+    if (e.type === "death") {
+      sound.play("fall", 0.7, pan);
+      if (e.f !== sim.player) sound.play("cry", 0.35, pan);
+    }
     if (e.type === "dodge") sound.play("dodge", 0.5, pan);
     if (e.type === "wave" && e.n > 0) hud.banner(`第 ${e.n + 1} 波`);
     if (e.type === "win" || e.type === "lose") finish(e.type);

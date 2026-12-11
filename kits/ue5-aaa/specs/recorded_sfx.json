@@ -1,0 +1,90 @@
+{
+ "events": [
+  {
+   "id": "blade_hit_body",
+   "from": "swing impacts",
+   "at": "impact",
+   "seconds": 0.7,
+   "variants": 6
+  },
+  {
+   "id": "blade_hit_metal",
+   "from": [
+    "sword slide",
+    "metal swing hit"
+   ],
+   "at": "impact",
+   "seconds": 0.9,
+   "variants": 5
+  },
+  {
+   "id": "wood_hit",
+   "from": "spear stick",
+   "at": "impact",
+   "seconds": 0.6,
+   "variants": 6
+  },
+  {
+   "id": "punch",
+   "from": [
+    "punch body",
+    "combat punch"
+   ],
+   "at": "impact",
+   "seconds": 0.5,
+   "variants": 4
+  },
+  {
+   "id": "gore_hit",
+   "from": [
+    "gore designed",
+    "blood spill"
+   ],
+   "at": "impact",
+   "seconds": 0.8,
+   "variants": 2
+  },
+  {
+   "id": "undead_alert",
+   "from": "violent humanoid",
+   "seconds": 0.6,
+   "variants": 1
+  },
+  {
+   "id": "undead_death",
+   "from": "ethereal entity",
+   "seconds": 1.7,
+   "variants": 1
+  },
+  {
+   "id": "orc_attack",
+   "from": "orc male attack",
+   "seconds": 2.0,
+   "variants": 1
+  },
+  {
+   "id": "church_bell",
+   "from": "church near",
+   "seconds": 8,
+   "variants": 2
+  },
+  {
+   "id": "wind_storm",
+   "from": "eye of the storm",
+   "loop": true,
+   "seconds": 40
+  },
+  {
+   "id": "campfire",
+   "from": "campfire dropping",
+   "loop": true,
+   "seconds": 40
+  },
+  {
+   "id": "evil_place",
+   "from": "evil spell",
+   "loop": true,
+   "seconds": 40
+  }
+ ]
+}

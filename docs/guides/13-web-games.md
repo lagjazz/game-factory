@@ -73,7 +73,7 @@ gf web-check $P               # 3. 构建 + 机器人通关 + 真浏览器测试
 
 `level` 里可选：`healOnKill`（杀一个回多少血），`maxAttackers`（同时几个敌人出招，默认 2，别超过 3）。
 
-声音已经配好，**不用写**。想换才看 07。
+声音已经配好（挥砍、命中、脚步、骷髅叫声、风声），**不用写**。想换：`"sounds": {"ambience": "campfire", "hit": "wood_hit"}`，名字在 `/mnt/ai/game-factory-data/staging/sfx_combat`；不要某个声音就写 `null`（敌人是活人时写 `"alert": null, "cry": null`）。键：`swing hit hurt step fall dodge alert cry ambience music`。
 
 ## 门禁报告怎么看
 

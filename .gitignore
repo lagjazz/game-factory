@@ -11,3 +11,4 @@ projects
 *.tmp
 *.log
 .DS_Store
+.coverage

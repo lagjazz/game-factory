@@ -42,7 +42,8 @@ def import_set(manifest):
 
 def equip(manifest, weapon_path, swing, impact):
     """Put two events of the set on a GFWeaponData asset."""
-    waves = import_set(manifest)
+    only = {k: manifest["events"][k] for k in {swing, impact}}
+    waves = import_set({"events": only})
     data = unreal.load_asset(weapon_path)
     data.set_editor_property("swing_sounds", waves[swing])
     data.set_editor_property("impact_sounds", waves[impact])

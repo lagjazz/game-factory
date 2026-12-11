@@ -15,18 +15,19 @@ export class Sound {
     this.out.connect(squash).connect(this.ctx.destination);
     const load = async (url) => this.ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
     await Promise.all(Object.entries(this.table).map(async ([name, urls]) => {
-      if (name === "music") return;
+      if (name === "music" || name === "ambience") return; // loops, started below
       this.buffers[name] = await Promise.all(urls.map(load));
     }));
-    if (this.table.music) {
+    await Promise.all(["ambience", "music"].map(async (name) => {
+      if (!this.table[name]) return;
       const src = this.ctx.createBufferSource();
-      src.buffer = await load(this.table.music[0]);
+      src.buffer = await load(this.table[name][0]);
       src.loop = true;
       const g = this.ctx.createGain();
       g.gain.value = 0.3;
       src.connect(g).connect(this.out);
       src.start();
-    }
+    }));
   }
   play(name, volume = 1, pan = 0) {
     const list = this.buffers[name];

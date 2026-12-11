@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the factory's AI tools under /mnt/ai/apps. Usage: tools/install_tools.sh moss|kimodo|python|web
+# Install the factory's AI tools under /mnt/ai/apps. Usage: tools/install_tools.sh moss|kimodo|python|web|sonniss
 set -euo pipefail
 APPS="${GF_APPS_ROOT:-/mnt/ai/apps}"
 DATA="${GF_DATA_ROOT:-/mnt/ai/game-factory-data}"
@@ -36,8 +36,12 @@ case "${1:-}" in
     mkdir -p "$APPS/webkit" && cp "$(dirname "$(realpath "$0")")/webkit-package.json" "$APPS/webkit/package.json"
     cd "$APPS/webkit" && npm install --ignore-scripts --no-audit --no-fund && npx playwright install chromium
     ;;
+  sonniss) # put the GDC bundle zips in asset-library/sonniss first
+    cd "$APPS/asset-library/sonniss"
+    for z in *.zip; do unzip -qn "$z" -d "unpacked/${z%.zip}"; done
+    ;;
   *)
-    echo "usage: $0 moss|kimodo|python|web" >&2
+    echo "usage: $0 moss|kimodo|python|web|sonniss" >&2
     exit 2
     ;;
 esac

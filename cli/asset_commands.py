@@ -122,14 +122,28 @@ def polyhaven_get(asset_id: str, surface: bool, resolution: str):
 @click.argument("out_dir", type=OUT)
 @click.option("--steps", default=50, show_default=True)
 def sfx_set(spec: Path, out_dir: Path, steps: int):
-    """Several variants of every sound in SPEC (see kits/ue5-aaa/specs/combat_sfx.json). Uses GPU0: close Unreal first."""
+    """Several variants of every sound in SPEC (see kits/ue5-aaa/specs/combat_sfx.json). Prompts use GPU0: close Unreal first."""
     from factory.scheduler.gpu_lock import GPU0BusyError
     from factory.workers.sfx_worker import generate_sfx_set
 
     try:
         _show(generate_sfx_set(spec, out_dir, steps=steps))
-    except GPU0BusyError as exc:
+    except (GPU0BusyError, ValueError) as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+@click.command("sfx-find")
+@click.argument("words", nargs=-1, required=True)
+def sfx_find(words: tuple[str, ...]):
+    """Search the downloaded sound library (file names are English): gf sfx-find sword metal."""
+    from factory.workers import sfx_library as lib
+
+    hits = lib.find(" ".join(words))
+    if not hits:
+        raise click.ClickException(f"nothing matches {' '.join(words)!r}; use fewer words")
+    for p in hits[:20]:
+        x = lib.read(p)
+        click.echo(f"{len(x) / lib.SR:6.1f} s  {len(lib.split_takes(x, lib.SR)):3d} takes  {p.name}")
 
 
 @click.command("motion")
@@ -149,4 +163,4 @@ def motion(prompt: str, out_dir: Path, seconds: float, samples: int, seed: int):
         raise click.ClickException(str(exc)) from exc
 
 
-COMMANDS = (motion, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set)
+COMMANDS = (motion, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set, sfx_find)

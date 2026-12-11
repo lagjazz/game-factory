@@ -10,7 +10,7 @@
     "sounds": {
       "manifest": "/mnt/ai/game-factory-data/staging/sfx_combat/sfx_manifest.json",
       "swing": "sword_swing",
-      "impact": "sword_hit_armor"
+      "impact": "blade_hit_body"
     },
     "impact_vfx": "/Game/GF/VFX/NS_Sparks",
     "impact_shake": "/Game/Variant_Combat/Blueprints/BP_CameraShake_Hit_Enemy.BP_CameraShake_Hit_Enemy_C"
