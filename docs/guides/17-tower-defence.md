@@ -336,6 +336,7 @@ gf look /mnt/ai/apps/asset-library/generated/td_ruins/bank.glb bank_look.png    
 gf web-shot $P shot.png --level 2 --wave 3            # 第 2 关第 3 波，整个战场
 gf web-shot $P boss.png --wave 6 --boss --near 16     # 对准第 6 波的老怪拉近看
 gf web-shot $P post.png --at 17,6 --near 20            # 对准某个点（米）
+gf web-shot $P spider.png --unit walker --near 10 --frames 4   # 只放一只大蜘蛛在路上走（不会死、没有波次），连拍 4 张（间隔 0.2 秒）拼成一张：看腿有没有动、关节有没有裂开
 gf web-shot $P side.png --level 2 --turn 120            # 先把视角转 120 度（游戏里按住右键拖动；R 复位）
 gf web-shot $P end.png --wave 3 --end perfect         # 第 3 波直接按“一条命没掉”结束：end.png 是烟花，end_screen.png 是结算画面（也可 --end win / lose）
 ```
@@ -360,3 +361,9 @@ gf sfx-set kits/web/td/sfx_recorded.json /mnt/ai/game-factory-data/staging/sfx_c
 ## 完美胜利
 
 一条命没掉打赢一关，叫“完美胜利”：指挥部上空放金色烟花、响奖励音效，结算画面标题变金色（Perfect defence ★），关卡按钮上记一颗金星（浏览器记得），**下一关开局多 20% 的钱**（`kits/web/td/levels.js` 的 `PERFECT_BONUS`）。机器人检查不拿这笔钱，所以平衡按没有奖励来算。看效果：`gf web-shot $P end.png --end perfect`。
+
+## 会走路的大蜘蛛
+
+`walker` 老怪的 8 条腿是 `gf web-build` 时在 Blender 里自动切开的（`factory/workers/td_units.py` 里 walker 的 `spider: {"legs": 8, "cut": 0.34}`：身体两侧宽度超过 34% 的面算腿，按绕身体的角度分成 8 条）。游戏里两组腿交替迈步：每条腿绕髋部前后摆 15°，往前摆时抬起 12°（`kits/web/td/realunits.js` 的 `SWING`、`GAIT`）。
+
+换一个蜘蛛模型后，先 `gf look` 看腿是不是从身体两侧伸出来；再 `gf web-shot $P s.png --unit walker --frames 4` 看走路。腿切得不对（一条腿分成两块、身体的边被切进腿里），就调 `cut`：身体宽就调大，腿长在身体下面就调小。

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { partsOf, roleOf, stepOf } from "../td/realunits.js";
+import { GAIT, SWING, partsOf, roleOf, spiderLeg, stepOf } from "../td/realunits.js";
 import { BOX, MODELS, boxOf } from "../td/models.js";
 
 describe("bought models", () => {
@@ -50,5 +50,34 @@ describe("bought models", () => {
     expect(boxOf("tank")).toBe("tank");
     expect(boxOf("heavy_tank")).toBe("tank");
     expect(boxOf("nothing")).toBeUndefined();
+  });
+});
+
+describe("spider legs", () => {
+  const tipX = (at, set, stride) => {
+    // where the tip of a leg one metre out to the side goes, forward (+x) or back
+    const { yaw } = spiderLeg(at, set, stride);
+    return Math.sign(at[2]) * Math.sin(yaw);
+  };
+  it("the two sets swing opposite ways, on both sides", () => {
+    const s = 1.2;
+    expect(Math.sign(tipX([0, 1, 1], 0, s))).toBe(-Math.sign(tipX([0, 1, 1], 1, s)));
+    expect(tipX([0, 1, 1], 0, s)).toBeCloseTo(tipX([0, 1, -1], 0, s));
+  });
+  it("swing no more than 15 degrees and lift only while stepping forward", () => {
+    for (let s = 0; s < 12; s += 0.1) {
+      const { yaw, lift } = spiderLeg([0, 1, 1], 0, s);
+      expect(Math.abs(yaw)).toBeLessThanOrEqual(SWING + 1e-9);
+      if (lift > 0.01) expect(tipX([0, 1, 1], 0, s + 0.01)).toBeGreaterThan(tipX([0, 1, 1], 0, s));
+    }
+  });
+  it("lift raises the tip on either side", () => {
+    const up = (at) => {
+      const { lift, axis } = spiderLeg(at, 0, 0); // cos(0) = 1: stepping, lifted
+      // rotating a tip (0, 0, side) about x by lift*axis: its height is -sin(angle) * side
+      return -Math.sin(lift * axis) * Math.sign(at[2]);
+    };
+    expect(up([0, 1, 1])).toBeGreaterThan(0);
+    expect(up([0, 1, -1])).toBeGreaterThan(0);
   });
 });

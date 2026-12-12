@@ -212,10 +212,21 @@ export async function run(whole, gf) {
       e.d = ((i * 7.3) % 100) / 100 * e.route.length * 0.9;
     }
   }
+  // ?show=walker: one enemy of that kind (or model) walks the road and never dies, no waves: to look at it (gf web-shot --unit)
+  const show = query.get("show");
+  if (show) {
+    const kind = Object.keys(game.enemies).find((k) => k === show || [game.enemies[k].model].flat().includes(show));
+    if (!kind) gf.errors.push(`?show=${show}: no enemy is called or looks like that; have ${Object.keys(game.enemies).join(", ")}`);
+    else {
+      const e = sim.spawn({ g: { enemy: kind, hp: 1e6 }, road: Object.keys(game.map.roads)[0] });
+      e.d = e.route.length * 0.3;
+      e.model = show === kind ? e.model : show;
+    }
+  }
   Object.assign(gf, { sim, view, ui, level, clock: 0, ready: true });
   const help = matchMedia("(pointer: coarse)").matches ? "Tap a card to pick a weapon, tap the ground to see its range, tap again to build\nDrag to move the map, pinch to zoom, twist two fingers to turn it" : "Number keys or cards pick a weapon, left click builds, right click cancels\nDrag to move the map, right-drag to turn it (R: back), wheel to zoom.  Space: next wave  Q: air strike  F: speed  P: pause";
   if (count > 1) hud.levels(names, reached(whole, store), level, goTo, stars(whole, store));
-  if (!bot) await hud.show(count > 1 ? `Level ${level}: ${game.title}` : game.title, [game.intro, help].filter(Boolean).join("\n\n"), "Click to start");
+  if (!bot && !show) await hud.show(count > 1 ? `Level ${level}: ${game.title}` : game.title, [game.intro, help].filter(Boolean).join("\n\n"), "Click to start");
   else hud.screen.hidden = true;
   hud.levels([], 0, 0, goTo);
   sound.unlock().catch((e) => gf.errors.push(`sound: ${e}`));

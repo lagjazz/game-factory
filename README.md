@@ -25,6 +25,16 @@ Every visual below was generated, baked, rigged, assembled, and verified locally
 | **3. WF-08: Playable Godot 4.7 ARPG + HTML5 Mobile Combat Juice** | **4. UE 5.8 Native GPU Vulkan SM6 Scene via `ue5-game-factory` MCP** |
 | ![Godot 4.7 Combat](./docs/assets/03_godot_arpg_combat.jpg) | ![UE 5.8 GPU Citadel](./docs/assets/04_ue5_gpu_citadel.jpg) |
 
+### Browser tower defence (`gf web-new --kind td`)
+
+A top-down modern-war tower defence built with `gf` and played in the browser: two levels, waves of 200+ enemies, image→3D bosses and ruins, and bots that check the balance of every level.
+
+| Level 1: holding the road (wave 6, towers on concrete pads) | Level 2 "Old Town": ruined buildings made by image→3D, at dusk |
+| :---: | :---: |
+| ![Level 1 battle](./docs/assets/05_td_level1_battle.jpg) | ![Level 2 city ruins](./docs/assets/06_td_level2_city_ruins.jpg) |
+| **The spider boss: 8 legs cut in Blender, walking in two alternating sets** | **A perfect win: fireworks, a gold star and more money for the next level** |
+| ![Spider boss](./docs/assets/07_td_spider_boss.jpg) | ![Perfect win](./docs/assets/08_td_perfect_win.jpg) |
+
 ---
 
 ## End-to-End Game Creation Pipeline
@@ -77,9 +87,10 @@ flowchart TD
 - **Browser games & tower defence (`gf web-new` / `gf web-build` / `gf web-check`)**
   - 2D, 2.5D and browser 3D games built on three.js from one `game.json`; `--kind td` makes a top-down modern-war tower defence with scanned ground, AI-generated bosses, recorded sounds and simulated smoke.
   - Several levels in one game (`levels`), each with its own theme (`field` or `city`), lighting, map and waves; winning opens the next level, and a perfect win (no life lost) earns a gold star, fireworks and more money for the next level.
+  - The spider boss has its 8 legs cut apart in Blender and walks in two alternating sets (each leg swings 15° about its hip and lifts as it steps).
   - City levels are lined with ruined buildings made by image→3D (`gf concepts` → `gf gen3d` → `gf look`), shrunk to fit their sites; procedural ruins stand in when none are in the library.
   - Bots play every level headlessly before anyone looks at it: `gf web-check` reports lives and how far enemies get in each wave (`reach_each_wave`), and fails a level that is too hard, too easy or has a tower nobody needs. Balance with `gf td-waves` and `gf td-enemies`; look at any level and wave with `gf web-shot`.
-  - Camera: drag to pan, right-drag (or two-finger twist) to turn and tilt, wheel or pinch to zoom.
+  - Camera: drag to pan, right-drag (or two-finger twist) to turn and tilt, wheel or pinch to zoom, R to reset.
 - **Unreal Engine 5.8 Headless & Native GPU Vulkan MCP (`factory/mcp/ue5_mcp_server.py`)**
   - Built-in stdio MCP server (`ue5_health_and_memory`, `ue5_import_glb`, `ue5_run_python`, `ue5_list_content`) with live RAM OOM guard and native Linux Vulkan SM6 + Lumen offscreen rendering.
 
@@ -118,7 +129,7 @@ gf doctor
 | `gf sfx "<prompt>" hit.wav --seconds 1.4` | WF-06 | Generate `-14 LUFS` weapon/vocal/foley SFX via Stable Audio Open 1.0 |
 | `gf web-new <dir> --kind td` | Web | Start a browser tower defence (guide 17); `gf web-build` / `gf web-serve --lan` to play it |
 | `gf web-check <dir> [--quick]` | Web gate | Bots play every level; browser checks for errors, fps and screenshots; exit 1 on a problem |
-| `gf web-shot <dir> out.png --level 2 --wave 3 [--boss \| --at x,y] [--turn 90] [--end perfect]` | Web | Picture of a level and wave, a boss, a point, a turned view, or the end screen |
+| `gf web-shot <dir> out.png --level 2 --wave 3 [--boss \| --at x,y] [--unit walker] [--turn 90] [--frames 4] [--end perfect]` | Web | Picture of a level and wave, a boss, a point, one enemy walking alone, a turned view, frames 0.2 s apart, or the end screen |
 | `gf td-waves <dir> --waves 2-5 --hp 1.2 [--at-least 200]` | Balance | Scale hp, counts, spacing and bosses of chosen waves (`game.json.bak` keeps the old one) |
 | `gf td-enemies <dir> --names soldier,jeep --bounty 0.5` | Balance | Change kinds of enemy for every level |
 | `gf concepts list.txt out_dir --seeds 11,23` | WF-01 | Two concept pictures for each `name\|description` line, on one contact sheet |

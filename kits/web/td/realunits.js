@@ -7,6 +7,20 @@ export const roleOf = (node) => node.split(/[_.]/)[0];
 // which of `steps` baked walk frames to show at a stride angle (radians: a full turn is one stride)
 export const stepOf = (stride, steps) => Math.floor((((stride / (2 * Math.PI)) % 1) + 1) % 1 * steps) % steps;
 
+// Spider legs (spider_<set>_<n>, made by td_units_blender.py) walk in two sets of four: while one set stands,
+// the other swings forward round its hip and lifts. GAIT: leg cycles per stride turn (a stride turns 9 times a second).
+export const GAIT = 0.55;
+export const SWING = THREE.MathUtils.degToRad(15);
+const LIFT = THREE.MathUtils.degToRad(12);
+
+/** How one leg at hip `at` ([x, y, z], three.js: +x forward, z to the side) of `set` stands at `stride`:
+ * yaw about up, lift about the forward axis (times axis, which is the sign that raises its tip). */
+export function spiderLeg(at, set, stride) {
+  const side = Math.sign(at[2]) || 1;
+  const phase = stride * GAIT + set * Math.PI;
+  return { yaw: side * SWING * Math.sin(phase), lift: Math.max(0, Math.cos(phase)) * LIFT, axis: -side };
+}
+
 // a node is one mesh or a group of meshes (one per material); each becomes its own instanced part
 export function partsOf(scene, dress) {
   const parts = [];
@@ -17,7 +31,8 @@ export function partsOf(scene, dress) {
       const geo = m.geometry.clone();
       if (m !== node) geo.applyMatrix4(m.matrix);
       const role = roleOf(node.name);
-      parts.push({ role, at, geo, material: dress(m.material), ...(role === "frame" && { step: Number(node.name.split(/[_.]/)[1]) }) });
+      const nth = Number(node.name.split(/[_.]/)[1]);
+      parts.push({ role, at, geo, material: dress(m.material), ...(role === "frame" && { step: nth }), ...(role === "spider" && { set: nth }) });
     });
   }
   const steps = new Set(parts.filter((p) => p.role === "frame").map((p) => p.step)).size;

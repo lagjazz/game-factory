@@ -8,7 +8,7 @@ import { makeEffects } from "./effects.js";
 import { makeMood } from "./mood.js";
 import { voidBackground } from "./slab.js";
 import { makeUnits, weathered } from "./units.js";
-import { dressWith, loadUnits } from "./realunits.js";
+import { GAIT, dressWith, loadUnits } from "./realunits.js";
 
 const PITCH = THREE.MathUtils.degToRad(43);
 const YAW = THREE.MathUtils.degToRad(-32); // looking in from the south-west corner, so two cut sides of the slab show
@@ -289,7 +289,7 @@ export async function createView(stage, game, first, env) {
         if (lit > 0) flash.set(e.id, lit - dt);
         const air = e.def.air;
         const [ex, ey] = inLane(e);
-        const float = e.model === "hover" ? 0.35 + Math.sin(t * 2.3 + e.phase * 6) * 0.08 : e.model === "walker" ? Math.abs(Math.sin(t * 4 + e.phase * 6)) * 0.07 : 0; // rides on its thrusters; the spider bobs as it steps
+        const float = e.model === "hover" ? 0.35 + Math.sin(t * 2.3 + e.phase * 6) * 0.08 : e.model === "walker" ? Math.abs(Math.sin((t * 9 + e.phase * 6) * GAIT)) * 0.07 : 0; // rides on its thrusters; the spider bobs with each set of legs that steps
         units.add(e.model, { x: ex, y: ey, z: lift(ex, ey) + e.z + float + (air ? Math.sin(t * 1.6 + e.phase * 6) * 0.2 : 0), yaw: e.yaw, scale: (air ? 0.72 : 1) * (e.def.scale ?? 1) * SIZE, spin: t, stride: t * 9 + e.phase * 6, roll: air ? Math.sin(t + e.phase * 6) * 0.06 + 1e-4 : 0, nose: air ? -0.13 : 0, color: lit > 0 ? hot : undefined });
         if (dusty && !air && e.def.size >= 0.5 && Math.random() < 0.25) fx.dust(ex - Math.cos(e.yaw) * 1.3, ey - Math.sin(e.yaw) * 1.3);
         if (e.hp < e.max && nBars < BARS) {

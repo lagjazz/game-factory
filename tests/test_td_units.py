@@ -124,3 +124,13 @@ def test_a_generated_boss_is_turned_to_face_forward(lab, tmp_path):
     hover, walker = jobs
     assert hover["src"].endswith("generated/td_bosses/hover.glb") and hover["turn"] == 90
     assert walker["turn"] == 0
+
+
+def test_the_spider_is_cut_into_eight_legs_that_walk(lab, tmp_path):
+    library, jobs = lab
+    _own(library, "walker", "tank")
+    td_units.build_td_units(["walker", "tank"], tmp_path / "u")
+    walker, tank = jobs
+    assert walker["spider"] == {"legs": 8, "cut": td_units.CATALOGUE["walker"]["spider"]["cut"]}
+    assert 0.2 < walker["spider"]["cut"] < 0.6  # where the body's side ends, as a share of half the width
+    assert tank["spider"] is None

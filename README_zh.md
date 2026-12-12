@@ -34,6 +34,16 @@
 | **3. WF-08：Godot 4.7 3D ARPG 实战与手机 HTML5 打击爽感** | **4. UE 5.8 原生 GPU Vulkan SM6 场景（通过 `ue5-game-factory` MCP 构建）** |
 | ![Godot 4.7 战斗实机](./docs/assets/03_godot_arpg_combat.jpg) | ![UE 5.8 GPU 渲染](./docs/assets/04_ue5_gpu_citadel.jpg) |
 
+### 浏览器塔防（`gf web-new --kind td`）
+
+用 `gf` 做出来、在浏览器里玩的俯视角现代战争塔防：两个关卡，每波 200 多个敌人，老怪和废墟楼由图生 3D 制作，每一关的平衡都由机器人检查。
+
+| 第 1 关：守住道路（第 6 波，炮塔建在混凝土台上） | 第 2 关「老城」：图生 3D 的废墟楼，黄昏 |
+| :---: | :---: |
+| ![第 1 关战斗](./docs/assets/05_td_level1_battle.jpg) | ![第 2 关城市废墟](./docs/assets/06_td_level2_city_ruins.jpg) |
+| **大蜘蛛老怪：8 条腿在 Blender 里切开，两组交替迈步** | **完美胜利：烟花、金星，下一关开局多 20% 的钱** |
+| ![大蜘蛛](./docs/assets/07_td_spider_boss.jpg) | ![完美胜利](./docs/assets/08_td_perfect_win.jpg) |
+
 ---
 
 ## 端到端游戏创建流程图
@@ -83,6 +93,13 @@ flowchart TD
   - `ACE-Step 1.5 Turbo` 自动生成 `-20 LUFS` 无缝循环 BGM；`Stable Audio Open 1.0` 生成 `-14 LUFS` 自动去静音的真实金属挥砍、砍甲碎冰、角色战吼与脚步声。
 - **WF-08 / WF-09：大作级打击爽感 Starter Kits（Godot 4.7 3D ARPG + 2D 动作 + 手机 HTML5）**
   - 内置分级咬肉顿帧（`85ms / 115ms / 155ms / 190ms` + 剑刃微震）、重击前半拍 BGM 压音留白（`-14 dB`）、物理受击后仰与弹性挤压形变、指数减速滑行击退、绑定实体剑刃的 Catmull-Rom 实时 3D 刀光丝带、`180ms` 输入预存防吞键、连击五声音阶上行、方向性受击边缘红弧 + `0.24s` 低通耳鸣闷音、残血 `1 HP` 锁血保命、地面红圈预警 + `1.5s` 破绽暴击窗口、3D 弹跳伤害飘字与手机端虚拟摇杆触控 HUD。
+- **浏览器游戏与塔防（`gf web-new` / `gf web-build` / `gf web-check`）**
+  - 一个 `game.json` 做出基于 three.js 的 2D、2.5D、浏览器 3D 游戏；`--kind td` 是俯视角现代战争塔防：扫描地面、AI 生成的老怪、录音音效、模拟烟雾。
+  - 一个游戏多个关卡（`levels`），每关有自己的主题（`field` 野外 / `city` 城市）、光照、地图和波次；打赢一关解锁下一关。完美胜利（一条命没掉）有烟花、金星，下一关开局多 20% 的钱。
+  - 城市关卡里的废墟楼用图生 3D 做（`gf concepts` → `gf gen3d` → `gf look`），自动缩放以适应空地；图库里没有时用程序化废墟代替。
+  - 大蜘蛛老怪的 8 条腿在 Blender 里自动切开，进游戏后两组交替迈步（每条腿绕髋部前后摆 15°、迈步时抬起）。
+  - 每关先让机器人无头打一遍：`gf web-check` 报告每波掉几条命、敌人最远走到哪（`reach_each_wave`），太难、太容易、某种塔没人买都会判不通过。用 `gf td-waves`、`gf td-enemies` 调平衡，用 `gf web-shot` 看任意一关、一波的画面。
+  - 镜头：拖动平移，右键拖动（或两指旋转）转动和俯仰，滚轮或双指缩放，R 复位。
 - **Unreal Engine 5.8 原生 GPU Vulkan MCP（`factory/mcp/ue5_mcp_server.py`）**
   - 内置标准 stdio MCP 服务（`ue5_health_and_memory`、`ue5_import_glb`、`ue5_run_python`、`ue5_list_content`），自带系统可用内存防 OOM 熔断保护，支持 Linux 无头 `-NullRHI` 与原生 RTX GPU Vulkan SM6 + Lumen 离屏渲染。
 
@@ -119,6 +136,14 @@ gf doctor
 | `gf anim-pack rigged.glb animated.glb` | WF-05 | 世界空间四元数重定向打包商用安全 Mixamo 动作与武器挂点 |
 | `gf bgm "<标签>" arena_bgm.ogg --seconds 20` | WF-06 | 用 ACE-Step 1.5 Turbo 生成 `-20 LUFS` 无缝循环游戏 BGM |
 | `gf sfx "<描述>" hit.wav --seconds 1.4` | WF-06 | 用 Stable Audio Open 1.0 生成 `-14 LUFS` 武器/人声/拟音 SFX |
+| `gf web-new <dir> --kind td` | 浏览器 | 新建浏览器塔防（指南 17）；`gf web-build` / `gf web-serve --lan` 构建并在局域网里玩 |
+| `gf web-check <dir> [--quick]` | 浏览器门禁 | 机器人打完每一关，浏览器里查报错、帧率、截图；有问题退出码 1 |
+| `gf web-shot <dir> out.png --level 2 --wave 3 [--boss \| --at x,y] [--unit walker] [--turn 90] [--frames 4] [--end perfect]` | 浏览器 | 截某一关某一波、老怪、某个点、单独行走的某个敌人、转过的视角、间隔 0.2 秒的连拍，或结算画面 |
+| `gf td-waves <dir> --waves 2-5 --hp 1.2 [--at-least 200]` | 平衡 | 按倍数改某几波的血、数量、间隔、老怪（旧的存为 `game.json.bak`） |
+| `gf td-enemies <dir> --names soldier,jeep --bounty 0.5` | 平衡 | 改某几种敌人，所有关卡通用 |
+| `gf concepts list.txt out_dir --seeds 11,23` | WF-01 | 清单里每行 `名字\|描述` 画两张概念图，拼成一张对比图 |
+| `gf look model.glb look.png` | 质检 | 模型正、右、后、左、顶五个方向的渲染，附尺寸和面数 |
+| `gf sheet out.png a.png b.png ...` | 质检 | 几张图并排、带标签，方便比较 |
 | `gf ue5-verify <id> asset.glb` | Gate 3 | UE 5.8 无头导入 GLB 并审计 `.uasset` 几何与材质 |
 | `gf supervise <project_id> "<创意描述>"` | 总控督导 | 驱动本地 LLM 生成垂直切片工程 + 自动 Gate 4 试玩验收 + VLM 视觉评分 |
 | `gf audit <project_dir> --release` | Gate 6 | 执行 Schema、Gate 4 证据链与严格 `commercial_safe` 商业授权审计 |
@@ -143,12 +168,14 @@ game-factory/
 │   ├── utils/comfy_client.py     # 独立 ComfyUI HTTP 客户端（零外部私有依赖）
 │   └── workers/                  # 2D、3D 生成、网格修复/重拓扑、Blender 烘焙、绑骨、动作、音频、VFX
 ├── kits/
+│   ├── web/                      # three.js 浏览器游戏模板：core + td（塔防），附 vitest 测试
 │   ├── godot-3d-arpg/            # 可玩 3D ARPG 母版（桌面 + 手机 HTML5 + Gate 4 QA）
 │   ├── godot-2d-action/          # 可玩 2D 动作母版 + Gate 4-2D QA
 │   └── godot-3d-showcase/        # 3D 资产转台检视场景
 ├── schemas/                      # 强校验 JSON Schemas（`asset_spec`、`skills`）
 ├── examples/                     # 示例 AssetSpec 配置文件
 └── docs/                         # 架构设计、实测基准、VFX 与打击感工程规范
+    └── guides/                   # 本地 LLM 也能照着做的分步指南（先看 `gf guide 00`）
 ```
 
 ---

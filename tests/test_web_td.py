@@ -284,14 +284,21 @@ def test_a_picture_of_a_level_and_wave(tmp_path, monkeypatch):
     monkeypatch.setattr(web_commands.subprocess, "run", lambda cmd, **k: ran.append(cmd) or Done())
     r = CliRunner().invoke(main, ["web-shot", str(tmp_path), str(tmp_path / "x.png"), "--level", "2", "--wave", "3", "--boss"])
     assert r.exit_code == 0, r.output
-    assert Path(ran[0][1]) == tmp_path / "src/td/shot.mjs" and ran[0][4:] == ["2", "3", "boss", "22", "", "0"]
+    assert Path(ran[0][1]) == tmp_path / "src/td/shot.mjs" and ran[0][4:] == ["2", "3", "boss", "22", "", "0", "1"]
     r = CliRunner().invoke(main, ["web-shot", str(tmp_path), str(tmp_path / "y.png"), "--at", "4,-2", "--near", "15"])
-    assert ran[1][4:] == ["1", "1", "4,-2", "15", "", "0"]
+    assert ran[1][4:] == ["1", "1", "4,-2", "15", "", "0", "1"]
     r = CliRunner().invoke(main, ["web-shot", str(tmp_path), str(tmp_path / "z.png"), "--end", "perfect"])
     assert r.exit_code == 0, r.output
-    assert ran[2][-2] == "perfect"  # the game ends at once, won without a life lost: the fireworks, then the screen
+    assert ran[2][-3] == "perfect"  # the game ends at once, won without a life lost: the fireworks, then the screen
     CliRunner().invoke(main, ["web-shot", str(tmp_path), str(tmp_path / "t.png"), "--turn", "90"])
-    assert ran[3][-1] == "90"
+    assert ran[3][-2] == "90"
+    monkeypatch.setattr(web_commands, "_sheet_of_frames", lambda out, n: ran.append(("sheet", out.name, n)))
+    r = CliRunner().invoke(main, ["web-shot", str(tmp_path), str(tmp_path / "f.png"), "--boss", "--frames", "4"])
+    assert r.exit_code == 0, r.output
+    assert ran[4][-1] == "4" and ran[5] == ("sheet", "f.png", 4)  # 4 pictures 0.2 s apart, then one sheet of them
+    r = CliRunner().invoke(main, ["web-shot", str(tmp_path), str(tmp_path / "u.png"), "--unit", "walker", "--near", "9"])
+    assert r.exit_code == 0, r.output
+    assert ran[6][6:8] == ["unit:walker", "9"]  # that enemy alone, walking, the camera on it
     bad = CliRunner().invoke(main, ["web-shot", str(tmp_path), str(tmp_path / "y.png"), "--at", "east"])
     assert bad.exit_code != 0
 

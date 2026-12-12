@@ -223,8 +223,61 @@ def split_legs(body):
     return legs
 
 
+def split_spider(body, count, cut):
+    """Faces out beyond the body's sides become count legs, grouped by their angle round the middle.
+
+    Each leg turns at its hip (where it leaves the body). Legs are named spider_<set>_<n>: going from front to back
+    the sets alternate and change sides, so each set of four stands on the ground while the other steps.
+    """
+    blo, bhi = bounds([body])
+    edge = cut * max(-blo.y, bhi.y)
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    out = [f for f in bm.faces if abs(f.calc_center_median().y) > edge]
+    sides = {1: [f for f in out if f.calc_center_median().y > 0], -1: [f for f in out if f.calc_center_median().y < 0]}
+    legs = []
+    for side_no, (side, faces) in enumerate(sides.items()):
+        angle = {f: math.atan2(f.calc_center_median().x, abs(f.calc_center_median().y)) for f in faces}
+        groups = kmeans_1d(angle, count // 2)
+        for rank, group in enumerate(sorted(groups, key=lambda g: -sum(angle[f] for f in g) / len(g))):  # front first
+            name = f"spider_{(rank + side_no) % 2}_{side_no * (count // 2) + rank}"
+            leg = body.copy()
+            leg.data = body.data.copy()
+            bpy.context.scene.collection.objects.link(leg)
+            keep = {f.index for f in group}
+            lbm = bmesh.new()
+            lbm.from_mesh(leg.data)
+            bmesh.ops.delete(lbm, geom=[f for f in lbm.faces if f.index not in keep], context="FACES")
+            lbm.to_mesh(leg.data)
+            lbm.free()
+            leg.name = name
+            hip = [v.co for v in leg.data.vertices if abs(v.co.y) < edge + 0.08 * (bhi.y - blo.y)] or [v.co for v in leg.data.vertices]
+            pivots[name] = sum(hip, Vector()) / len(hip)
+            legs.append(leg)
+            print("LEG " + json.dumps({"name": name, "faces": len(group), "hip": [round(c, 2) for c in pivots[name]]}))
+    bmesh.ops.delete(bm, geom=out, context="FACES")
+    bm.to_mesh(body.data)
+    bm.free()
+    return legs
+
+
+def kmeans_1d(value, k, rounds=30):
+    """Split the keys of value into k groups of similar value."""
+    keys = sorted(value, key=value.get)
+    centres = [value[keys[int((i + 0.5) * len(keys) / k)]] for i in range(k)]
+    for _ in range(rounds):
+        groups = [[] for _ in range(k)]
+        for key in keys:
+            groups[min(range(k), key=lambda i: abs(value[key] - centres[i]))].append(key)
+        centres = [sum(value[x] for x in g) / len(g) if g else c for g, c in zip(groups, centres)]
+    return [g for g in groups if g]
+
+
 if job["legs"]:
     for leg in split_legs(parts["body"]):
+        parts[leg.name] = leg
+if job.get("spider"):
+    for leg in split_spider(parts["body"], job["spider"]["legs"], job["spider"]["cut"]):
         parts[leg.name] = leg
 
 # where each part turns: turrets and barrels on the turret ring, rotors on their hub, the hull on the ground

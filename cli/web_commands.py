@@ -159,11 +159,14 @@ def td_waves(project: Path, level: int, waves_text: str | None, hp: float, count
 @click.option("--wave", default=1, show_default=True, help="The bots play (at 3x) until this wave is on the road")
 @click.option("--boss", is_flag=True, help="Look closely at the wave's boss")
 @click.option("--at", "at", help="Look closely at this point on the ground: x,y in metres")
+@click.option("--unit", help="Look closely at one enemy (name or model, such as walker) walking alone, with no waves")
 @click.option("--near", default=22.0, show_default=True, help="Camera distance in metres for --boss and --at (14 close, 70 far)")
 @click.option("--end", type=click.Choice(["win", "perfect", "lose"]),
               help="End the game at that wave as a win, a win without a life lost, or a loss; OUT shows the moment after, OUT_screen.png the end screen")
 @click.option("--turn", default=0.0, help="Turn the view round by this many degrees first, as a right-drag in the game does")
-def web_shot(project: Path, out: Path, level: int, wave: int, boss: bool, at: str | None, near: float, end: str | None, turn: float):
+@click.option("--frames", default=1, type=click.IntRange(1, 12), help="Several pictures 0.2 s apart, joined into OUT, to see something move")
+def web_shot(project: Path, out: Path, level: int, wave: int, boss: bool, at: str | None, unit: str | None, near: float,
+             end: str | None, turn: float, frames: int):
     """Tower defence: a 1600x900 picture of the built game (gf web-build first) at a level and wave."""
     project = project.resolve()
     if at is not None:
@@ -172,15 +175,29 @@ def web_shot(project: Path, out: Path, level: int, wave: int, boss: bool, at: st
         except ValueError as exc:
             raise click.BadParameter(f"--at is x,y in metres such as 4,-2, not {at!r}") from exc
         focus = f"{x:g},{y:g}"
+    elif unit:
+        focus = f"unit:{unit}"
     else:
         focus = "boss" if boss else ""
     try:
-        report = _node(project, "td/shot.mjs", [str(project), str(out.resolve()), str(level), str(wave), focus, f"{near:g}", end or "", f"{turn:g}"], timeout=1500)
+        report = _node(project, "td/shot.mjs", [str(project), str(out.resolve()), str(level), str(wave), focus, f"{near:g}", end or "", f"{turn:g}", str(frames)], timeout=1500)
     except USER_ERRORS as exc:
         raise click.ClickException(str(exc)) from exc
+    if frames > 1:
+        _sheet_of_frames(out.resolve(), frames)
     _show(report)
     if report.get("errors"):
         raise SystemExit(1)
+
+
+def _sheet_of_frames(out: Path, frames: int) -> None:
+    """out_1.png ... out_N.png -> out.png, side by side; the single pictures go."""
+    from factory.workers.look_worker import sheet
+
+    pictures = [out.with_name(f"{out.stem}_{i}{out.suffix}") for i in range(1, frames + 1)]
+    sheet(pictures, out, labels=[f"{i * 0.2:.1f} s" for i in range(frames)], columns=min(frames, 4), cell=800)
+    for p in pictures:
+        p.unlink(missing_ok=True)
 
 
 @click.command("td-enemies")

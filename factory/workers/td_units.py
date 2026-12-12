@@ -15,7 +15,7 @@ from factory.config import PATHS
 from factory.workers.blender_worker import _run_blender_script
 
 _SCRIPT = Path(__file__).with_name("td_units_blender.py")
-ROLES = {"body", "turret", "barrel", "rotor", "tail", "leg", "frame"}
+ROLES = {"body", "turret", "barrel", "rotor", "tail", "leg", "frame", "spider"}
 ARMY = "military/army-collection"
 UNITS = "military/units-3d"
 BOSSES = "generated/td_bosses"
@@ -43,7 +43,10 @@ CATALOGUE: dict[str, dict[str, Any]] = {
     "aa_tank": {"src": f"{ARMY}/gepard_aa/gepard_aa.fbx", "length": 3.4, "tris": 5000, "roles": {"Body 2": "turret"}, "box": "tank"},
     # bosses made here: concept picture (gf gen2d) -> textured mesh (gf gen3d --kind hero_prop), kept in generated/td_bosses
     # with the picture beside it. turn: degrees about up so the front faces -y
-    "walker": {"src": f"{BOSSES}/walker.glb", "length": 4.4, "tris": 30000, "texture": 2048, "box": "tank"},
+    # spider: faces further out to the side than cut (share of half the width) become legs, grouped by their angle
+    # round the body; the game swings them in two alternating sets of four (spider_<set>_<n>, pivot at the hip)
+    "walker": {"src": f"{BOSSES}/walker.glb", "length": 4.4, "tris": 30000, "texture": 2048, "box": "tank",
+               "spider": {"legs": 8, "cut": 0.34}},
     "siege": {"src": f"{BOSSES}/juggernaut.glb", "length": 4.6, "tris": 30000, "texture": 2048, "box": "tank"},
     "hover": {"src": f"{BOSSES}/hover.glb", "length": 4.8, "tris": 30000, "texture": 2048, "box": "tank", "turn": 90},
     "bomber": {"src": f"{UNITS}/Stealth_Bomber.fbx", "length": 8.0, "tris": 3000, "box": "heli"},
@@ -64,7 +67,7 @@ def _job(name: str) -> dict[str, Any]:
         "texture": entry.get("texture", TEXTURE), "tris": entry["tris"],
         "length": entry.get("length"), "height": entry.get("height"), "roles": entry.get("roles", {}),
         "legs": entry.get("legs", False), "drop": entry.get("drop", []), "colours": entry.get("colours", {}),
-        "walk": entry.get("walk"), "turn": entry.get("turn", 0),
+        "walk": entry.get("walk"), "turn": entry.get("turn", 0), "spider": entry.get("spider"),
     }
 
 

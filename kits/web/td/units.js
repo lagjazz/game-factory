@@ -1,11 +1,12 @@
 // Draws hundreds of vehicles: every part of a model is one instanced mesh.
 import * as THREE from "three";
 import { MODELS, boxOf } from "./models.js";
-import { stepOf } from "./realunits.js";
+import { spiderLeg, stepOf } from "./realunits.js";
 
 const MAX = 1024;
 const UP = new THREE.Vector3(0, 1, 0);
 const SIDE = new THREE.Vector3(0, 0, 1);
+const FORWARD = new THREE.Vector3(1, 0, 0);
 const white = new THREE.Color(1, 1, 1);
 
 // paint is never clean: camouflage, mud from below, dust from above, scratches
@@ -41,6 +42,7 @@ export function makeUnits(scene, real = {}) {
   const kinds = {};
   const m = { base: new THREE.Matrix4(), part: new THREE.Matrix4(), out: new THREE.Matrix4() };
   const q = new THREE.Quaternion();
+  const q2 = new THREE.Quaternion();
   const v = new THREE.Vector3();
   const one = new THREE.Vector3(1, 1, 1);
 
@@ -77,6 +79,10 @@ export function makeUnits(scene, real = {}) {
         else if (p.role === "rotor") q.setFromAxisAngle(UP, (pose.spin ?? 0) * 22);
         else if (p.role === "tail") q.setFromAxisAngle(SIDE, (pose.spin ?? 0) * 30);
         else if (p.role === "leg") q.setFromAxisAngle(SIDE, Math.sin(pose.stride ?? 0) * 0.7 * (leg *= -1));
+        else if (p.role === "spider") {
+          const { yaw, lift, axis } = spiderLeg(p.at, p.set, pose.stride ?? 0);
+          q.setFromAxisAngle(UP, yaw).multiply(q2.setFromAxisAngle(FORWARD, lift * axis));
+        }
         else q.identity();
         m.part.compose(v.set(...p.at), q, one);
         if (p.role === "barrel" && pose.recoil) m.part.multiply(m.out.makeTranslation(-0.28 * pose.recoil, 0, 0));
