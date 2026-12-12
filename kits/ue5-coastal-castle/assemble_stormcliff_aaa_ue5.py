@@ -1,4 +1,4 @@
-"""Game Factory UE 5.8 AAA High-Detail Assembly Script — Stormcliff Keep (V4 AAA Rebuild).
+"""Game Factory UE 5 AAA High-Detail Assembly Script — Stormcliff Keep (V4 AAA Rebuild).
 
 Replaces ALL primitive architectural boxes/cones with 10 sculpted 30K-face 2K-PBR hero GLBs
 generated locally via Qwen-Image 2.1 + TripoSG + Blender 5.3:

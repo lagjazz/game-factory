@@ -1,6 +1,6 @@
-"""Game Factory UE 5.8 3-Layer Combat Collision, Knockback, Hitstop & Clash-Spark Duel Builder.
+"""Game Factory UE 5 3-Layer Combat Collision, Knockback, Hitstop & Clash-Spark Duel Builder.
 
-Implements schemas/combat_collision.schema.json inside Unreal Engine 5.8:
+Implements schemas/combat_collision.schema.json inside Unreal Engine 5:
   - Layer 1: Enables BlockAll QueryAndPhysics collision on all arena props & character PhysicsAssets
   - Layer 2: Contact-synchronized Swept Blade-vs-Body Hitstop + Impact Flash + Physical Knockback Slide
   - Layer 3: Weapon-vs-Weapon Parry/Clash Spark Burst + Mutual Recoil Separation (zero blade-through-blade)

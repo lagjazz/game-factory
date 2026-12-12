@@ -43,6 +43,15 @@ def _default_apps_root() -> Path:
     return _env_path("GF_APPS_ROOT", Path.home() / "apps")
 
 
+# The Unreal Engine gf drives. Moving to another version: build it, change these two lines, see guide 02.
+UE_VERSION = "5.9"
+UE_DIR = "UE_5.9_src"  # built from source under the apps folder
+
+
+def _ue_root() -> Path:
+    return _env_path("GF_UE5_ROOT", _default_apps_root() / UE_DIR)
+
+
 @dataclass(frozen=True)
 class FactoryPaths:
     repo_root: Path = field(default_factory=lambda: REPO_ROOT)
@@ -63,10 +72,13 @@ class FactoryPaths:
     blender_bin: Path = field(default_factory=lambda: _env_path("GF_BLENDER_BIN", _default_apps_root() / "blender/blender-5.3.0/blender"))
     blender_lib: Path = field(default_factory=lambda: _env_path("GF_BLENDER_LIB", _default_apps_root() / "blender/blender-5.3.0/lib"))
     godot_bin: Path = field(default_factory=lambda: _env_path("GF_GODOT_BIN", _default_apps_root() / "godot/godot"))
-    ue5_root: Path = field(default_factory=lambda: _env_path("GF_UE5_ROOT", _default_apps_root() / "UE_5.8"))
-    ue5_editor_cmd: Path = field(default_factory=lambda: _env_path("GF_UE5_EDITOR_CMD", _default_apps_root() / "UE_5.8/Engine/Binaries/Linux/UnrealEditor-Cmd"))
-    ue5_uat: Path = field(default_factory=lambda: _env_path("GF_UE5_UAT", _default_apps_root() / "UE_5.8/Engine/Build/BatchFiles/RunUAT.sh"))
-    ue5_deps_lib: Path = field(default_factory=lambda: _env_path("GF_UE5_DEPS_LIB", _default_apps_root() / "ue-deps/lib"))
+    ue5_root: Path = field(default_factory=_ue_root)
+    ue5_editor_cmd: Path = field(default_factory=lambda: _env_path("GF_UE5_EDITOR_CMD", _ue_root() / "Engine/Binaries/Linux/UnrealEditor-Cmd"))
+    ue5_uat: Path = field(default_factory=lambda: _env_path("GF_UE5_UAT", _ue_root() / "Engine/Build/BatchFiles/RunUAT.sh"))
+    # libXi, libXcursor, libXrandr, libXfixes unpacked from their debs (no sudo on this host)
+    ue5_deps_lib: Path = field(default_factory=lambda: _env_path("GF_UE5_DEPS_LIB", _default_apps_root() / "ue-deps/root/usr/lib/x86_64-linux-gnu"))
+    # the small project ue5-verify imports into (ue5-staging was the old engine's, now deleted)
+    ue5_staging: Path = field(default_factory=lambda: _env_path("GF_UE5_STAGING", _default_data_root() / f"ue{UE_VERSION.replace('.', '')}-import"))
 
     mia_dir: Path = field(default_factory=lambda: _env_path("GF_MIA_DIR", _default_apps_root() / "Make-It-Animatable"))
     mia_script: Path = field(default_factory=lambda: _env_path("GF_MIA_SCRIPT", _default_apps_root() / "Make-It-Animatable/mia_rig.py"))

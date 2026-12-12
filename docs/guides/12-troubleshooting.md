@@ -27,6 +27,8 @@ grep -iE "error|failed" 项目目录/Saved/Logs/editor.log | tail -20
 | `gf web-check` 找不到 vite、playwright | 工具没装 | `tools/install_tools.sh web` |
 | 网页游戏改了没生效 | 改了 `项目/src` | 只改 `game.json`（13） |
 | MCP 连不上 | 编辑器没起来 | 看日志最后 20 行 |
+| `Editor not ready after 600s`，新项目 | 第一次启动在编译着色器 | `gf ue5-editor 项目 --wait 2400`；`grep "shaders left" 日志` 看进度 |
+| 日志十分钟不动、CPU 为 0 | 编辑器卡在启动 | `gf ue5-editor 项目 --stop`，再启动一次 |
 
 ## 同一个错误试了 3 次还不行
 

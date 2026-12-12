@@ -336,13 +336,23 @@ def test_build_command(project, monkeypatch, ok, code):
 
 
 def test_mcp_command(monkeypatch):
+    asked = []
+
     class Fake:
         def tool(self, name, args=None):
-            return json.dumps({"tools": [{"name": "t.go", "description": "Go"}]}) if "describe" in name else name
+            asked.append((name, args))
+            if name == "describe_toolsets":
+                return json.dumps({"toolsets": {"t": {"tools": [{"name": "t.go", "description": "Go"}]}}})
+            if name == "describe_tools":
+                return json.dumps({"tools": {"t.go": {"name": "t.go", "description": "Go", "inputSchema": {}}}})
+            return name
 
     monkeypatch.setattr(cmds, "UnrealMCP", Fake)
     assert "list_toolsets" in _run(cmds.ue5_mcp, "list").output
     assert "go: Go" in _run(cmds.ue5_mcp, "describe", "t").output
+    assert ("describe_toolsets", {"toolset_names": ["t"]}) in asked
+    assert "inputSchema" in _run(cmds.ue5_mcp, "describe", "t", "go").output
+    assert ("describe_tools", {"tool_names": ["t.go"]}) in asked
     assert "call_tool" in _run(cmds.ue5_mcp, "call", "t", "go").output
     assert _run(cmds.ue5_mcp, "call").exit_code != 0
 

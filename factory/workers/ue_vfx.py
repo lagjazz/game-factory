@@ -53,11 +53,11 @@ def new_value(old: dict[str, Any], value: Any) -> dict[str, Any]:
 def apply(call: Call, system: str, spec: dict[str, Any]) -> list[str]:
     """Apply spec["remove"] and spec["set"] to an existing Niagara system. Returns what was changed."""
     changed = []
-    summary = call("GetSystemSummary", {"System": {"refPath": system}})
+    summary = call("GetSystemSummary", {"system": {"refPath": system}})
     have = [e["emitterName"] for e in summary["emitters"]]
     for emitter in spec.get("remove", []):
         if emitter in have:
-            call("RemoveEmitter", {"emitterToRemove": _ref(system, emitter)})
+            call("RemoveEmitter", {"emitterRef": _ref(system, emitter)})
             changed.append(f"removed {emitter}")
     for emitter, settings in spec.get("set", {}).items():
         if emitter not in have:

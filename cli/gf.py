@@ -16,7 +16,7 @@ from cli.ue5_commands import COMMANDS as UE5_COMMANDS
 from cli.web_commands import COMMANDS as WEB_COMMANDS
 from factory.adapters.godot_adapter import verify_glb_in_godot
 from factory.adapters.ue5_adapter import detect_ue5, verify_glb_in_ue5
-from factory.config import PATHS
+from factory.config import PATHS, UE_VERSION
 from factory.orchestrator.auditor import audit_project
 from factory.orchestrator.supervisor import run_supervised_vertical_slice
 from factory.pipelines.asset3d import process_3d_asset
@@ -60,7 +60,7 @@ def doctor():
     checks = [
         ("Blender 5.3", PATHS.blender_bin.exists(), str(PATHS.blender_bin)),
         ("Godot 4.7", PATHS.godot_bin.exists(), str(PATHS.godot_bin)),
-        ("Unreal Engine 5.8", detect_ue5()["installed"], str(PATHS.ue5_editor_cmd)),
+        (f"Unreal Engine {UE_VERSION}", detect_ue5()["installed"], str(PATHS.ue5_editor_cmd)),
         ("MIA v2 (Make-It-Animatable)", PATHS.mia_script.exists(), str(PATHS.mia_script)),
         ("SkinTokens (.venv)", PATHS.skintokens_python.exists(), str(PATHS.skintokens_dir)),
         ("UniRig", PATHS.unirig_script.exists(), str(PATHS.unirig_script)),
@@ -212,8 +212,8 @@ def godot_verify_cmd(glb_path: Path, shot_png: Path, cam: str):
 @click.argument("glb_path", type=click.Path(exists=True, path_type=Path))
 @click.option("--skeletal", is_flag=True, help="Import as SkeletalMesh")
 def ue5_verify_cmd(asset_id: str, glb_path: Path, skeletal: bool):
-    """Gate 3 (UE 5.8): Headlessly import a GLB via UnrealEditor-Cmd Python & audit the .uasset."""
-    rep_path = PATHS.data_root / "ue5-staging" / f"{asset_id}_ue5_report.json"
+    """Gate 3 (UE): Headlessly import a GLB via UnrealEditor-Cmd Python & audit the .uasset."""
+    rep_path = PATHS.ue5_staging / f"{asset_id}_ue5_report.json"
     res = verify_glb_in_ue5(asset_id, glb_path, rep_path, is_skeletal=skeletal)
     console.print_json(json.dumps(res, indent=2))
     if not res["passed"]:

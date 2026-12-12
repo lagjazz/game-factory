@@ -2,14 +2,14 @@
 
 > ## ▶ Start here (2026-12)
 >
-> **Unreal Engine 5.8 is the main line**; Godot is for mobile/light games only. Step-by-step guides (Chinese), written so that any AI including a local LLM can follow them: [`docs/guides/`](docs/guides/00-start-here.md), or `gf guide`.
+> **Unreal Engine 5.9 is the main line** (built from source; browser games stay on Three.js); Godot is for mobile/light games only. Step-by-step guides (Chinese), written so that any AI including a local LLM can follow them: [`docs/guides/`](docs/guides/00-start-here.md), or `gf guide`.
 
 
 > **English** | **[简体中文](./README_zh.md)**
 
 **A 100% local, zero-cloud 2D/3D AI game development factory and deterministic QA engine.**
 
-Local Game Factory (`gf`) packages end-to-end game production—2D concept art, seamless PBR materials, image-to-3D generation, high-to-low Cycles baking, neural auto-rigging, Mixamo animation retargeting, neural BGM/SFX synthesis, AAA combat juice, and multi-engine verification (Godot 4.7, Unreal Engine 5.8, Three.js)—behind strict JSON Schemas, automated QA gates, and a local VLM visual critic.
+Local Game Factory (`gf`) packages end-to-end game production—2D concept art, seamless PBR materials, image-to-3D generation, high-to-low Cycles baking, neural auto-rigging, Mixamo animation retargeting, neural BGM/SFX synthesis, AAA combat juice, and multi-engine verification (Godot 4.7, Unreal Engine 5.9, Three.js)—behind strict JSON Schemas, automated QA gates, and a local VLM visual critic.
 
 Its core design goal: **even a modest local LLM can reliably ship playable, high-craft 2D/3D games** because the model never touches fragile engine internals—it fills validated schemas while deterministic pipelines, automated headless playtests, and visual critics enforce production quality.
 
@@ -22,8 +22,8 @@ Every visual below was generated, baked, rigged, assembled, and verified locally
 | 1. WF-01: 2D Scene Concept (Qwen Image 2.1) | 2. WF-03: 3D Asset & 4-View VLM QA (TripoSG + Stage7 + Cycles Bake) |
 | :---: | :---: |
 | ![Scene Concept](./docs/assets/01_concept_frostfang_scene.jpg) | ![3D Archway 4-View QA](./docs/assets/02_asset_3d_archway_4view.jpg) |
-| **3. WF-08: Playable Godot 4.7 ARPG + HTML5 Mobile Combat Juice** | **4. UE 5.8 Native GPU Vulkan SM6 Scene via `ue5-game-factory` MCP** |
-| ![Godot 4.7 Combat](./docs/assets/03_godot_arpg_combat.jpg) | ![UE 5.8 GPU Citadel](./docs/assets/04_ue5_gpu_citadel.jpg) |
+| **3. WF-08: Playable Godot 4.7 ARPG + HTML5 Mobile Combat Juice** | **4. UE5 Native GPU Vulkan SM6 Scene via `ue5-game-factory` MCP** |
+| ![Godot 4.7 Combat](./docs/assets/03_godot_arpg_combat.jpg) | ![UE5 GPU Citadel](./docs/assets/04_ue5_gpu_citadel.jpg) |
 
 ### Browser tower defence (`gf web-new --kind td`)
 
@@ -47,7 +47,7 @@ flowchart LR
     D --> E["WF-04 / WF-05: Rig & Retarget<br/>(MIA v2 / SkinTokens<br/>+ World-Space Quat Retarget)"]
     B --> F["WF-06: Local Audio<br/>(ACE-Step 1.5 BGM<br/>+ Stable Audio Open SFX)"]
     E --> G["Asset Compression & Gate 2 QA<br/>(Godot WebP / Three.js Meshopt+KTX2<br/>+ Cycles 4-View VLM Critic)"]
-    F --> H["WF-08: Engine Assembly<br/>(Godot 4.7 / UE 5.8 MCP / Three.js)"]
+    F --> H["WF-08: Engine Assembly<br/>(Godot 4.7 / UE 5.9 MCP / Three.js)"]
     G --> H
     H --> I["Gate 3 & Gate 4 Automated QA<br/>(Headless Import + Stopped-Clock<br/>Combat Juice Verification)"]
     I --> J["Gate 6: Commercial License Audit<br/>& SHA256 Release Build"]
@@ -91,7 +91,7 @@ flowchart TD
   - City levels are lined with ruined buildings made by image→3D (`gf concepts` → `gf gen3d` → `gf look`), shrunk to fit their sites; procedural ruins stand in when none are in the library.
   - Bots play every level headlessly before anyone looks at it: `gf web-check` reports lives and how far enemies get in each wave (`reach_each_wave`), and fails a level that is too hard, too easy or has a tower nobody needs. Balance with `gf td-waves` and `gf td-enemies`; look at any level and wave with `gf web-shot`.
   - Camera: drag to pan, right-drag (or two-finger twist) to turn and tilt, wheel or pinch to zoom, R to reset.
-- **Unreal Engine 5.8 Headless & Native GPU Vulkan MCP (`factory/mcp/ue5_mcp_server.py`)**
+- **Unreal Engine 5.9 Headless & Native GPU Vulkan MCP (`factory/mcp/ue5_mcp_server.py`)**
   - Built-in stdio MCP server (`ue5_health_and_memory`, `ue5_import_glb`, `ue5_run_python`, `ue5_list_content`) with live RAM OOM guard and native Linux Vulkan SM6 + Lumen offscreen rendering.
 
 ---
@@ -135,7 +135,8 @@ gf doctor
 | `gf concepts list.txt out_dir --seeds 11,23` | WF-01 | Two concept pictures for each `name\|description` line, on one contact sheet |
 | `gf look model.glb look.png` | QA | Front, right, back, left and top renders of a model, with its size and triangle count |
 | `gf sheet out.png a.png b.png ...` | QA | Pictures side by side, labelled, to compare |
-| `gf ue5-verify <id> asset.glb` | Gate 3 | Headless UE 5.8 GLB import & `.uasset` audit |
+| `gf ue5-verify <id> asset.glb` | Gate 3 | Headless UE 5.9 GLB import & `.uasset` audit |
+| `gf ue5-new` / `ue5-build` / `ue5-upgrade` / `ue5-editor` | UE | New C++ project from Epic's template, compile, move an older project to the current engine, warm headless editor with MCP (guide 02) |
 | `gf supervise <project_id> "<pitch>"` | Orchestrator | Supervised local LLM vertical slice build + Gate 4 QA + VLM critic |
 | `gf audit <project_dir> --release` | Gate 6 | Enforce schemas, Gate 4 proof, and strict `commercial_safe` license gate |
 | `gf build <project_dir> <out_dir> --release` | Release | Package audited Godot/UE5 release archive with SHA256 manifest |
@@ -149,8 +150,8 @@ game-factory/
 ├── cli/gf.py                     # Unified `gf` CLI entrypoint
 ├── factory/
 │   ├── config.py                 # Portable `.env`-driven path & service configuration
-│   ├── adapters/                 # Godot 4.7 & Unreal Engine 5.8 (Vulkan GPU / NullRHI) adapters
-│   ├── mcp/ue5_mcp_server.py     # Stdio MCP server for UE 5.8 with RAM OOM guard
+│   ├── adapters/                 # Godot 4.7 & Unreal Engine 5.9 (Vulkan GPU / NullRHI) adapters
+│   ├── mcp/ue5_mcp_server.py     # Stdio MCP server for UE 5.9 with RAM OOM guard
 │   ├── orchestrator/             # Schema-locked local LLM slot-filler, Supervisor & Auditor
 │   ├── pipelines/                # End-to-end 3D AssetSpec & Release Builder pipelines
 │   ├── qa/                       # Deterministic 3D QA Gate & multimodal VLM Visual Critic

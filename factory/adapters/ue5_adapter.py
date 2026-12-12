@@ -1,8 +1,8 @@
-"""Unreal Engine 5.8.4 Linux Headless Adapter (Gate 3 Import & Asset Audit).
+"""Unreal Engine Linux Headless Adapter (the version is factory.config.UE_VERSION) (Gate 3 Import & Asset Audit).
 
 Runs UnrealEditor-Cmd headlessly (-nullrhi -unattended -nop4 -nosplash -run=pythonscript)
 with the host's no-sudo LD_LIBRARY_PATH (ue-deps + Blender 5.3 SDL3) to:
-  1. Scaffold/reuse a clean UE 5.8 project with PythonScriptPlugin enabled
+  1. Scaffold/reuse a clean UE project with PythonScriptPlugin enabled
   2. Import any Game Factory GLB/FBX into /Game/Factory/{Props|Characters} as real .uasset
   3. Inspect the imported StaticMesh/SkeletalMesh via UE Python API (verts, tris, bounds, materials)
   4. Export a deterministic Gate 3 JSON report
@@ -17,7 +17,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from factory.config import PATHS
+from factory.config import PATHS, UE_VERSION
 
 
 def get_system_memory_gb() -> dict:
@@ -36,7 +36,7 @@ def get_system_memory_gb() -> dict:
 
 
 def check_ue5_gpu_readiness() -> dict:
-    """Check whether native NVIDIA Vulkan GPU runtime is ready for UE 5.8 (detects NVML/kernel mismatch)."""
+    """Check whether native NVIDIA Vulkan GPU runtime is ready for UE (detects NVML/kernel mismatch)."""
     nvidia_icd = Path("/usr/share/vulkan/icd.d/nvidia_icd.json")
     kernel_ver = ""
     proc_ver = Path("/proc/driver/nvidia/version")
@@ -86,12 +86,12 @@ def run_ue5_python(
     project_dir: Path | None = None,
     timeout: int = 300,
 ) -> dict:
-    """Run a UE 5.8 Python script via UnrealEditor-Cmd with RAM safety guard and zenserver-safe log redirection."""
+    """Run a UE Python script via UnrealEditor-Cmd with RAM safety guard and zenserver-safe log redirection."""
     t0 = time.time()
     mem = get_system_memory_gb()
     if mem["mem_available_gb"] < min_free_ram_gb:
         raise MemoryError(
-            f"Aborted UE 5.8 launch to prevent OOM: available RAM {mem['mem_available_gb']} GB < guard {min_free_ram_gb} GB"
+            f"Aborted UE {UE_VERSION} launch to prevent OOM: available RAM {mem['mem_available_gb']} GB < guard {min_free_ram_gb} GB"
         )
     uproject = ensure_ue5_factory_project(project_dir)
     log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -131,7 +131,7 @@ def run_ue5_python(
 
 
 def detect_ue5() -> dict:
-    """Detect local Linux UE 5.8 installation."""
+    """Detect local Linux UE installation."""
     cmd_bin = PATHS.ue5_editor_cmd
     gui_bin = PATHS.ue5_root / "Engine/Binaries/Linux/UnrealEditor"
     installed = cmd_bin.exists()
@@ -144,8 +144,8 @@ def detect_ue5() -> dict:
 
 
 def ensure_ue5_factory_project(project_dir: Path | None = None) -> Path:
-    """Create or reuse a minimal UE 5.8 project with PythonScriptPlugin enabled."""
-    root = project_dir or (PATHS.data_root / "ue5-staging")
+    """Create or reuse a minimal UE project with PythonScriptPlugin enabled."""
+    root = project_dir or PATHS.ue5_staging
     root.mkdir(parents=True, exist_ok=True)
     (root / "Content/Factory/Props").mkdir(parents=True, exist_ok=True)
     (root / "Content/Factory/Characters").mkdir(parents=True, exist_ok=True)
@@ -153,9 +153,9 @@ def ensure_ue5_factory_project(project_dir: Path | None = None) -> Path:
     if not uproject.exists():
         uproject_data = {
             "FileVersion": 3,
-            "EngineAssociation": "5.8",
+            "EngineAssociation": UE_VERSION,
             "Category": "",
-            "Description": "Local Game Factory UE 5.8 Staging & Gate 3 QA Project",
+            "Description": f"Game Factory UE {UE_VERSION} import check project",
             "Modules": [],
             "Plugins": [
                 {"Name": "PythonScriptPlugin", "Enabled": True},
@@ -174,11 +174,11 @@ def verify_glb_in_ue5(
     project_dir: Path | None = None,
     timeout: int = 300,
 ) -> dict:
-    """Gate 3 (UE 5.8): Headlessly import a GLB into UE 5.8 via UnrealEditor-Cmd Python & audit the .uasset."""
+    """Gate 3 (UE): Headlessly import a GLB into UE via UnrealEditor-Cmd Python & audit the .uasset."""
     t0 = time.time()
     info = detect_ue5()
     if not info["installed"]:
-        raise RuntimeError(f"UE 5.8 UnrealEditor-Cmd not found at {PATHS.ue5_editor_cmd}")
+        raise RuntimeError(f"UE {UE_VERSION} UnrealEditor-Cmd not found at {PATHS.ue5_editor_cmd}")
 
     uproject = ensure_ue5_factory_project(project_dir)
     report_json.parent.mkdir(parents=True, exist_ok=True)
@@ -259,7 +259,7 @@ print("GF_UE5_VERIFY_OK:", json.dumps(mesh_info))
         parsed = json.loads(report_json.read_text(encoding="utf-8")) if report_json.exists() else {}
         passed = proc.returncode == 0 and bool(parsed.get("passed"))
         result = {
-            "engine": "ue-5.8.4",
+            "engine": f"ue-{UE_VERSION}",
             "glb": str(glb_path),
             "uproject": str(uproject),
             "returncode": proc.returncode,
@@ -275,7 +275,7 @@ print("GF_UE5_VERIFY_OK:", json.dumps(mesh_info))
 
 
 def build_ue5_package(uproject: Path, out_dir: Path, platform: str = "Linux", config: str = "Development") -> dict:
-    """Invoke UE 5.8 RunUAT.sh BuildCookRun to package a standalone playable build."""
+    """Invoke UE RunUAT.sh BuildCookRun to package a standalone playable build."""
     t0 = time.time()
     uat = PATHS.ue5_root / "Engine/Build/BatchFiles/RunUAT.sh"
     if not uat.exists():
@@ -300,7 +300,7 @@ def build_ue5_package(uproject: Path, out_dir: Path, platform: str = "Linux", co
     with open(log_file, "w", encoding="utf-8") as lf:
         proc = subprocess.run(cmd, env=ue5_env(), stdout=lf, stderr=subprocess.STDOUT, timeout=1800)
     return {
-        "engine": "ue-5.8.4",
+        "engine": f"ue-{UE_VERSION}",
         "platform": platform,
         "config": config,
         "returncode": proc.returncode,
@@ -312,7 +312,7 @@ def build_ue5_package(uproject: Path, out_dir: Path, platform: str = "Linux", co
 
 
 def ue5_canonical_weapon_attach_snippet() -> str:
-    """Return a reusable UE 5.8 Python helper snippet that attaches any canonical weapon
+    """Return a reusable UE Python helper snippet that attaches any canonical weapon
     (origin = grip center, +Z = blade/head tip) onto a character's RightHand bone using
     skeleton-derived palm center + thumb-side vector (Index1 - Pinky1) with KEEP_WORLD scale,
     and runs Gate 3.5 math verification (grip_error_cm <= 8cm, dot(blade, thumb) >= 0.30).

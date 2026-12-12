@@ -1,4 +1,4 @@
-"""Game Factory UE 5.8 Coastal Castle Assembly Script — Stormcliff Keep (V2 Realism Pass).
+"""Game Factory UE 5 Coastal Castle Assembly Script — Stormcliff Keep (V2 Realism Pass).
 
 Upgrades over V1:
   - Dual-material box-projected Coastal Cliff Terrain (M_SC_CliffRock + M_SC_CliffGrass, ZERO rock stretch)

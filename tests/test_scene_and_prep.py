@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import click
 import numpy as np
 import pygltflib
 import pytest
@@ -110,9 +111,17 @@ def test_template_files_become_writable(tmp_path):
 
 
 def test_mcp_description_is_one_line_per_tool():
-    raw = json.dumps({"tools": [{"name": "a.b.go", "description": "Does it.\nLong text", "inputSchema": {}}]})
+    # UE 5.9: describe_toolsets answers {"toolsets": {name: {"tools": [...]}}}
+    raw = json.dumps({"toolsets": {"a.b": {"tools": [{"name": "a.b.go", "description": "Does it.\nLong text"}]}}})
     assert _describe(raw, None) == "go: Does it."
+
+
+def test_mcp_description_of_one_tool_has_its_schema():
+    # UE 5.9: describe_tools answers {"tools": {"a.b.go": {...}}}
+    raw = json.dumps({"tools": {"a.b.go": {"name": "a.b.go", "description": "Does it.", "inputSchema": {"type": "object"}}}})
     assert "inputSchema" in _describe(raw, "go")
+    with pytest.raises(click.ClickException):
+        _describe(json.dumps({"tools": {}}), "nope")
 
 
 def test_one_shots_keep_their_attack(tmp_path, monkeypatch):

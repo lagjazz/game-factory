@@ -26,7 +26,7 @@
 | 维度 | 参考规范 v2.0 假设 | 实测验证能力与工程约束 | Game Factory 架构决策 |
 | --- | --- | --- | --- |
 | **目标类型** | 仅写实 3D 游戏 | 需同时覆盖 **2D / 2.5D / 像素 / 风格化 3D / 写实 3D** | 拆分 **8 条专用工作流**，覆盖 2D 精灵、像素高斯/堆叠、静态 3D、绑定角色、动画、音频、过场视频与多引擎装配 |
-| **游戏引擎** | 默认仅 Unreal Engine 5（且依赖 Windows 节点） | Linux Linux 原生支持 **Godot 4.7.2**（已在 `arpg-kit-godot` 跑通 `xvfb-run` 无头截帧 QC）、**Three.js / WebGPU**（`games/` 大量验证项目）、**Unity**；`$GF_APPS_ROOT/UE_5.8` 目前仅有 `run-editor.sh` | **多引擎分级适配**：Tier-1 原生闭环引擎为 **Godot 4.7** 与 **Three.js/WebGPU**（Linux 全自动无头构建与测试）；Tier-2 为 **Unity** 与 **UE5（Windows 桥接节点）** |
+| **游戏引擎** | 默认仅 Unreal Engine 5（且依赖 Windows 节点） | Linux Linux 原生支持 **Godot 4.7.2**（已在 `arpg-kit-godot` 跑通 `xvfb-run` 无头截帧 QC）、**Three.js / WebGPU**（`games/` 大量验证项目）、**Unity**；`$GF_APPS_ROOT/UE_5.9_src`（源码编译的 UE 5.9，gf 的主线引擎，见指南 02） | **多引擎分级适配**：Tier-1 原生闭环引擎为 **Godot 4.7** 与 **Three.js/WebGPU**（Linux 全自动无头构建与测试）；Tier-2 为 **Unity** 与 **UE5（Windows 桥接节点）** |
 | **双卡 GPU 分配** | 泛化描述“2×RTX 3090” | 实测 **GPU1** 常驻 `strata` + `strata-vision`（~23.4GB，充当本地大脑与视觉审查）；**GPU0** 空闲 ~22.8GB（供 ComfyUI / TRELLIS.2 / Espalier / 动画 / 音频串行排队） | **显存纪律硬约束**：GPU1 专职常驻 LLM/VLM 推理；GPU0 强制引入 `local-atelier/atelier/gpu0.py` 级**全局互斥锁 + 任务间显存卸载**，杜绝 OOM |
 | **磁盘存储** | 未提及容量风险 | 避免将大体积模型权重、渲染缓存与临时资产写入系统根分区 `/`；统一指向 `$GF_DATA_ROOT` | **强制冷热分层**：代码/配置放 `<REPO_ROOT>`；所有 `RAW` 资产、HF/Torch 缓存、渲染产物、构建包默认挂载到 `$GF_DATA_ROOT` |
 | **3D 与绑定管线** | 概念级提及 TRELLIS.2 / Blender | 已验证支持：`TRELLIS.2-4B` 两段式防黑贴图、`Espalier + UltraTEX` 纹理 A/B、`TripoSG`、`Hunyuan3D 2.1`、`rig-pipeline`（Mixamo 65骨/四足28骨/有翼48骨 + bone-heat）、`UniRig`、`Make-It-Animatable`、`HY-Motion1`、`UniMate` | 直接吸收并标准化这些**已验证脚本**为受控 Worker，避免从零造轮子；显式隔离 `UniMate`（CC BY-NC 4.0 非商用）与商业安全动作源 |

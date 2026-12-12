@@ -1,9 +1,9 @@
-"""Game Factory UE 5.8 MCP Server (Stdio JSON-RPC 2.0, Headless + GPU Vulkan Ready).
+"""Game Factory UE MCP Server (Stdio JSON-RPC 2.0, Headless + GPU Vulkan Ready).
 
 Works on headless Linux with automatic RAM OOM protection:
-  - ue5_health_and_memory: check UE 5.8, Vulkan/NVML GPU readiness, and live RAM/Swap
+  - ue5_health_and_memory: check UE, Vulkan/NVML GPU readiness, and live RAM/Swap
   - ue5_import_glb: import any Game Factory GLB into /Game/Factory/{Props|Characters}
-  - ue5_run_python: execute UE 5.8 Python scene/asset scripting (GPU Vulkan or -NullRHI fallback)
+  - ue5_run_python: execute UE Python scene/asset scripting (GPU Vulkan or -NullRHI fallback)
   - ue5_list_content: list all .uasset and .umap files in the UE5 staging project
 """
 from __future__ import annotations
@@ -25,12 +25,12 @@ from factory.config import PATHS
 TOOLS = [
     {
         "name": "ue5_health_and_memory",
-        "description": "Check UE 5.8 installation, NVIDIA Vulkan/NVML GPU readiness, and live system RAM/Swap headroom.",
+        "description": "Check UE installation, NVIDIA Vulkan/NVML GPU readiness, and live system RAM/Swap headroom.",
         "inputSchema": {"type": "object", "properties": {}, "required": []},
     },
     {
         "name": "ue5_import_glb",
-        "description": "Import a local GLB/FBX asset into UE 5.8 GameFactoryUE5 project as .uasset and audit geometry/materials.",
+        "description": "Import a local GLB/FBX asset into UE GameFactoryUE5 project as .uasset and audit geometry/materials.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -43,7 +43,7 @@ TOOLS = [
     },
     {
         "name": "ue5_run_python",
-        "description": "Execute a Python script inside UE 5.8 UnrealEditor-Cmd with RAM OOM guard (supports native GPU Vulkan or -NullRHI).",
+        "description": "Execute a Python script inside UE UnrealEditor-Cmd with RAM OOM guard (supports native GPU Vulkan or -NullRHI).",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -69,7 +69,7 @@ def _handle_tool_call(name: str, args: dict) -> dict:
         asset_id = str(args["asset_id"])
         glb = Path(args["glb_path"])
         is_skel = bool(args.get("is_skeletal", False))
-        rep = PATHS.data_root / "ue5-staging" / f"{asset_id}_mcp_report.json"
+        rep = PATHS.ue5_staging / f"{asset_id}_mcp_report.json"
         return verify_glb_in_ue5(asset_id, glb, rep, is_skeletal=is_skel)
     if name == "ue5_run_python":
         code = str(args["code"])

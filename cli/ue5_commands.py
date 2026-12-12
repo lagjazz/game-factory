@@ -18,6 +18,7 @@ from factory.adapters.ue5_project import (
     create_ue5_project,
     sync_overlay,
     sync_python,
+    upgrade_project,
 )
 from factory.config import PATHS
 from factory.scheduler.gpu_lock import free_comfyui_vram, query_gpus
@@ -46,7 +47,7 @@ def _editor_pid_file(project: Path) -> Path:
 @click.option("--kind", type=click.Choice(list(KINDS)), default="melee", show_default=True, help="melee = swords, third person; shooter = guns, first person")
 @click.option("--build/--no-build", default=True)
 def ue5_new(project: Path, name: str, kind: str, build: bool):
-    """Create a UE 5.8 C++ action-game project (Epic template + Game Factory combat module)."""
+    """Create a UE C++ action-game project (Epic template + Game Factory combat module)."""
     res = create_ue5_project(project.resolve(), name, kind)
     if build:
         res["build"] = build_ue5_project(Path(res["project"]))
@@ -64,6 +65,20 @@ def ue5_build(project: Path):
     sync_overlay(project)
     res = build_ue5_project(_uproject(project))
     click.echo(json.dumps(res, indent=2))
+    if not res["ok"]:
+        raise SystemExit(1)
+
+
+@click.command("ue5-upgrade")
+@click.argument("project", type=DIR)
+def ue5_upgrade(project: Path):
+    """Move a project made with an older engine to this one, then compile it."""
+    if editor_running(project.resolve()):
+        raise click.ClickException("Close the editor first: gf ue5-editor PROJECT --stop")
+    changes = upgrade_project(project)
+    sync_overlay(project)
+    res = build_ue5_project(_uproject(project))
+    click.echo(json.dumps({**changes, **res}, indent=2))
     if not res["ok"]:
         raise SystemExit(1)
 
@@ -389,12 +404,13 @@ def _wait_for_shaders(timeout: float = 900.0) -> None:
 
 
 def _describe(raw: str, tool: str | None) -> str:
-    """One line per tool; the full schema (often 10k+ tokens per toolset) only for the tool asked about."""
-    tools = json.loads(raw)["tools"]
+    """One line per tool (describe_toolsets); the full schema, often 10k+ tokens, only for one tool (describe_tools)."""
+    data = json.loads(raw)
     if tool is None:
+        tools = [t for ts in data["toolsets"].values() for t in ts["tools"]]
         return "\n".join(f"{t['name'].rsplit('.', 1)[-1]}: {t['description'].strip().splitlines()[0]}" for t in tools)
-    for t in tools:
-        if t["name"].rsplit(".", 1)[-1] == tool:
+    for name, t in data.get("tools", {}).items():
+        if name.rsplit(".", 1)[-1] == tool:
             return json.dumps(t, indent=1)
     raise click.ClickException(f"no tool {tool!r} in this toolset")
 
@@ -413,7 +429,11 @@ def ue5_mcp(action: str, toolset: str | None, tool: str | None, args_json: str):
         elif action == "describe":
             if not toolset:
                 raise click.UsageError("describe needs a TOOLSET")
-            click.echo(_describe(mcp.tool("describe_toolset", {"toolset_name": toolset}), tool))
+            if tool:
+                raw = mcp.tool("describe_tools", {"tool_names": [f"{toolset}.{tool}"]})
+            else:
+                raw = mcp.tool("describe_toolsets", {"toolset_names": [toolset]})
+            click.echo(_describe(raw, tool))
         else:
             if not toolset or not tool:
                 raise click.UsageError("call needs TOOLSET and TOOL")
@@ -423,4 +443,4 @@ def ue5_mcp(action: str, toolset: str | None, tool: str | None, args_json: str):
         raise click.ClickException(str(exc)) from exc
 
 
-COMMANDS = (ue5_new, ue5_build, ue5_editor, ue5_py, ue5_mcp, ue5_moveset, ue5_hittest, ue5_walktest, ue5_playtest, ue5_vfx, ue5_scene)
+COMMANDS = (ue5_new, ue5_build, ue5_upgrade, ue5_editor, ue5_py, ue5_mcp, ue5_moveset, ue5_hittest, ue5_walktest, ue5_playtest, ue5_vfx, ue5_scene)

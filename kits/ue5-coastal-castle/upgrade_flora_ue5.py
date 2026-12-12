@@ -5,7 +5,7 @@ Populates /Game/Factory/Maps/StormcliffKeep with:
   - 30 Flowering Coastal Shrubs / Bushes (3 unique PlantGen seeds)
   - 44 Wind-Swept Coastal Highland Grass & Fern Clumps (2 unique PlantGen seeds)
   - 8 Cascading Castle Ivy Vines draping over stone balustrades & grand staircase walls
-All driven by UE 5.8 Masked TwoSidedFoliage + real-time GPU WorldPositionOffset coastal wind shaders!
+All driven by UE 5 Masked TwoSidedFoliage + real-time GPU WorldPositionOffset coastal wind shaders!
 """
 import math
 import os

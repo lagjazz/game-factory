@@ -11,8 +11,35 @@ gf ue5-editor /mnt/ai/game-factory-data/我的项目英文名
 - 项目名只用英文字母和数字，字母开头。
 - `ue5-new` 给你：官方战斗模板 + C++ 近战模块 + Nanite/Lumen/硬件光追设置 + 官方 MCP。
 - 看到 `ready: MCP http://127.0.0.1:8765/mcp` 才算启动成功。
+- **新项目第一次启动要编译几千个着色器，10 到 30 分钟**，用 `gf ue5-editor 项目 --wait 2400`。以后启动只要一两分钟。
+  进度看日志：`grep "shaders left" 项目/Saved/Logs/editor.log | tail -1`。
 
 示例项目（可直接用来学习）：`/mnt/ai/game-factory-data/ue5-aaa`。
+
+## 引擎
+
+- 版本 **UE 5.9**，从源码编译，在 `/mnt/ai/apps/UE_5.9_src`。`gf doctor` 里能看到。
+- 版本和目录只写在 `factory/config.py` 的 `UE_VERSION`、`UE_DIR` 两行。别的地方不要写死版本号（`tests/test_ue_version.py` 会查）。
+- 用 `GF_UE5_ROOT=别的引擎目录` 可以临时换引擎。
+- `gf ue5-verify` 导入检查用的小项目是 `/mnt/ai/game-factory-data/ue59-import`，会自动建。
+- 网页游戏不用 UE（见 13）。UE 5.9 的网页导出试过能用，但包大、画质只有手机档，没接进 gf。
+
+### 将来换新版本（例如 5.10）
+
+1. 克隆源码：`git clone --depth 1 --branch 5.10.0-release git@github.com:EpicGames/UnrealEngine.git /mnt/ai/apps/UE_5.10_src`
+2. 在里面跑 `./Setup.sh`、`./GenerateProjectFiles.sh`，再编译（约 2 小时，限 8 个并行，免得挤 Strata）：
+   `Engine/Build/BatchFiles/Linux/Build.sh -Target="UnrealEditor Linux Development" -Target="ShaderCompileWorker Linux Development" -Target="UnrealPak Linux Development" -MaxParallelActions=8`
+3. 改 `factory/config.py` 的两行，跑 `pytest tests`。
+4. 按本指南新建一个项目，`ue5-build`、`ue5-editor`，再跑一遍 04 的 `gf ue5-scene` 和 11 的检查，全过才算换好。
+5. 旧项目：`gf ue5-upgrade 项目目录`（改 `.uproject` 的引擎版本、改新引擎换了名的设置，再编译）。
+
+## 旧项目换到现在的引擎
+
+```bash
+gf ue5-upgrade 项目目录
+```
+
+退出码 0 才算好。之后照常 `gf ue5-editor`；第一次启动要重新编译着色器（见上）。
 
 ## 编辑器只开一次
 

@@ -1,4 +1,4 @@
-"""Scaffold and compile AAA-track Unreal Engine 5.8 C++ projects.
+"""Scaffold and compile AAA-track Unreal Engine C++ projects.
 
 A project is one of Epic's own templates - "melee" (third person: combo + charged attack montages,
 StateTree enemies, life bars) or "shooter" (first person: guns, rifle and pistol animations, StateTree
@@ -15,7 +15,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from factory.config import PATHS, REPO_ROOT
+from factory.config import PATHS, REPO_ROOT, UE_VERSION
 
 
 @dataclass(frozen=True)
@@ -78,10 +78,16 @@ EDITOR_PLUGINS = (
 _NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{2,24}$")
 
 
+# 5.9 holds back navigation builds in the editor until every loaded asset has compiled; gf bakes right after imports
+_NAV_INI = "[/Script/NavigationSystem.NavigationSystemV1]\nbWaitForAsyncLoadingBeforeBuildingNavigationAutomatically=False"
+
+
 def _renderer_ini(name: str, template: str) -> str:
     return f"""
 [/Script/NavigationSystem.RecastNavMesh]
 bForceRebuildOnLoad=False
+
+{_NAV_INI}
 
 [/Script/Engine.Engine]
 +ActiveGameNameRedirects=(OldGameName="{template}",NewGameName="/Script/{name}")
@@ -109,7 +115,7 @@ bEnableOcclusion=True
 def _editor_settings_ini() -> str:
     # bEnableToolSearch keeps tools/list at three entries, which is what lets a small local LLM cope
     # with several hundred editor tools.
-    return f"""[/Script/ModelContextProtocolEngine.ModelContextProtocolSettings]
+    return f"""[/Script/ModelContextProtocol.ModelContextProtocolSettings]
 ServerUrlPath=/mcp
 ServerPortNumber={MCP_PORT}
 bAutoStartServer=True
@@ -132,9 +138,9 @@ def _uproject(name: str, combat_module: bool) -> dict:
     plugins += [{"Name": p, "Enabled": True, "TargetAllowList": ["Editor"]} for p in EDITOR_PLUGINS]
     return {
         "FileVersion": 3,
-        "EngineAssociation": "5.8",
+        "EngineAssociation": UE_VERSION,
         "Category": "",
-        "Description": f"{name} - Game Factory AAA-track UE 5.8 project",
+        "Description": f"{name} - Game Factory AAA-track UE {UE_VERSION} project",
         "Modules": modules,
         "Plugins": plugins,
     }
@@ -181,6 +187,37 @@ def sync_overlay(project_dir: Path) -> dict:
     return {"project": str(uprojects[0]), "combat_module": combat}
 
 
+# settings sections that later engines renamed: (old, new)
+_RENAMED_SECTIONS = (
+    ("[/Script/ModelContextProtocolEngine.ModelContextProtocolSettings]", "[/Script/ModelContextProtocol.ModelContextProtocolSettings]"),
+)
+
+
+def upgrade_project(project_dir: Path) -> dict:
+    """Point an existing project at this engine (UE_VERSION) and rename settings the engine moved. Build it after."""
+    uprojects = list(project_dir.glob("*.uproject"))
+    if len(uprojects) != 1:
+        raise FileNotFoundError(f"Expected exactly one .uproject in {project_dir}, found {len(uprojects)}")
+    data = json.loads(uprojects[0].read_text(encoding="utf-8"))
+    old = data.get("EngineAssociation")
+    if old != UE_VERSION:
+        uprojects[0].write_text(json.dumps({**data, "EngineAssociation": UE_VERSION}, indent=2), encoding="utf-8")
+    renamed = False
+    for ini in sorted((project_dir / "Config").glob("*.ini")):
+        text = ini.read_text(encoding="utf-8")
+        new = text
+        for before, after in _RENAMED_SECTIONS:
+            new = new.replace(before, after)
+        if new != text:
+            ini.write_text(new, encoding="utf-8")
+            renamed = True
+    engine_ini = project_dir / "Config/DefaultEngine.ini"
+    navigation = engine_ini.exists() and "bWaitForAsyncLoadingBeforeBuildingNavigationAutomatically" not in engine_ini.read_text(encoding="utf-8")
+    if navigation:
+        engine_ini.write_text(engine_ini.read_text(encoding="utf-8").rstrip() + "\n\n" + _NAV_INI + "\n", encoding="utf-8")
+    return {"engine": None if old == UE_VERSION else [old, UE_VERSION], "mcp_settings": renamed, "navigation": navigation}
+
+
 def _make_writable(root: Path) -> None:
     """Engine template files are read-only; left so, every later save of a template Blueprint fails."""
     for p in root.rglob("*"):
@@ -189,7 +226,7 @@ def _make_writable(root: Path) -> None:
 
 
 def create_ue5_project(project_dir: Path, name: str, kind: str = "melee") -> dict:
-    """Create a new UE 5.8 C++ project. Refuses to write into a non-empty directory."""
+    """Create a new UE C++ project. Refuses to write into a non-empty directory."""
     if not _NAME_RE.match(name):
         raise ValueError(f"Project name must match {_NAME_RE.pattern}, got {name!r}")
     if kind not in KINDS:

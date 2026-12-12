@@ -2,7 +2,7 @@
 
 > ## ▶ 从这里开始（2026-12）
 >
-> **主线是 Unreal Engine 5.8**；Godot 只用于手机/轻量游戏。完整的中文流程指南在 [`docs/guides/`](docs/guides/00-start-here.md)，写给任何 AI（包括本地 LLM）照着做：
+> **主线是 Unreal Engine 5.9**（源码编译；浏览器游戏仍用 Three.js）；Godot 只用于手机/轻量游戏。完整的中文流程指南在 [`docs/guides/`](docs/guides/00-start-here.md)，写给任何 AI（包括本地 LLM）照着做：
 >
 > ```bash
 > gf guide                                                             # 列出全部指南
@@ -18,7 +18,7 @@
 
 **一套 100% 本地运行、零云端依赖的 2D/3D AI 游戏资产生产流水线与确定性自动化质检引擎。**
 
-`Local Game Factory (gf)` 将 2D 概念与无缝 PBR 贴图生成、图生 3D、Blender 高模烘低模、神经网络自动绑骨、动作空间重定向、本地神经 BGM/SFX 合成、大作级打击爽感（Combat Juice）以及多引擎验收（Godot 4.7 / Unreal Engine 5.8 / Three.js）全部封装在严格的 JSON Schema、确定性 QA 门禁与本地多模态 VLM 视觉裁判之下。
+`Local Game Factory (gf)` 将 2D 概念与无缝 PBR 贴图生成、图生 3D、Blender 高模烘低模、神经网络自动绑骨、动作空间重定向、本地神经 BGM/SFX 合成、大作级打击爽感（Combat Juice）以及多引擎验收（Godot 4.7 / Unreal Engine 5.9 / Three.js）全部封装在严格的 JSON Schema、确定性 QA 门禁与本地多模态 VLM 视觉裁判之下。
 
 核心设计目标：**即使使用参数量较小、智商有限的本地 LLM，也能借助这套工程化护栏稳定产出可玩的高品质 2D/3D 游戏**——模型永远只做受 Schema 约束的创意填空，重资产生产、几何规范、动作重定向与实机验收全部由确定性流水线与自动化门禁兜底。
 
@@ -31,8 +31,8 @@
 | 1. WF-01：2D 场景原画（Qwen Image 2.1） | 2. WF-03：3D 建筑主资产与 4 视图 VLM 质检（TripoSG+Stage7+Cycles 烘焙） |
 | :---: | :---: |
 | ![场景概念图](./docs/assets/01_concept_frostfang_scene.jpg) | ![3D 拱门四视图](./docs/assets/02_asset_3d_archway_4view.jpg) |
-| **3. WF-08：Godot 4.7 3D ARPG 实战与手机 HTML5 打击爽感** | **4. UE 5.8 原生 GPU Vulkan SM6 场景（通过 `ue5-game-factory` MCP 构建）** |
-| ![Godot 4.7 战斗实机](./docs/assets/03_godot_arpg_combat.jpg) | ![UE 5.8 GPU 渲染](./docs/assets/04_ue5_gpu_citadel.jpg) |
+| **3. WF-08：Godot 4.7 3D ARPG 实战与手机 HTML5 打击爽感** | **4. UE5 原生 GPU Vulkan SM6 场景（通过 `ue5-game-factory` MCP 构建）** |
+| ![Godot 4.7 战斗实机](./docs/assets/03_godot_arpg_combat.jpg) | ![UE5 GPU 渲染](./docs/assets/04_ue5_gpu_citadel.jpg) |
 
 ### 浏览器塔防（`gf web-new --kind td`）
 
@@ -56,7 +56,7 @@ flowchart LR
     D --> E["WF-04 / WF-05：绑骨与动作重定向<br/>（MIA v2 / SkinTokens<br/>+ 世界空间四元数重定向）"]
     B --> F["WF-06：本地神经音频<br/>（ACE-Step 1.5 循环 BGM<br/>+ Stable Audio Open 音效）"]
     E --> G["引擎压缩与 Gate 2 质检<br/>（Godot WebP / Three.js Meshopt+KTX2<br/>+ Cycles 四视图 VLM 评分）"]
-    F --> H["WF-08：多引擎场景装配<br/>（Godot 4.7 / UE 5.8 MCP / Three.js）"]
+    F --> H["WF-08：多引擎场景装配<br/>（Godot 4.7 / UE 5.9 MCP / Three.js）"]
     G --> H
     H --> I["Gate 3 & Gate 4 无头验收<br/>（导入审计 + 停表步进打击感对齐验证）"]
     I --> J["Gate 6：商用合规审计<br/>与 SHA256 发布打包"]
@@ -100,7 +100,7 @@ flowchart TD
   - 大蜘蛛老怪的 8 条腿在 Blender 里自动切开，进游戏后两组交替迈步（每条腿绕髋部前后摆 15°、迈步时抬起）。
   - 每关先让机器人无头打一遍：`gf web-check` 报告每波掉几条命、敌人最远走到哪（`reach_each_wave`），太难、太容易、某种塔没人买都会判不通过。用 `gf td-waves`、`gf td-enemies` 调平衡，用 `gf web-shot` 看任意一关、一波的画面。
   - 镜头：拖动平移，右键拖动（或两指旋转）转动和俯仰，滚轮或双指缩放，R 复位。
-- **Unreal Engine 5.8 原生 GPU Vulkan MCP（`factory/mcp/ue5_mcp_server.py`）**
+- **Unreal Engine 5.9 原生 GPU Vulkan MCP（`factory/mcp/ue5_mcp_server.py`）**
   - 内置标准 stdio MCP 服务（`ue5_health_and_memory`、`ue5_import_glb`、`ue5_run_python`、`ue5_list_content`），自带系统可用内存防 OOM 熔断保护，支持 Linux 无头 `-NullRHI` 与原生 RTX GPU Vulkan SM6 + Lumen 离屏渲染。
 
 ---
@@ -144,7 +144,8 @@ gf doctor
 | `gf concepts list.txt out_dir --seeds 11,23` | WF-01 | 清单里每行 `名字\|描述` 画两张概念图，拼成一张对比图 |
 | `gf look model.glb look.png` | 质检 | 模型正、右、后、左、顶五个方向的渲染，附尺寸和面数 |
 | `gf sheet out.png a.png b.png ...` | 质检 | 几张图并排、带标签，方便比较 |
-| `gf ue5-verify <id> asset.glb` | Gate 3 | UE 5.8 无头导入 GLB 并审计 `.uasset` 几何与材质 |
+| `gf ue5-verify <id> asset.glb` | Gate 3 | UE 5.9 无头导入 GLB 并审计 `.uasset` 几何与材质 |
+| `gf ue5-new` / `ue5-build` / `ue5-upgrade` / `ue5-editor` | UE | 用 Epic 模板新建 C++ 项目、编译、把旧引擎的项目换到当前引擎、启动带 MCP 的无头编辑器（指南 02） |
 | `gf supervise <project_id> "<创意描述>"` | 总控督导 | 驱动本地 LLM 生成垂直切片工程 + 自动 Gate 4 试玩验收 + VLM 视觉评分 |
 | `gf audit <project_dir> --release` | Gate 6 | 执行 Schema、Gate 4 证据链与严格 `commercial_safe` 商业授权审计 |
 | `gf build <project_dir> <out_dir> --release` | 成品发布 | 通过审计后打包可分发 Godot/UE5 压缩包并生成 SHA256 校验清单 |
@@ -158,8 +159,8 @@ game-factory/
 ├── cli/gf.py                     # 统一 `gf` CLI 入口
 ├── factory/
 │   ├── config.py                 # 基于 `.env` 的可移植路径与服务配置
-│   ├── adapters/                 # Godot 4.7 与 UE 5.8（Vulkan GPU / NullRHI）引擎适配器
-│   ├── mcp/ue5_mcp_server.py     # 带内存熔断保护的 UE 5.8 Stdio MCP Server
+│   ├── adapters/                 # Godot 4.7 与 UE 5.9（Vulkan GPU / NullRHI）引擎适配器
+│   ├── mcp/ue5_mcp_server.py     # 带内存熔断保护的 UE 5.9 Stdio MCP Server
 │   ├── orchestrator/             # Schema 锁定本地 LLM 填空器、Supervisor 与 Auditor
 │   ├── pipelines/                # 3D AssetSpec 流水线与 Release 发布打包器
 │   ├── qa/                       # 确定性 3D QA 门禁与本地多模态 VLM 视觉裁判
