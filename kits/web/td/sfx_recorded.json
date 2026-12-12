@@ -1,0 +1,7 @@
+{"events": [
+  {"id": "wave_signal", "from": "Metal Hit Thud Thump Low Ring", "seconds": 2.2, "variants": 1},
+  {"id": "boss_braam", "from": "Cinematic Horn Braam, Epic, Cinematic, Dark, Instrument, Huge-67", "seconds": 4.5, "variants": 1},
+  {"id": "leak_downer", "from": "Tone Downer (Reverb)", "seconds": 1.6, "variants": 1},
+  {"id": "perfect_sting", "from": "DSGNStngr_Power Up Bright Positive Successful Light Saturation Crash Shimmer 05", "seconds": 3.5, "variants": 1},
+  {"id": "fireworks", "from": "SBfa_Fireworks 001", "seconds": 6, "variants": 1}
+]}

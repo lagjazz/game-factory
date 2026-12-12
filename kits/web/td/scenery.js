@@ -5,57 +5,21 @@ import { seeded } from "../core/sim.js";
 import { clock, gltf, softLeaves } from "../three/environment.js";
 import { commandPost } from "./models.js";
 import { weathered } from "./units.js";
+import { WATER, buildBridges, buildWater, fbm, lineDistance, noise, shapeLand, smooth } from "./land.js";
+import { buildFalls, buildWalls } from "./slab.js";
+import { buildRuins, siteHouses } from "./ruins.js";
 
-const DIR = "./assets/env/";
-const MARGIN = 34;
+let DIR = "./assets/env/0/"; // set from env.dir: each level has its own
 const SPLAT = 12; // pixels per metre
-const LAYERS = 4;
+const LAYERS = 5; // grass, dirt, road, burnt, rock: the order of td_env.py
 
 // sun colour and strength, strength of the sky, haze colour, exposure, where the sun stands (degrees)
 export const LIGHT = {
-  day: { sun: 0xffe2b8, power: 4.6, sky: 0.62, haze: 0xb9b6a8, near: 62, far: 190, exposure: 1.0, from: 132, up: 38, clouds: 0.2 },
-  dusk: { sun: 0xffad70, power: 4.6, sky: 0.55, haze: 0x9c7a68, near: 50, far: 150, exposure: 1.05, from: 160, up: 17, clouds: 0.2 },
-  night: { sun: 0xa9bcf0, power: 2.3, sky: 0.6, haze: 0x1c2230, near: 45, far: 140, exposure: 1.3, from: 120, up: 45, clouds: 0.2 },
+  day: { sun: 0xffe2b8, power: 4.6, sky: 0.62, haze: 0xb9b6a8, near: 62, far: 190, exposure: 1.0, from: 132, up: 38, clouds: 0.34 },
+  dusk: { sun: 0xffad70, power: 4.6, sky: 0.55, haze: 0x9c7a68, near: 50, far: 150, exposure: 1.05, from: 160, up: 17, clouds: 0.34 },
+  night: { sun: 0xa9bcf0, power: 2.3, sky: 0.6, haze: 0x1c2230, near: 45, far: 140, exposure: 1.3, from: 120, up: 45, clouds: 0.34 },
 };
-
-// smooth value noise, 0..1
-function noise(seed) {
-  const rnd = seeded(seed);
-  const N = 256;
-  const t = Array.from({ length: N * N }, () => rnd());
-  return (x, y) => {
-    const [i, j] = [Math.floor(x), Math.floor(y)];
-    const s = (v) => v * v * (3 - 2 * v);
-    const [u, v] = [s(x - i), s(y - j)];
-    const at = (a, b) => t[(((a % N) + N) % N) + (((b % N) + N) % N) * N];
-    return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
-  };
-}
-const fbm = (n, x, y) => n(x, y) * 0.55 + n(x * 2.1 + 7, y * 2.1) * 0.3 + n(x * 4.3, y * 4.3 + 3) * 0.15;
-const smooth = (a, b, v) => {
-  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-// the roads go on past the edge of the field, out of sight
-function roadsOf(map) {
-  return Object.values(map.roads).map((pts) => {
-    const [[ax, ay], [bx, by]] = pts;
-    const k = (MARGIN + 10) / Math.hypot(ax - bx, ay - by);
-    return [[ax + (ax - bx) * k, ay + (ay - by) * k], ...pts];
-  });
-}
-function lineDistance(roads, x, y) {
-  let best = Infinity;
-  for (const pts of roads)
-    for (let i = 0; i + 1 < pts.length; i++) {
-      const [ax, ay] = pts[i];
-      const [dx, dy] = [pts[i + 1][0] - ax, pts[i + 1][1] - ay];
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
-      best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
-    }
-  return best;
-}
+LIGHT.battle = { ...LIGHT.day }; // afternoon to night: mood.js moves the sun
 
 async function layers(file, color) {
   const img = await createImageBitmap(await (await fetch(DIR + file)).blob());
@@ -75,7 +39,7 @@ async function layers(file, color) {
 }
 
 // red = bare earth, green = road, blue = wheel ruts
-function paintSplat(box, roads) {
+function paintSplat(box, roads, water) {
   const [x0, y0, x1, y1] = box;
   const c = document.createElement("canvas");
   c.width = Math.round((x1 - x0) * SPLAT);
@@ -86,8 +50,8 @@ function paintSplat(box, roads) {
   for (let j = 0; j < img.height; j++)
     for (let i = 0; i < img.width; i++) {
       const [x, y] = [x0 + (i * 4) / SPLAT, y1 - (j * 4) / SPLAT];
-      const near = smooth(7, 2, lineDistance(roads, x, y));
-      const v = smooth(0.42, 0.7, fbm(n, x * 0.11, y * 0.11) + near * 0.25);
+      const near = Math.max(smooth(7, 2, lineDistance(roads, x, y)), smooth(6.5, 2.5, water(x, y)) * 1.6);
+      const v = smooth(0.55, 0.78, fbm(n, x * 0.11, y * 0.11) + near * 0.12); // mostly grass, bare earth in patches
       img.data.set([v * 255, 0, 0, 255], (j * img.width + i) * 4);
     }
   const small = document.createElement("canvas");
@@ -133,11 +97,14 @@ function paintSplat(box, roads) {
   return t;
 }
 
-function groundMaterial(textures, metres, splat, burn, box, look) {
+const FIELD = { green: 1, dirt: 0.62, road: [0.74, 0.71, 0.68], nature: 1 }; // env.paint of the first theme, for older env.json
+
+function groundMaterial(textures, metres, splat, burn, box, look, paint = FIELD) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   const u = {
     tColour: { value: textures[0] }, tDetail: { value: textures[1] }, tSplat: { value: splat }, tBurn: { value: burn }, uTime: clock,
-    uBox: { value: new THREE.Vector4(box[0], box[1], box[2] - box[0], box[3] - box[1]) }, uMetres: { value: new THREE.Vector4(...metres) }, uClouds: { value: look.clouds },
+    uBox: { value: new THREE.Vector4(box[0], box[1], box[2] - box[0], box[3] - box[1]) }, uMetres: { value: new THREE.Vector4(...metres) }, uRock: { value: metres[4] ?? 4.5 }, uClouds: { value: look.clouds },
+    uGreen: { value: paint.green }, uDirt: { value: paint.dirt }, uRoadTint: { value: new THREE.Vector3(...paint.road) },
   };
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -145,7 +112,7 @@ function groundMaterial(textures, metres, splat, burn, box, look) {
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
         varying vec3 vW; varying vec3 vWN;
-        uniform highp sampler2DArray tColour, tDetail; uniform sampler2D tSplat, tBurn; uniform vec4 uBox, uMetres; uniform float uTime, uClouds;
+        uniform highp sampler2DArray tColour, tDetail; uniform sampler2D tSplat, tBurn; uniform vec4 uBox, uMetres; uniform float uTime, uClouds, uRock, uGreen, uDirt; uniform vec3 uRoadTint;
         float gfRough; vec3 gfNormal;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
@@ -164,20 +131,27 @@ function groundMaterial(textures, metres, splat, burn, box, look) {
         float rough1 = vn(gp * 1.7) * 0.6 + vn(gp * 5.3) * 0.4;
         vec3 c0, d0, c1, d1, c2, d2, c3, d3;
         layer(gp, 0.0, uMetres.x, c0, d0); layer(gp, 1.0, uMetres.y, c1, d1); layer(gp, 2.0, uMetres.z, c2, d2); layer(gp, 3.0, uMetres.w, c3, d3);
-        c0 = mix(vec3(dot(c0, vec3(0.3, 0.6, 0.1))), c0, 0.55) * mix(vec3(1.5, 1.75, 1.0), vec3(2.1, 1.85, 1.15), vn(gp * 0.16 + 9.0)); c1 = mix(vec3(dot(c1, vec3(0.33))), c1, 0.75) * 0.62;
+        c0 = mix(c0, mix(vec3(dot(c0, vec3(0.3, 0.6, 0.1))), c0, 0.55) * mix(vec3(1.25, 1.85, 0.95), vec3(1.9, 1.9, 1.0), vn(gp * 0.16 + 9.0)), uGreen); // grass, if the first layer is grass
+        c1 = mix(vec3(dot(c1, vec3(0.33))), c1, 0.75) * uDirt;
         float l0 = dot(c0, vec3(0.33)), l1 = dot(c1, vec3(0.33));
         float wDirt = smoothstep(0.2, 0.85, sp.r + (l1 - l0) * 0.5 + (rough1 - 0.5) * 0.5);
-        float wRoad = smoothstep(0.35, 0.6, sp.g + (rough1 - 0.5) * 0.45);
+        float wRoad = smoothstep(0.35, 0.6, sp.g + (rough1 - 0.5) * 0.45 + (vn(gp * 0.33 + 4.0) - 0.5) * 0.5); // ragged edges, grass creeping in
         float wBurn = smoothstep(0.15, 0.75, burnt + (rough1 - 0.5) * 0.35 * step(0.02, burnt));
         vec3 gc = mix(c0, c1, wDirt); vec3 gd = mix(d0, d1, wDirt);
-        gc = mix(gc, mix(vec3(dot(c2, vec3(0.33))), c2, 0.8) * 1.05, wRoad); gd = mix(gd, d2, wRoad);
+        gc = mix(gc, c2 * uRoadTint, wRoad); // a little darker than the bare scan
+        gd = mix(gd, d2, wRoad);
         float rut = sp.b * wRoad * (0.55 + 0.45 * vn(gp * 3.1));
-        gc *= 1.0 - 0.42 * rut;
+        gc *= 1.0 - 0.25 * rut;
         gc = mix(gc, c3 * 0.42, wBurn * 0.92); gd = mix(gd, d3, wBurn);
         // large patches of darker and paler ground, and the shadows of clouds
         gc *= 0.9 + 0.18 * vn(gp * 0.075 + 3.0);
         float cloud = vn(gp * 0.022 + vec2(uTime * 0.02, uTime * 0.008)) * 0.65 + vn(gp * 0.055 + vec2(uTime * 0.03, 0.0)) * 0.35;
         gc *= 1.0 - uClouds * smoothstep(0.45, 0.75, cloud);
+        // rock on every steep face, mapped from the side so it is not stretched down the cliff
+        float steep = smoothstep(0.42, 0.62, 1.0 - vWN.y + (vn(gp * 0.9) - 0.5) * 0.25);
+        vec2 rp = abs(vWN.x) > abs(vWN.z) ? vec2(-vW.z, vW.y) : vec2(vW.x, vW.y);
+        vec3 c4 = texture(tColour, vec3(rp / uRock, 4.0)).rgb; vec3 d4 = texture(tDetail, vec3(rp / uRock, 4.0)).rgb;
+        gc = mix(gc, c4 * 0.85, steep); gd = mix(gd, d4, steep);
         diffuseColor.rgb = gc;
         gfRough = mix(gd.b, 0.65, rut * 0.5);
         vec2 gn = (gd.rg * 2.0 - 1.0) * 0.8;
@@ -197,20 +171,16 @@ async function skyLight(scene, renderer, file, look) {
 }
 
 export async function buildScenery(scene, renderer, sim, env, mobile) {
+  DIR = env.dir ?? DIR;
   const { map } = sim.game;
   const look = LIGHT[env.lighting];
   const [x0, y0, x1, y1] = map.size;
-  const box = [x0 - MARGIN, y0 - MARGIN, x1 + MARGIN, y1 + MARGIN];
-  const [w, h] = [box[2] - box[0], box[3] - box[1]];
-  const mid = [(x0 + x1) / 2, (y0 + y1) / 2];
-  const roads = roadsOf(map);
   const n = noise(9);
-  const outside = (x, y) => Math.hypot(Math.max(x0 - x, x - x1, 0), Math.max(y0 - y, y - y1, 0));
-  const height = (x, y) => {
-    const out = smooth(2.5, 22, outside(x, y)) * smooth(3.5, 12, lineDistance(roads, x, y));
-    const toCamera = y < y0 ? 0.2 : 1; // nothing may rise between the camera and the field
-    return out * toCamera * (1 + fbm(n, x * 0.06, y * 0.06) * 9) - out * 1.5;
-  };
+  const land = shapeLand(map, n);
+  const box = land.slab;
+  const [w, h] = [box[2] - box[0], box[3] - box[1]];
+  const mid = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+  const { height, roads, outside, water } = land;
 
   await skyLight(scene, renderer, env.sky, look);
   const textures = await Promise.all([layers(env.ground.colour, true), layers(env.ground.detail, false)]);
@@ -224,19 +194,23 @@ export async function buildScenery(scene, renderer, sim, env, mobile) {
   wipe();
   const burn = new THREE.CanvasTexture(scorch);
 
-  const geo = new THREE.PlaneGeometry(w, h, Math.round(w), Math.round(h)).rotateX(-Math.PI / 2);
+  const geo = new THREE.PlaneGeometry(w, h, Math.round(w * 2), Math.round(h * 2)).rotateX(-Math.PI / 2); // fine enough for the cliffs
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setY(i, height(pos.getX(i) + mid[0], -pos.getZ(i) + mid[1]));
   geo.computeVertexNormals();
-  const floor = new THREE.Mesh(geo, groundMaterial(textures, env.ground.metres, paintSplat(box, roads), burn, box, look));
+  const floor = new THREE.Mesh(geo, groundMaterial(textures, env.ground.metres, paintSplat(box, roads, water), burn, box, look, env.paint));
   floor.position.set(mid[0], 0, -mid[1]);
   floor.receiveShadow = true;
   scene.add(floor);
+  const river = buildWater(scene, land.river);
+  const walls = buildWalls(scene, box, height);
+  const falls = buildFalls(scene, land.river, box, WATER);
+  buildBridges(scene, land.bridges);
 
   // two roads may end at the same post
   for (const end of new Map(sim.ends.map((e) => [`${e.x},${e.y}`, e])).values()) {
     const post = new THREE.Mesh(commandPost(), weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })));
-    post.position.set(end.x, 0, -end.y);
+    post.position.set(end.x, height(end.x, end.y), -end.y);
     post.rotation.y = end.yaw;
     post.castShadow = post.receiveShadow = true;
     scene.add(post);
@@ -257,18 +231,18 @@ export async function buildScenery(scene, renderer, sim, env, mobile) {
     return out;
   };
   const gone = new THREE.Matrix4().makeScale(0, 0, 0);
-  async function plant(models, rows, { leaves = false, grass = false, shadow = true, size = null } = {}) {
+  async function plant(models, rows, { leaves = false, grass = false, shadow = true, size = null, scale = 1 } = {}) {
     if (!models?.length) return;
     const loaded = await Promise.all(models.map((m) => gltf.loadAsync(DIR + m.glb)));
     loaded.forEach(({ scene: root }, k) => {
       const mine = rows.filter((_, i) => i % models.length === k);
-      const fit = size ? size / Math.max(models[k].height, models[k].radius * 2) : 1;
+      const fit = (size ? size / Math.max(models[k].height, models[k].radius * 2) : 1) * scale;
       root.updateMatrixWorld(true);
       root.traverse((o) => {
         if (!o.isMesh) return;
         const mat = o.material;
         if (mat.alphaTest > 0 || mat.transparent) {
-          Object.assign(mat, { alphaTest: 0.4, transparent: false, side: THREE.DoubleSide });
+          Object.assign(mat, { alphaTest: grass ? 0.4 : 0.28, transparent: false, side: THREE.DoubleSide }); // fuller crowns
           if (leaves) softLeaves(o.geometry, mat, grass);
           mat.color.multiplyScalar(grass ? 1.5 : 1.15);
         }
@@ -291,16 +265,33 @@ export async function buildScenery(scene, renderer, sim, env, mobile) {
   const post = sim.roads.map((r) => r.at(r.length));
   const clearOfPost = (x, y) => post.every((p) => Math.hypot(x - p.x, y - p.y) > 5.5);
   const less = mobile ? 0.35 : 1;
-  const wild = (x, y) => outside(x, y) > 2.5 && road(x, y) > 4.5;
-  const wood = (x, y) => wild(x, y) && fbm(n, x * 0.08 + 40, y * 0.08) > 0.47 && y > y0;
+  const wilds = less * (env.paint ?? FIELD).nature; // a town has few trees and little grass
+  const dry = (x, y, m = 0.8) => water(x, y) > 2 + m; // river half width + a margin
+  const onSlab = (x, y, m = 2.5) => x > box[0] + m && x < box[2] - m && y > box[1] + m && y < box[3] - m;
+  const wild = (x, y) => outside(x, y) > 2.5 && road(x, y) > 4.5 && dry(x, y, 1.5) && onSlab(x, y);
+  const wood = (x, y) => wild(x, y) && fbm(n, x * 0.07 + 40, y * 0.07) > 0.5 && y > y0; // trees grow in clumps, not sprinkled
+  const grove = (x, y) => (map.woods ?? []).some(([wx, wy, r]) => Math.hypot(x - wx, y - wy) < r - 0.6) && road(x, y) > 3 && dry(x, y);
+  // a second crown, turned and a little apart, so the leaves close up
+  const thick = (list) => list.flatMap(([x, y, yaw, k]) => [[x, y, yaw, k], [x + Math.cos(yaw) * 0.9, y + Math.sin(yaw) * 0.9, yaw + 2.2, k * 0.85]]);
+  const groveSpots = (map.woods ?? []).flatMap(([wx, wy, r]) => spots(Math.round(r * r * 0.75 + 2), grove, [wx - r, wy - r, wx + r, wy + r]));
+  const reeds = (x, y) => water(x, y) > 2.2 && water(x, y) < 3.6 && road(x, y) > 3.5;
   await Promise.all([
-    plant(env.models.tree, spots(Math.round(60 * less), wood), { leaves: true, size: 8 }),
+    plant(env.models.tree, thick(spots(Math.round(55 * wilds), wood)), { leaves: true, size: 6.5 }),
+    plant(env.models.big, thick([...groveSpots, ...spots(Math.round(60 * wilds), (x, y) => wood(x, y) && outside(x, y) > 3 && outside(x, y) < 18)]), { leaves: true, size: 7.5 }),
+    plant(env.models.shrub, spots(Math.round(50 * wilds), grove), { leaves: true, size: 2.2 }),
+    plant(env.models.shrub, spots(Math.round(40 * wilds), reeds), { leaves: true, size: 1.4 }),
+    plant(env.models.grass, spots(Math.round(500 * wilds), reeds), { leaves: true, grass: true, shadow: false, size: 1.1 }),
     plant(env.models.dead, spots(9, (x, y) => wild(x, y) && outside(x, y) < 9)),
-    plant(env.models.shrub, spots(Math.round(110 * less), (x, y) => wild(x, y) || (outside(x, y) === 0 && road(x, y) > 3.4 && rnd() < 0.15 && clearOfPost(x, y))), { leaves: true, size: 1.7 }),
-    plant(env.models.rock, spots(Math.round(60 * less), (x, y) => wild(x, y) || (road(x, y) > 2.6 && road(x, y) < 2.95 && rnd() < 0.2)), { size: 1.1 }),
-    plant(env.models.grass, spots(Math.round(1800 * less), (x, y) => road(x, y) > 2.5 && outside(x, y) < 16 && fbm(n, x * 0.12, y * 0.12 + 20) > 0.4 && clearOfPost(x, y)), { leaves: true, grass: true, shadow: false, size: 0.75 }),
-    plant(env.models.junk, spots(Math.round(34 * less), (x, y) => clearOfPost(x, y) && ((road(x, y) > 2.45 && road(x, y) < 2.9 && outside(x, y) === 0) || (outside(x, y) > 1 && outside(x, y) < 4 && road(x, y) > 4 && rnd() < 0.3)))),
+    plant(env.models.shrub, spots(Math.round(110 * wilds), (x, y) => wild(x, y) || (outside(x, y) === 0 && dry(x, y) && road(x, y) > 3.4 && rnd() < 0.15 && clearOfPost(x, y))), { leaves: true, size: 1.7 }),
+    plant(env.models.rock, spots(Math.round(60 * wilds), (x, y) => wild(x, y) || (dry(x, y, 0) && water(x, y) < 3.4) || (road(x, y) > 2.6 && road(x, y) < 2.95 && rnd() < 0.2)), { size: 1.1 }),
+    plant(env.models.grass, spots(Math.round(1800 * wilds), (x, y) => road(x, y) > 2.5 && dry(x, y, 0.5) && outside(x, y) < 16 && fbm(n, x * 0.12, y * 0.12 + 20) > 0.4 && clearOfPost(x, y)), { leaves: true, grass: true, shadow: false, size: 0.75 }),
+    plant(env.models.car, spots(Math.round(10 * less), (x, y) => clearOfPost(x, y) && dry(x, y) && road(x, y) > 2.7 && road(x, y) < 3.4 && outside(x, y) < 6), { scale: 0.75 }),
+    plant(env.models.junk, spots(Math.round(34 * less / (env.paint ?? FIELD).nature ** 0.5), (x, y) => clearOfPost(x, y) && dry(x, y) && ((road(x, y) > 2.45 && road(x, y) < 2.9 && outside(x, y) === 0) || (outside(x, y) > 1 && outside(x, y) < 4 && road(x, y) > 4 && rnd() < 0.3))), { scale: 0.7 }),
   ]);
+
+  // ---- a town's bombed houses ----
+  const sites = env.ruins ? siteHouses({ houses: env.ruins.houses, circles: map.ruins ?? [], field: map.size, box, road, water, outside, level: height, rnd, most: mobile ? 8 : 20 }) : [];
+  const fires = await buildRuins(scene, gltf, DIR + (env.ruins?.glb ?? ""), sites);
 
   const set = (c, show) => {
     for (const [mesh, i, was] of cells.get(c) ?? []) {
@@ -317,7 +308,7 @@ export async function buildScenery(scene, renderer, sim, env, mobile) {
   quads.visible = false;
   scene.add(quads);
   return {
-    look, height,
+    look, height, groundAt: land.groundAt, floor, walls, slab: box, bridges: land.bridges, roads, outside, fires,
     clearCell: (x, y) => set(key(x, y), false),
     growCell: (x, y) => set(key(x, y), true),
     growAll() {
@@ -337,6 +328,8 @@ export async function buildScenery(scene, renderer, sim, env, mobile) {
     },
     update(dt) {
       clock.value += dt;
+      river.update(dt);
+      falls.update(dt);
     },
     grid(now, show) {
       quads.visible = show;
@@ -345,7 +338,7 @@ export async function buildScenery(scene, renderer, sim, env, mobile) {
       for (let x = x0 + cell / 2; x < x1; x += cell)
         for (let y = y0 + cell / 2; y < y1; y += cell) {
           const [cx, cy] = now.cellAt(x, y);
-          if (!now.whyNot(cx, cy)) quads.setMatrixAt(k++, m4.makeTranslation(cx, 0.06, -cy));
+          if (!now.whyNot(cx, cy)) quads.setMatrixAt(k++, m4.makeTranslation(cx, height(cx, cy) + 0.06, -cy));
         }
       quads.count = k;
       quads.instanceMatrix.needsUpdate = true;

@@ -48,6 +48,8 @@ class FactoryPaths:
     repo_root: Path = field(default_factory=lambda: REPO_ROOT)
     data_root: Path = field(default_factory=_default_data_root)
     apps_root: Path = field(default_factory=_default_apps_root)
+    # bought and downloaded models, effects and sounds (never in git)
+    asset_library: Path = field(default_factory=lambda: _env_path("GF_ASSET_LIBRARY", _default_apps_root() / "asset-library"))
     hf_cache: Path = field(default_factory=lambda: _env_path("HF_HOME", _default_data_root() / "hf_cache"))
 
     # Python runtimes

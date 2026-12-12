@@ -20,6 +20,22 @@ gf gen3d 参考图.png 输出.glb --kind prop
 gf asset-qa 输出.glb                 # 金属物体加 --metallic
 ```
 
+**一次做好几样**：先把每样写成一行 `名字|一句话描述`，放进一个文本文件，让 `gf concepts` 每样画两张（两个随机种子），拼成一张 `sheet.png` 来挑：
+
+```bash
+cat > 清单.txt <<'END'
+# 一行一样：名字|描述
+walker|giant six legged mech spider with a cannon on its back
+hover|heavy hover tank with glowing fans
+END
+gf concepts 清单.txt 概念图目录 --seeds 11,23 --prefix "isolated game asset, three-quarter view, plain light grey background,"
+# 看 概念图目录/sheet.png，每样挑一张：整个物体都在画面里、背景干净、不太细长
+gf gen3d --kind hero_prop 概念图目录/walker_23.png walker.glb   # 一次一个，GPU0
+gf look walker.glb walker_look.png                               # 正面、右、后、左、顶五个方向
+```
+
+**每个生成或转换过的模型都要 `gf look` 看一遍**：有没有缺块、贴图在不在（全白 = 贴图丢了）、正面是不是朝 -y（第一格是正面）、打印的 `size` 米数和 `tris` 对不对。几张图要并排比较就用 `gf sheet 输出.png 图1.png 图2.png ...`。
+
 `gf asset-qa` 必须 PASS。它检查：
 
 | 检查 | 及格线 | 不及格的后果 |

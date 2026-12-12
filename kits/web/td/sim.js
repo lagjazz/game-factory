@@ -1,12 +1,14 @@
 // Tower defence rules without pictures: fixed 60 Hz, deterministic. Do not edit: change game.json instead.
 import { seeded } from "../core/sim.js";
-import { routesOf } from "./route.js";
+import { Route, routesOf } from "./route.js";
+import { bossOf, bossTurn, speedOf, withBoss } from "./boss.js";
 
 export const STEP = 1 / 60;
 export const REFUND = 0.7;
 export const EARLY_PAY = 2; // money per second of rest given up
 const AIR_HEIGHT = 5;
 const ROAD_HALF = 2;
+export const RIVER_HALF = 2;
 const POST_HALF = 4; // the command post at the end of a road
 const AIMED = 0.14; // radians
 const MIN_DAMAGE = 0.15; // the part of a hit that armour can never stop
@@ -36,26 +38,34 @@ const spin = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 export class Td {
   constructor(game, seed = 1) {
     Object.assign(this, { game, random: seeded(seed), routes: routesOf(game.map), time: 0, money: game.money, lives: game.lives });
-    Object.assign(this, { wave: -1, rest: null, queue: [], enemies: [], towers: [], shots: [], strikes: [], strikeReady: 0, result: null, events: [], ids: 0 });
+    Object.assign(this, { wave: -1, rest: null, queue: [], enemies: [], towers: [], shots: [], strikes: [], strikeReady: 0, result: null, events: [], ids: 0, waveSize: 0 });
     this.stats = { kills: 0, leaked: 0, damage: Object.fromEntries(Object.keys(game.towers).map((k) => [k, 0])), built: {} };
     this.roads = Object.entries(this.routes).filter(([k]) => !k.endsWith("/air")).map(([, r]) => r);
     this.ends = this.roads.map((r) => r.at(r.length));
+    this.river = game.map.river ? new Route(game.map.river) : null;
   }
 
   // ---- what the player can do ----
 
+  // enemies of this wave still on the road or still to come
+  get remaining() {
+    return this.queue.length + this.enemies.length;
+  }
   cellAt(x, y) {
     const c = this.game.map.cell;
     return [(Math.floor(x / c) + 0.5) * c, (Math.floor(y / c) + 0.5) * c];
   }
 
   whyNot(x, y) {
-    const { size: [x0, y0, x1, y1], blocked = [], cell } = this.game.map;
+    const { size: [x0, y0, x1, y1], blocked = [], woods = [], ruins = [], cell } = this.game.map;
     if (x < x0 || x > x1 || y < y0 || y > y1) return "outside";
+    if (this.ends.some((e) => Math.hypot(e.x - x, e.y - y) < POST_HALF)) return "blocked"; // the command post and the ground around it
     if (this.roads.some((r) => r.distance(x, y) < ROAD_HALF + cell / 2)) return "road";
+    if (this.river && this.river.distance(x, y) < RIVER_HALF + cell / 2) return "water";
+    if (woods.some(([wx, wy, r]) => Math.hypot(x - wx, y - wy) < r)) return "trees";
+    if (ruins.some(([rx, ry, r]) => Math.hypot(x - rx, y - ry) < r)) return "ruins";
     const h = cell / 2 - 0.01;
     if (blocked.some((b) => x + h > b[0] && x - h < b[2] && y + h > b[1] && y - h < b[3])) return "blocked";
-    if (this.ends.some((e) => Math.hypot(e.x - x, e.y - y) < POST_HALF)) return "blocked";
     if (this.towers.some((t) => t.x === x && t.y === y)) return "taken";
     return null;
   }
@@ -144,9 +154,14 @@ export class Td {
     this.wave += 1;
     this.rest = null;
     const first = Object.keys(this.game.map.roads)[0];
+    let list = [];
     for (const g of this.game.waves[this.wave].groups)
-      for (let i = 0; i < g.count; i++) this.queue.push({ at: this.time + (g.delay ?? 0) + i * g.every, g, road: g.road ?? first });
+      for (let i = 0; i < g.count; i++) list.push({ at: this.time + (g.delay ?? 0) + i * g.every, g, road: g.road ?? first });
+    const boss = bossOf(this.game, this.wave);
+    list = withBoss(list, boss, boss && this.game.enemies[boss.enemy], first);
+    this.queue.push(...list);
     this.queue.sort((a, b) => a.at - b.at);
+    this.waveSize = this.remaining;
     this.events.push({ type: "wave", n: this.wave });
   }
 
@@ -155,8 +170,10 @@ export class Td {
     const hp = Math.round(def.hp * (g.hp ?? 1));
     const route = this.routes[def.air ? `${road}/air` : road];
     const side = (def.lane ?? 0) + (this.random() * 2 - 1) * (def.spread ?? 0.4);
-    const e = { id: ++this.ids, type: g.enemy, def, hp, max: hp, route, d: 0, side, z: def.air ? AIR_HEIGHT : 0, phase: this.random(), ...route.at(0, side) };
+    const e = { id: ++this.ids, type: g.enemy, def, hp, max: hp, route, road, boss: !!g.boss, d: 0, side, z: def.air ? AIR_HEIGHT : 0, phase: this.random(), ...route.at(0, side) };
+    e.model = Array.isArray(def.model) ? def.model[e.id % def.model.length] : def.model; // looks only: no dice, same game
     this.enemies.push(e);
+    if (e.boss) this.events.push({ type: "boss", e });
     return e;
   }
 
@@ -165,7 +182,9 @@ export class Td {
     this.time += STEP;
     this.strikeReady = Math.max(0, this.strikeReady - STEP);
     while (this.queue.length && this.queue[0].at <= this.time) this.spawn(this.queue.shift());
-    for (const e of this.enemies) this.drive(e);
+    const bosses = this.enemies.filter((e) => e.boss && e.hp > 0);
+    for (const b of bosses) bossTurn(this, b, STEP);
+    for (const e of this.enemies) this.drive(e, bosses);
     for (const t of this.towers) this.man(t);
     for (const s of this.shots) this.fly(s);
     for (const s of this.strikes) if ((s.left -= STEP) <= 0) this.bomb(s);
@@ -178,8 +197,8 @@ export class Td {
     return out;
   }
 
-  drive(e) {
-    e.d += e.def.speed * STEP;
+  drive(e, bosses = []) {
+    e.d += speedOf(e, bosses) * STEP;
     Object.assign(e, e.route.at(e.d, e.side));
     if (e.d < e.route.length) return;
     e.left = true;
@@ -195,7 +214,7 @@ export class Td {
       if (e.left || e.hp <= 0 || !canHit(s, e.def)) continue;
       const far = Math.hypot(e.x - t.x, e.y - t.y);
       if (far > s.range || far < s.minRange) continue;
-      const score = t.aim === "strong" ? e.hp * 1000 - (e.route.length - e.d) : t.aim === "near" ? -far : -(e.route.length - e.d) / e.def.speed;
+      const score = t.aim === "strong" ? e.hp * 1000 - (e.route.length - e.d) : t.aim === "near" ? -far : -(e.route.length - e.d); // first: whoever is furthest along the road, fast or slow
       if (score > top) [best, top] = [e, score];
     }
     return best;

@@ -1,7 +1,7 @@
 // Grey-box vehicles and guns made of boxes and cylinders. Forward is +x, up is +y, metres.
 // A model is a list of parts; `role` says how a part moves:
 //   body | turret (turns to aim, around `at`) | barrel (on the turret, kicks back) | rotor (spins flat) | tail (spins upright) | leg
-// A real model (GLB) can replace one later by naming its nodes after the roles.
+// A real model (GLB, see realunits.js) replaces one when the game has it; its nodes are named after the roles.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -79,6 +79,23 @@ export const MODELS = {
     part("tail", [-3.35, 0.55, 0.14], box(C.black, 1.1, 0.1, 0.04), box(C.black, 0.1, 1.1, 0.04)),
   ],
 };
+
+// vehicles that only exist as bought models: the box drawn when the game was built without them
+export const BOX = {
+  technical: "jeep",
+  mrap: "jeep",
+  truck: "jeep",
+  apc: "jeep",
+  rocket_truck: "jeep",
+  heavy_tank: "tank",
+  walker: "tank",
+  hover: "tank",
+  siege: "tank",
+  bomber: "heli",
+  ifv: "tank",
+  aa_tank: "tank",
+};
+export const boxOf = (name) => (MODELS[name] ? name : BOX[name]);
 
 export function commandPost() {
   return mergeGeometries([

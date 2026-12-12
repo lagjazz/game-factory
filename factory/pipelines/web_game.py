@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import shutil
 import subprocess
@@ -12,6 +13,7 @@ from factory.config import PATHS, REPO_ROOT
 from factory.pipelines import web_td
 from factory.workers.char_worker import SPRITE_PRESETS, bake_character
 from factory.workers.td_env import build_td_env
+from factory.workers.td_units import build_td_units
 from factory.workers.web_art import build_art
 from factory.workers.web_env import build_env
 
@@ -63,7 +65,7 @@ def _check_side(game: dict[str, Any]) -> None:
     for g in [*grounds, *level.get("platforms", [])]:
         if len(g) != 3 or g[0] >= g[1]:
             raise GameSpecError(f"level.ground/platforms entry {g} must be [x0, x1, top] with x0 < x1")
-    for a, b in zip(grounds, grounds[1:]):
+    for a, b in itertools.pairwise(grounds):
         if b[0] - a[1] > 3.2:
             raise GameSpecError(f"gap from {a[1]} to {b[0]} is {b[0] - a[1]:.1f} m; the hero can jump 3.2 m")
         if b[2] - a[2] > 1.7:
@@ -214,7 +216,7 @@ def sync_kit(project: Path) -> None:
 
 
 def _run_vite(project: Path) -> None:
-    run = subprocess.run([str(WEBKIT / "node_modules/.bin/vite"), "build", "--logLevel", "warn"], cwd=project, capture_output=True, text=True, timeout=300)
+    run = subprocess.run([str(WEBKIT / "node_modules/.bin/vite"), "build", "--logLevel", "warn"], cwd=project, capture_output=True, text=True, timeout=300, check=False)
     if run.returncode != 0:
         raise RuntimeError(f"vite build failed:\n{(run.stdout + run.stderr)[-2500:]}")
 
@@ -256,7 +258,9 @@ def build_game(project: Path) -> dict[str, Any]:
     if game["kind"] == "2d":
         out["art"] = build_art(game.get("art", {}), project / "art", assets / "art")
     elif tower_defence:
-        build_td_env(game["map"].get("theme", "field"), game.get("lighting", "day"), assets / "env")
+        for i, level in enumerate(web_td.level_games(game)):  # each level its own ground, sky and plants
+            build_td_env(level["map"].get("theme", "field"), level.get("lighting", "day"), assets / "env" / str(i))
+        report["real_models"] = sorted(build_td_units(web_td.enemy_models(game), assets / "units"))
     else:
         scene = _load_ref(game["scene"], project)
         scene = {"level": "/Game/web", "cameras": {"a": {"at": [0, -20, 2], "look": [0, 0, 2]}}, "pieces": [], **scene}

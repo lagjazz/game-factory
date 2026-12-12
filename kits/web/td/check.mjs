@@ -10,21 +10,32 @@ const load = (p) => import(pathToFileURL(join(project, "src/td", p)).href);
 mkdirSync(shots, { recursive: true });
 const problems = [];
 const notes = [];
-const game = JSON.parse(readFileSync(join(project, "public/assets/game.json"), "utf8"));
+const whole = JSON.parse(readFileSync(join(project, "public/assets/game.json"), "utf8"));
+const { levelCount, levelOf } = await load("levels.js");
+const game = levelOf(whole, 1);
 
-// ---- 1. is it fair? ----
-async function playHeadless() {
+// ---- 1. is it fair? ---- (each level on its own; problems of a later level say which)
+async function playHeadless(game, tag = "") {
+  const problems = [];
+  const notes = [];
   const { Td } = await load("sim.js");
   const { makeBot } = await load("bots.js");
   const play = (name, seed, only) => {
     const s = new Td(game, seed);
     const bot = makeBot(name, seed, only);
     const left = []; // lives at the end of each wave
-    while (!s.result && s.time < 2400) (bot(s), s.step(), (left[Math.max(0, s.wave)] = s.lives));
-    s.left = left;
+    const reach = []; // how far along its road the furthest enemy of each wave got, 0..1
+    for (let k = 0; !s.result && s.time < 2400; k++) {
+      bot(s);
+      s.step();
+      const w = Math.max(0, s.wave);
+      left[w] = s.lives;
+      if (k % 15 === 0) for (const e of s.enemies) reach[w] = Math.max(reach[w] ?? 0, Math.min(1, e.d / e.route.length));
+    }
+    Object.assign(s, { left, reach });
     return s;
   };
-  const brief = (s) => ({ result: s.result ?? "never ended", wave: s.wave + 1, lives: s.lives, lives_after_each_wave: s.left.join(" "), seconds: Math.round(s.time), damage: Object.fromEntries(Object.entries(s.stats.damage).map(([k, v]) => [k, Math.round(v)])) });
+  const brief = (s) => ({ result: s.result ?? "never ended", wave: s.wave + 1, lives: s.lives, lives_after_each_wave: s.left.join(" "), reach_each_wave: Array.from(s.reach, (r) => `${Math.round((r ?? 0) * 100)}%`).join(" "), seconds: Math.round(s.time), damage: Object.fromEntries(Object.entries(s.stats.damage).map(([k, v]) => [k, Math.round(v)])) });
   const smart = [1, 2, 3].map((seed) => play("smart", seed)).map(brief);
   const novice = [1, 2, 3].map((seed) => play("novice", seed)).map(brief);
   const one = Object.fromEntries(Object.keys(game.towers).map((k) => [k, brief(play("smart", 1, k))]));
@@ -37,13 +48,20 @@ async function playHeadless() {
     if (share < 0.02) problems.push(`towers.${k} is never worth buying (${(share * 100).toFixed(1)}% of all damage): lower its cost or raise its damage, or add enemies only it can stop`);
   }
   if (novice.every((r) => r.wave < 3)) problems.push("the first waves are too hard for a beginner: none reached wave 3");
+  // lives alone hide it when every enemy dies at the start of the road: that is boring, not tense
+  const reached = (w) => Math.min(...smart.map((r) => Number(r.reach_each_wave.split(" ")[w]?.replace("%", "") ?? 100)));
+  const early = game.waves.slice(1, -1).map((_, i) => i + 1).filter((w) => reached(w) < 45);
+  if (early.length) notes.push(`too easy early: in wave ${early.map((w) => w + 1).join(", ")} no enemy gets even halfway (reach_each_wave); raise their hp: gf td-waves PROJECT --waves N --hp 1.5`);
   if (novice.every((r) => r.result === "win")) notes.push("too easy: building at random wins");
   else if (smart.every((r) => r.lives === game.lives)) notes.push("easy: a good player loses no life; strengthen the last waves if it should be tense");
+  outer.problems.push(...problems.map((p) => tag + p));
+  outer.notes.push(...notes.map((p) => tag + p));
   return { smart, novice, one };
 }
+const outer = { problems, notes };
 
 // ---- 2. does it run in a real browser? ----
-async function playInBrowser(site) {
+async function playInBrowser(site, games) {
   const { chromium } = await import("playwright");
   const server = await serve(join(project, "dist"));
   const url = `http://127.0.0.1:${server.address().port}/`;
@@ -102,11 +120,14 @@ async function playInBrowser(site) {
     await errors(a);
     await a.close();
 
-    // a whole war, three times as fast
-    const b = await open(desktop, "?bot=1&speed=3");
+    // a whole war, fast: long wars of many enemies run faster, so the check still ends in minutes
+    const longest = Math.max(...games.smart.map((r) => r.seconds));
+    const speed = Math.min(8, Math.max(3, Math.ceil(longest / 300)));
+    const allowed = Math.max(240000, (longest / speed) * 1000 * 2); // the browser may run at half speed under load
+    const b = await open(desktop, `?bot=1&speed=${speed}`);
     const last = game.waves.length - 1;
     for (const [name, wave, wait] of [["early", Math.min(1, last), 5000], ["middle", Math.floor(last / 2), 4000], ["late", last, 5000]]) {
-      await b.waitForFunction((w) => __gf.sim.wave >= w || __gf.results.length, wave, { timeout: 240000 });
+      await b.waitForFunction((w) => __gf.sim.wave >= w || __gf.results.length, wave, { timeout: allowed });
       await b.waitForTimeout(wait);
       await shot(b, name);
     }
@@ -116,15 +137,27 @@ async function playInBrowser(site) {
     await errors(b);
     await b.close();
 
-    const c = await open(desktop, "?bot=1&stress=200");
+    const c = await open(desktop, "?bot=1&stress=400");
     await c.waitForTimeout(3000);
-    out.fps_200_enemies = await fps(c, 4000);
+    out.fps_400_enemies = await fps(c, 4000);
     out.draws = await c.evaluate(() => __gf.view.renderer.info.render.calls);
     out.triangles = await c.evaluate(() => __gf.view.renderer.info.render.triangles);
     await shot(c, "stress");
-    if (out.fps_200_enemies < 45) problems.push(`${out.fps_200_enemies} fps with 200 enemies; needs 45`);
+    if (out.fps_400_enemies < 45) problems.push(`${out.fps_400_enemies} fps with 400 enemies; needs 45`);
     await errors(c);
     await c.close();
+
+    for (let n = 2; n <= levelCount(whole); n++) {
+      const l = await open(desktop, `?bot=1&speed=3&level=${n}`);
+      if ((await l.evaluate(() => __gf.level)) !== n) problems.push(`?level=${n} did not open level ${n}`);
+      await l.waitForFunction(() => __gf.sim.wave >= 1 || __gf.results.length, null, { timeout: 240000 }).catch(() => problems.push(`level ${n}: the bots never reached wave 2`));
+      await l.waitForTimeout(4000);
+      await shot(l, `level_${n}`);
+      out[`fps_level_${n}`] = await fps(l, 4000);
+      if (out[`fps_level_${n}`] < 45) problems.push(`level ${n}: ${out[`fps_level_${n}`]} fps; needs 45`);
+      await errors(l);
+      await l.close();
+    }
 
     for (const [name, viewport] of [["phone", { width: 844, height: 390 }], ["phone_upright", { width: 390, height: 844 }]]) {
       const m = await open({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }, "");
@@ -164,6 +197,11 @@ async function freeCell() {
   return best[1];
 }
 
-const games = await playHeadless();
-const browser = quick ? "not tested: run without --quick before you call it done" : await playInBrowser(await freeCell());
-console.log(JSON.stringify({ games, browser, shots, notes, problems: [...new Set(problems)], ok: problems.length === 0 }));
+const games = await playHeadless(game);
+const later = [];
+for (let n = 2; n <= levelCount(whole); n++) {
+  const g = levelOf(whole, n);
+  later.push({ level: n, title: g.title, ...(await playHeadless(g, `level ${n} (${g.title}): `)) });
+}
+const browser = quick ? "not tested: run without --quick before you call it done" : await playInBrowser(await freeCell(), games);
+console.log(JSON.stringify({ games, later_levels: later, browser, shots, notes, problems: [...new Set(problems)], ok: problems.length === 0 }));

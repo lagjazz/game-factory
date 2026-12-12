@@ -102,3 +102,37 @@ def test_the_spec_checker_knows_every_theme():
     from factory.pipelines import web_td
 
     assert set(web_td.THEMES) == set(td_env.THEMES)
+
+
+def test_a_city_brings_its_ruined_houses(tmp_path, monkeypatch):
+    picture = tmp_path / "p.png"
+    Image.new("RGB", (8, 8), (90, 80, 70)).save(picture)
+    (tmp_path / "x.hdr").write_bytes(b"hdr")
+    monkeypatch.setattr(td_env, "TILE", 8)
+    monkeypatch.setattr(td_env.poly, "download_texture_set", lambda asset, res: {"maps": {k: str(picture) for k in ("diff", "nor", "arm")}})
+    monkeypatch.setattr(td_env.poly, "download", lambda asset, res: {"file": str(tmp_path / "x.hdr")})
+    monkeypatch.setattr(td_env, "_models", lambda ids, out: [])
+    monkeypatch.setattr(td_env.flipbook_worker, "bake_all", lambda out: {})
+    monkeypatch.setattr(td_env, "build_ruins", lambda out: [{"name": "house_0", "w": 8, "d": 6, "height": 9}])
+    env = td_env.build_td_env("city", "night", tmp_path / "env")
+    assert env["ruins"] == {"glb": "ruins.glb", "houses": [{"name": "house_0", "w": 8, "d": 6, "height": 9}]}
+    assert env["paint"]["green"] == 0
+    monkeypatch.setattr(td_env, "ruins_key", lambda: "other houses")
+    calls = []
+    monkeypatch.setattr(td_env, "build_ruins", lambda out: calls.append(1) or [{"name": "house_apartment", "w": 10, "d": 8, "height": 12}])
+    again = td_env.build_td_env("city", "night", tmp_path / "env")
+    assert calls and again["ruins"]["houses"][0]["name"] == "house_apartment"  # new houses in the library: built again
+    field = td_env.build_td_env("field", "day", tmp_path / "env2")
+    assert "ruins" not in field and field["paint"]["green"] == 1
+
+
+def test_a_prop_in_parts_brings_its_body_not_its_wheels(tmp_path, monkeypatch):
+    parts = [tmp_path / f"{n}.glb" for n in ("covered_car_wheel_01", "covered_car_wheel_02", "covered_car")]
+    for p in parts:
+        p.write_bytes(b"glb")
+    monkeypatch.setattr(td_env.poly, "download", lambda i, r: {"file": str(tmp_path / "x.gltf")})
+    monkeypatch.setattr(td_env, "prepare_model", lambda p: [{"file": str(f)} for f in parts])
+    monkeypatch.setattr(td_env, "web_model", lambda p: {"file": str(p), "tris": 10, "height": 1.3, "radius": 2.2})
+    (tmp_path / "out").mkdir()
+    found = td_env._models(["covered_car"], tmp_path / "out")
+    assert [m["glb"] for m in found] == ["covered_car.glb"]

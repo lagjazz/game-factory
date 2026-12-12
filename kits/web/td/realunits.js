@@ -1,0 +1,49 @@
+// Bought models (GLB) made by the factory (factory/workers/td_units.py): one top node per moving part,
+// named after its role (body, turret, barrel, rotor, tail, leg_1 ...), its position is where it turns.
+import * as THREE from "three";
+import { gltf } from "../three/environment.js";
+
+export const roleOf = (node) => node.split(/[_.]/)[0];
+// which of `steps` baked walk frames to show at a stride angle (radians: a full turn is one stride)
+export const stepOf = (stride, steps) => Math.floor((((stride / (2 * Math.PI)) % 1) + 1) % 1 * steps) % steps;
+
+// a node is one mesh or a group of meshes (one per material); each becomes its own instanced part
+export function partsOf(scene, dress) {
+  const parts = [];
+  for (const node of scene.children) {
+    const at = node.position.toArray();
+    node.traverse((m) => {
+      if (!m.isMesh) return;
+      const geo = m.geometry.clone();
+      if (m !== node) geo.applyMatrix4(m.matrix);
+      const role = roleOf(node.name);
+      parts.push({ role, at, geo, material: dress(m.material), ...(role === "frame" && { step: Number(node.name.split(/[_.]/)[1]) }) });
+    });
+  }
+  const steps = new Set(parts.filter((p) => p.role === "frame").map((p) => p.step)).size;
+  for (const p of parts) if (p.role === "frame") p.steps = steps;
+  return parts;
+}
+
+// {name: parts}; a game built without the asset library has no units.json and keeps its box models
+export async function loadUnits(dir, dress) {
+  const list = await fetch(dir + "units.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  const out = {};
+  await Promise.all(Object.entries(list).map(async ([name, file]) => {
+    out[name] = partsOf((await gltf.loadAsync(dir + file)).scene, dress);
+  }));
+  return out;
+}
+
+// bought paint is too clean and too shiny for this light
+export function dressWith(weathered) {
+  const made = new Map();
+  return (m) => {
+    if (!made.has(m)) {
+      const mat = new THREE.MeshStandardMaterial({ map: m.map, color: m.map ? 0xffffff : m.color, roughness: 0.72, metalness: 0.15, emissive: m.emissive, emissiveIntensity: m.emissiveIntensity * 3 }); // our bosses glow
+      if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
+      made.set(m, weathered(mat, { camo: false }));
+    }
+    return made.get(m);
+  };
+}

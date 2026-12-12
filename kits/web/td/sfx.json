@@ -5,7 +5,6 @@
   {"id": "flak_fire", "prompt": "one shot of an anti-aircraft autocannon, hard punchy bang, outdoors", "seconds": 0.5, "variants": 4},
   {"id": "explosion_big", "prompt": "a big military explosion, deep bass boom with debris falling, outdoors", "seconds": 2.2, "variants": 4},
   {"id": "build_clank", "prompt": "heavy metal machinery being set down on concrete, solid clank with a ratchet click", "seconds": 0.9, "variants": 3},
-  {"id": "alarm_horn", "prompt": "a military base warning horn, one short low blast", "seconds": 1.5, "variants": 1},
   {"id": "ui_deny", "prompt": "a short low electronic error buzz, user interface", "seconds": 0.4, "variants": 1},
   {"id": "battle_far", "prompt": "distant artillery bombardment rumbling far away beyond the hills, muffled low booms", "seconds": 4.0, "variants": 4},
   {"id": "tank_engine", "prompt": "a heavy diesel tank engine running steadily with clattering caterpillar tracks, constant, no music", "seconds": 6.0, "variants": 1},

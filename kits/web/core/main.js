@@ -61,7 +61,7 @@ async function main() {
       if (e.f !== sim.player) sound.play("cry", 0.35, pan);
     }
     if (e.type === "dodge") sound.play("dodge", 0.5, pan);
-    if (e.type === "wave" && e.n > 0) hud.banner(`第 ${e.n + 1} 波`);
+    if (e.type === "wave" && e.n > 0) hud.banner(`Wave ${e.n + 1}`);
     if (e.type === "win" || e.type === "lose") finish(e.type);
   };
   const finish = (result) => {

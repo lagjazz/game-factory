@@ -74,6 +74,12 @@ flowchart TD
   - Seamless looping BGM via ComfyUI `ACE-Step 1.5 Turbo` (`-20 LUFS`) and punchy weapon/vocal/footstep foley via `Stable Audio Open 1.0` (`-14 LUFS`, auto silence trim).
 - **WF-08 / WF-09 — AAA Combat Juice Starter Kits (Godot 4.7 3D ARPG + 2D Action + HTML5 Mobile)**
   - Pre-wired with tiered hitstop (`85ms` / `115ms` / `155ms` / `190ms`), heavy-attack BGM pre-ducking (`-14 dB`), physical recoil tilt + squash-and-stretch, decaying knockback skid, real-time Catmull-Rom 3D blade ribbon trails, `180ms` input buffering, pentatonic combo pitch escalation, directional hit vignette + low-pass ear-ringing muffle, 1-HP clutch shield, ground danger ring telegraphs + 1.5s punish crit windows, floating 3D damage numbers, and mobile touch virtual joystick HUD.
+- **Browser games & tower defence (`gf web-new` / `gf web-build` / `gf web-check`)**
+  - 2D, 2.5D and browser 3D games built on three.js from one `game.json`; `--kind td` makes a top-down modern-war tower defence with scanned ground, AI-generated bosses, recorded sounds and simulated smoke.
+  - Several levels in one game (`levels`), each with its own theme (`field` or `city`), lighting, map and waves; winning opens the next level, and a perfect win (no life lost) earns a gold star, fireworks and more money for the next level.
+  - City levels are lined with ruined buildings made by image→3D (`gf concepts` → `gf gen3d` → `gf look`), shrunk to fit their sites; procedural ruins stand in when none are in the library.
+  - Bots play every level headlessly before anyone looks at it: `gf web-check` reports lives and how far enemies get in each wave (`reach_each_wave`), and fails a level that is too hard, too easy or has a tower nobody needs. Balance with `gf td-waves` and `gf td-enemies`; look at any level and wave with `gf web-shot`.
+  - Camera: drag to pan, right-drag (or two-finger twist) to turn and tilt, wheel or pinch to zoom.
 - **Unreal Engine 5.8 Headless & Native GPU Vulkan MCP (`factory/mcp/ue5_mcp_server.py`)**
   - Built-in stdio MCP server (`ue5_health_and_memory`, `ue5_import_glb`, `ue5_run_python`, `ue5_list_content`) with live RAM OOM guard and native Linux Vulkan SM6 + Lumen offscreen rendering.
 
@@ -110,6 +116,14 @@ gf doctor
 | `gf anim-pack rigged.glb animated.glb` | WF-05 | World-space retarget commercial-safe Mixamo clips + gear sockets onto a rigged GLB |
 | `gf bgm "<tags>" arena_bgm.ogg --seconds 20` | WF-06 | Generate seamless looping `-20 LUFS` BGM via ACE-Step 1.5 Turbo |
 | `gf sfx "<prompt>" hit.wav --seconds 1.4` | WF-06 | Generate `-14 LUFS` weapon/vocal/foley SFX via Stable Audio Open 1.0 |
+| `gf web-new <dir> --kind td` | Web | Start a browser tower defence (guide 17); `gf web-build` / `gf web-serve --lan` to play it |
+| `gf web-check <dir> [--quick]` | Web gate | Bots play every level; browser checks for errors, fps and screenshots; exit 1 on a problem |
+| `gf web-shot <dir> out.png --level 2 --wave 3 [--boss \| --at x,y] [--turn 90] [--end perfect]` | Web | Picture of a level and wave, a boss, a point, a turned view, or the end screen |
+| `gf td-waves <dir> --waves 2-5 --hp 1.2 [--at-least 200]` | Balance | Scale hp, counts, spacing and bosses of chosen waves (`game.json.bak` keeps the old one) |
+| `gf td-enemies <dir> --names soldier,jeep --bounty 0.5` | Balance | Change kinds of enemy for every level |
+| `gf concepts list.txt out_dir --seeds 11,23` | WF-01 | Two concept pictures for each `name\|description` line, on one contact sheet |
+| `gf look model.glb look.png` | QA | Front, right, back, left and top renders of a model, with its size and triangle count |
+| `gf sheet out.png a.png b.png ...` | QA | Pictures side by side, labelled, to compare |
 | `gf ue5-verify <id> asset.glb` | Gate 3 | Headless UE 5.8 GLB import & `.uasset` audit |
 | `gf supervise <project_id> "<pitch>"` | Orchestrator | Supervised local LLM vertical slice build + Gate 4 QA + VLM critic |
 | `gf audit <project_dir> --release` | Gate 6 | Enforce schemas, Gate 4 proof, and strict `commercial_safe` license gate |
@@ -134,12 +148,14 @@ game-factory/
 │   ├── utils/comfy_client.py     # Standalone ComfyUI HTTP client
 │   └── workers/                  # 2D, 3D gen, mesh repair/retopo, Blender bake, rig, anim, audio, VFX
 ├── kits/
+│   ├── web/                      # three.js browser game kits: core + td (tower defence), with vitest tests
 │   ├── godot-3d-arpg/            # Playable 3D ARPG Starter Kit (Desktop + Mobile HTML5 + Gate 4 QA)
 │   ├── godot-2d-action/          # Playable 2D Action Starter Kit + Gate 4-2D QA
 │   └── godot-3d-showcase/        # Asset inspection turntable scene
 ├── schemas/                      # Strict JSON Schemas (`asset_spec`, `skills`)
 ├── examples/                     # Example AssetSpec JSON configs
 └── docs/                         # Architecture, benchmarks, VFX & Combat Juice specs
+    └── guides/                   # Step-by-step guides a local LLM follows (`gf guide 00` first)
 ```
 
 ---

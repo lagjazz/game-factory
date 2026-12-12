@@ -16,19 +16,33 @@ from PIL import Image
 from factory.workers import flipbook_worker
 from factory.workers import polyhaven_worker as poly
 from factory.workers.model_prep_worker import prepare_model
+from factory.workers.td_ruins import build_ruins
+from factory.workers.td_ruins import recipe_key as ruins_key
 from factory.workers.web_env import web_model
 
 TILE = 1024
-SKIES = {"day": "kloofendal_48d_partly_cloudy_puresky", "dusk": "belfast_sunset_puresky", "night": "kloppenheim_02_puresky"}
+SKIES = {"day": "kloofendal_48d_partly_cloudy_puresky", "dusk": "belfast_sunset_puresky", "night": "kloppenheim_02_puresky", "battle": "belfast_sunset_puresky"}
 # order matters: the ground shader knows the layers by number; metres = size of one tile in the game
-LAYERS = ("grass", "dirt", "road", "burnt")
+LAYERS = ("grass", "dirt", "road", "burnt", "rock")
 THEMES: dict[str, dict[str, Any]] = {
     "field": {
-        "ground": {"grass": ("sparse_grass", 3.2), "dirt": ("brown_mud_dry", 2.9), "road": ("forest_ground_04", 3.2), "burnt": ("burned_ground_01", 2.6)},
+        "ground": {"grass": ("sparse_grass", 3.2), "dirt": ("brown_mud_dry", 2.9), "road": ("cobblestone_floor_08", 2.6), "burnt": ("burned_ground_01", 2.6), "rock": ("rock_wall_08", 4.5)},
         "models": {
-            "tree": ["tree_small_02"], "dead": ["dead_tree_trunk", "tree_stump_01"], "grass": ["grass_medium_01"], "shrub": ["shrub_01", "shrub_04"], "rock": ["rock_moss_set_01"],
+            "tree": ["tree_small_02"], "big": ["island_tree_01", "island_tree_02"], "dead": ["dead_tree_trunk", "tree_stump_01"], "grass": ["grass_medium_01"], "shrub": ["shrub_01", "shrub_04"], "rock": ["rock_moss_set_01"],
             "junk": ["concrete_road_barrier", "barrel_03", "old_tyre"],
         },
+        # how the ground shader treats the layers: green = tint the first layer like grass; dirt and road = colour factors; nature = share of plants
+        "paint": {"green": 1, "dirt": 0.62, "road": [0.74, 0.71, 0.68], "nature": 1},
+    },
+    "city": {  # a bombed town: cracked asphalt, concrete yards, heaps of brick; ruined houses from td_ruins
+        "ground": {"grass": ("rubble", 3.4), "dirt": ("brick_gravel", 2.4), "road": ("asphalt_02", 3.2), "burnt": ("burned_ground_01", 2.6), "rock": ("rough_block_wall", 3.0)},
+        "models": {
+            "tree": ["tree_small_02"], "big": [], "dead": ["dead_tree_trunk"], "grass": ["grass_medium_01"], "shrub": ["shrub_01"], "rock": [],
+            "junk": ["concrete_road_barrier", "concrete_road_barrier_02", "barrel_03", "old_tyre", "metal_trash_can", "trashbag", "wooden_military_crate"],
+            "car": ["covered_car"],
+        },
+        "paint": {"green": 0, "dirt": 0.85, "road": [0.6, 0.6, 0.64], "nature": 0.25},  # dark asphalt on pale dust
+        "ruins": True,
     },
 }
 
@@ -58,7 +72,8 @@ def _models(ids: list[str], out: Path) -> list[dict[str, Any]]:
     for asset in ids:
         parts = [Path(p["file"]) for p in prepare_model(Path(poly.download(asset, "1k")["file"]))]
         small = [p for p in parts if p.stat().st_size < MAX_TREE_MB << 20] or sorted(parts, key=lambda p: p.stat().st_size)[:1]
-        for p in small[:2 if asset != "rock_moss_set_01" else 3]:
+        body = [p for p in small if p.stem == asset]  # a prop in parts (car and wheels, can and lid): its main part only
+        for p in body or small[:2 if asset != "rock_moss_set_01" else 3]:
             m = web_model(p)
             shutil.copy2(m["file"], out / Path(m["file"]).name)
             found.append({"glb": Path(m["file"]).name, "id": asset, **{k: m[k] for k in ("tris", "height", "radius")}})
@@ -71,7 +86,8 @@ def build_td_env(theme: str, lighting: str, out: Path) -> dict[str, Any]:
         raise ThemeError(f"map.theme must be one of: {', '.join(THEMES)}")
     spec = THEMES[theme]
     code = Path(__file__).read_text(encoding="utf-8") + Path(flipbook_worker.__file__).read_text(encoding="utf-8")
-    key = hashlib.sha256(json.dumps([theme, lighting, code]).encode()).hexdigest()[:16]
+    houses = ruins_key() if spec.get("ruins") else ""  # the houses change when pictures are added to the library
+    key = hashlib.sha256(json.dumps([theme, lighting, code, houses]).encode()).hexdigest()[:16]
     manifest = out / "env.json"
     if manifest.exists() and json.loads(manifest.read_text(encoding="utf-8")).get("key") == key:
         return json.loads(manifest.read_text(encoding="utf-8"))
@@ -84,6 +100,9 @@ def build_td_env(theme: str, lighting: str, out: Path) -> dict[str, Any]:
         "ground": {**ground_sheets(sets, out), "metres": [spec["ground"][name][1] for name in LAYERS]},
         "models": {name: _models(ids, out) for name, ids in spec["models"].items()},
         "flipbooks": flipbook_worker.bake_all(out),
+        "paint": spec["paint"],
     }
+    if spec.get("ruins"):
+        env["ruins"] = {"glb": "ruins.glb", "houses": build_ruins(out)}
     manifest.write_text(json.dumps(env), encoding="utf-8")
     return env

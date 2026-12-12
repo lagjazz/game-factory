@@ -1,8 +1,8 @@
 // Health bars, damage numbers, title and end screens. Plain DOM over the canvas.
 const HELP = {
-  "2d": "A / D 移动　空格 跳跃　J 攻击（连按三连击）　K 重击　L 闪避",
-  "2.5d": "WASD 移动　J / 左键 攻击　K / 右键 重击　空格 闪避",
-  "3d": "WASD 移动　鼠标 转视角　左键 攻击　右键 重击　空格 闪避",
+  "2d": "A / D move  Space jump  J attack (three in a row for a combo)  K heavy  L dodge",
+  "2.5d": "WASD move  J / left click attack  K / right click heavy  Space dodge",
+  "3d": "WASD move  mouse look  left click attack  right click heavy  Space dodge",
 };
 
 export class Hud {
@@ -16,7 +16,7 @@ export class Hud {
     this.screen = this.q(".screen");
     this.title = game.title;
     this.intro = game.intro ?? "";
-    this.help = matchMedia("(pointer: coarse)").matches ? "左边摇杆移动，右边按钮战斗" : HELP[game.kind];
+    this.help = matchMedia("(pointer: coarse)").matches ? "Left stick moves, right buttons fight" : HELP[game.kind];
     document.title = game.title;
   }
   show(title, text, go) {
@@ -37,11 +37,11 @@ export class Hud {
     });
   }
   start() {
-    return this.show(this.title, [this.intro, this.help].filter(Boolean).join("\n"), "按任意键开始");
+    return this.show(this.title, [this.intro, this.help].filter(Boolean).join("\n"), "Press any key to start");
   }
   end(result) {
     const win = result === "win";
-    return this.show(win ? "胜利" : "你倒下了", win ? "" : "再试一次，注意敌人抬手时闪避", "按任意键再来");
+    return this.show(win ? "Victory" : "You fell", win ? "" : "Try again: dodge when an enemy raises its weapon", "Press any key to play again");
   }
   banner(text) {
     const b = this.q(".banner");
@@ -78,7 +78,7 @@ export class Hud {
     const left = sim.total - sim.stats.kills;
     if (left !== this.count) {
       this.count = left;
-      this.q(".left").textContent = left > 0 ? `敌人 ${left}` : sim.world.side ? "向右前进" : "";
+      this.q(".left").textContent = left > 0 ? `Enemies ${left}` : sim.world.side ? "Go right" : "";
     }
     for (const f of sim.fighters) {
       if (f.team !== "enemy") continue;

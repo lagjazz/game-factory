@@ -1,14 +1,15 @@
 // Draws hundreds of vehicles: every part of a model is one instanced mesh.
 import * as THREE from "three";
-import { MODELS } from "./models.js";
+import { MODELS, boxOf } from "./models.js";
+import { stepOf } from "./realunits.js";
 
-const MAX = 512;
+const MAX = 1024;
 const UP = new THREE.Vector3(0, 1, 0);
 const SIDE = new THREE.Vector3(0, 0, 1);
 const white = new THREE.Color(1, 1, 1);
 
 // paint is never clean: camouflage, mud from below, dust from above, scratches
-export function weathered(mat) {
+export function weathered(mat, { camo = true } = {}) {
   mat.onBeforeCompile = (s) => {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vP, vN0;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvP = position; vN0 = normal;");
     s.fragmentShader = s.fragmentShader
@@ -22,7 +23,7 @@ export function weathered(mat) {
       .replace("#include <color_fragment>", `#include <color_fragment>
         float fine = n3(vP * 31.0 + 5.0) * 0.6 + n3(vP * 83.0) * 0.4;
         float camo = n3(vP * vec3(2.3, 3.5, 3.1) + 11.0) + (fine - 0.5) * 0.12;
-        float painted = smoothstep(0.02, 0.06, diffuseColor.g);
+        float painted = ${camo ? "smoothstep(0.02, 0.06, diffuseColor.g)" : "0.0"};
         diffuseColor.rgb *= mix(1.0, mix(0.5, 0.78, smoothstep(0.5, 0.53, camo)), painted);
         grime = smoothstep(0.75, 0.0, vP.y + (n3(vP * 6.0) - 0.5) * 0.7);
         float dust = smoothstep(0.3, 1.0, vN0.y) * smoothstep(0.3, 0.8, n3(vP * 4.0 + 2.0)) * 0.45;
@@ -34,7 +35,8 @@ export function weathered(mat) {
   return mat;
 }
 
-export function makeUnits(scene) {
+// real: {name: parts} from realunits.js; everything else is drawn with the box models
+export function makeUnits(scene, real = {}) {
   const material = weathered(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.3 }));
   const kinds = {};
   const m = { base: new THREE.Matrix4(), part: new THREE.Matrix4(), out: new THREE.Matrix4() };
@@ -43,9 +45,10 @@ export function makeUnits(scene) {
   const one = new THREE.Vector3(1, 1, 1);
 
   const kind = (name) => (kinds[name] ??= (() => {
-    if (!MODELS[name]) throw new Error(`no model ${name}; have: ${Object.keys(MODELS).join(", ")}`);
-    return MODELS[name]().map((p) => {
-      const mesh = new THREE.InstancedMesh(p.geo, material, MAX);
+    const box = boxOf(name);
+    if (!real[name] && !box) throw new Error(`no model ${name}; have: ${Object.keys(MODELS).join(", ")}`);
+    return (real[name] ?? MODELS[box]()).map((p) => {
+      const mesh = new THREE.InstancedMesh(p.geo, p.material ?? material, MAX);
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.frustumCulled = false;
       mesh.count = 0;
@@ -68,6 +71,7 @@ export function makeUnits(scene) {
       for (const p of kind(name)) {
         const i = p.mesh.count;
         if (i >= MAX) return;
+        if (p.role === "frame" && p.step !== stepOf(pose.stride ?? 0, p.steps)) continue; // one step of the walk at a time
         const turns = p.role === "turret" || p.role === "barrel";
         if (turns) q.setFromAxisAngle(UP, (pose.aim ?? pose.yaw) - pose.yaw);
         else if (p.role === "rotor") q.setFromAxisAngle(UP, (pose.spin ?? 0) * 22);

@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.table import Table
 
 from cli.asset_commands import COMMANDS as ASSET_COMMANDS
+from cli.look_commands import COMMANDS as LOOK_COMMANDS
 from cli.ue5_commands import COMMANDS as UE5_COMMANDS
 from cli.web_commands import COMMANDS as WEB_COMMANDS
 from factory.adapters.godot_adapter import verify_glb_in_godot
@@ -25,7 +26,11 @@ from factory.qa.visual_critic import critique_render
 from factory.scheduler.gpu_lock import check_comfyui_health, query_gpus
 from factory.workers.anim_worker import pack_mixamo_animations
 from factory.workers.audio_worker import generate_bgm_acestep, generate_sfx_stable_audio
-from factory.workers.blender_worker import bake_high_to_low, inspect_glb_blender, render_contact_sheet
+from factory.workers.blender_worker import (
+    bake_high_to_low,
+    inspect_glb_blender,
+    render_contact_sheet,
+)
 from factory.workers.compress_worker import compress_for_godot, compress_for_threejs
 from factory.workers.generate_worker import generate_3d_from_image, recommend_generator
 from factory.workers.image2d_worker import edit_2d_asset, generate_2d_asset
@@ -40,7 +45,7 @@ def main():
     """Local Game Factory CLI — 100% local 2D/3D game asset & QA engine."""
 
 
-for _command in (*UE5_COMMANDS, *ASSET_COMMANDS, *WEB_COMMANDS):
+for _command in (*UE5_COMMANDS, *ASSET_COMMANDS, *WEB_COMMANDS, *LOOK_COMMANDS):
     main.add_command(_command)
 
 

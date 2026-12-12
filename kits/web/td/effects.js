@@ -2,7 +2,6 @@
 // one flipbook holds sun light, sky light, glow and thickness, so it can be black smoke or brown dust under any sky.
 import * as THREE from "three";
 
-const at3 = ([x, y, z]) => new THREE.Vector3(x, z, -y);
 const around = (v) => (Math.random() - 0.5) * 2 * v;
 const pick = (a, b) => a + Math.random() * (b - a);
 const WIND = [0.75, 0, -0.3];
@@ -12,6 +11,9 @@ const GREY = [0.4, 0.38, 0.36];
 const PALE = [0.78, 0.76, 0.73];
 
 // size: how many sprites may live at once
+// every flash, puff and spark is drawn this much smaller than it was made: the units are small now
+export const FX = 0.5625; // every flash, blast and puff at this scale (0.75 x 0.75: smaller twice, as asked)
+
 function flipbookPool(scene, texture, max, loop, light, first = 0) {
   const geo = new THREE.InstancedBufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3));
@@ -65,10 +67,10 @@ function flipbookPool(scene, texture, max, loop, light, first = 0) {
     // o: {vel, drag, life, from, to, tint, alpha, glow, lift, turn}
     emit(time, p, o) {
       const i = next++ % max;
-      const v = o.vel ?? [0, 0, 0];
+      const v = (o.vel ?? [0, 0, 0]).map((x) => x * FX);
       a.aPos.setXYZ(i, p.x, p.y, p.z);
       a.aVel.setXYZW(i, v[0], v[1], v[2], o.drag ?? 1.5);
-      a.aLife.setXYZW(i, time, o.life, o.from, o.to);
+      a.aLife.setXYZW(i, time, o.life, o.from * FX, o.to * FX);
       a.aTint.setXYZW(i, ...(o.tint ?? GREY), o.alpha ?? 1);
       a.aMore.setXYZW(i, o.turn ?? 0, o.glow ?? 0, o.lift ?? 0, Math.random() < 0.5 ? -1 : 1);
       for (const x of Object.values(a)) x.needsUpdate = true;
@@ -117,17 +119,18 @@ function specks(scene, max, bright) {
     emit(time, p, vel, life, width, stretch) {
       const i = next++ % max;
       a.aPos.setXYZ(i, p.x, p.y, p.z);
-      a.aVel.setXYZ(i, ...vel);
-      a.aLife.setXYZW(i, time, life, width, stretch);
+      a.aVel.setXYZ(i, ...vel.map((x) => x * FX));
+      a.aLife.setXYZW(i, time, life, width * FX, stretch);
       for (const v of Object.values(a)) v.needsUpdate = true;
     },
   };
 }
 
 export async function makeEffects(scene, env, look, ground) {
+  const at3 = ([x, y, z]) => new THREE.Vector3(x, z + ground.groundAt(x, y), -y); // game height is above the ground
   const loader = new THREE.TextureLoader();
   const sheet = async (kind) => {
-    const t = await loader.loadAsync(`./assets/env/${env.flipbooks[kind]}`);
+    const t = await loader.loadAsync(`${env.dir ?? "./assets/env/0/"}${env.flipbooks[kind]}`);
     t.premultiplyAlpha = false;
     t.anisotropy = 4;
     return t;
@@ -155,7 +158,7 @@ export async function makeEffects(scene, env, look, ground) {
     const g = glares[glare++ % glares.length];
     Object.assign(g, { t: 0, life, power });
     g.s.position.copy(p);
-    g.s.scale.setScalar(size);
+    g.s.scale.setScalar(size * FX);
     g.s.material.rotation = Math.random() * 6;
   };
 
@@ -247,6 +250,19 @@ export async function makeEffects(scene, env, look, ground) {
     },
     dust(x, y, size = 1) {
       puffs.emit(time, at3([x, y, 0.2]), { vel: [around(0.4), 0.35, around(0.4)], life: pick(1.2, 2), from: 0.2 * size, to: 0.8 * size, tint: DIRT, alpha: 0.28, turn: pick(0, 6) });
+    },
+    // a perfect win: a firework bursting high over (x, y), in gold
+    firework(x, y, height) {
+      const p = at3([x, y, height]);
+      flash(p, 9, 1.4, 0.35);
+      shine(p, 120);
+      const n = 70;
+      for (let i = 0; i < n; i++) {
+        const [u, v] = [Math.random() * 2 - 1, Math.random() * Math.PI * 2];
+        const s = pick(5, 7) / FX; // the scale shrinks bursts of war, not the celebration
+        const w = Math.sqrt(1 - u * u);
+        sparks.emit(time, p, [w * Math.cos(v) * s, u * s, w * Math.sin(v) * s], pick(1.1, 1.8), pick(0.05, 0.08) / FX, 1.2);
+      }
     },
     // far fires on the horizon
     plume(x, y, z) {

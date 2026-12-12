@@ -57,18 +57,23 @@ def web_build(project: Path):
         raise click.ClickException(str(exc)) from exc
 
 
+def _node(project: Path, part: str, args: list[str], timeout: int = 900) -> dict:
+    """Run a kit script (fresh from the kit) in the project with Chrome on GPU0; its last line is JSON."""
+    script = project / "src" / part
+    script.write_text((web_game.KIT / part).read_text(encoding="utf-8"), encoding="utf-8")
+    env = {**os.environ, "CUDA_VISIBLE_DEVICES": "0"}
+    run = subprocess.run(["node", str(script), *args], cwd=project, env=env, capture_output=True, text=True, timeout=timeout, check=False)
+    lines = run.stdout.strip().splitlines()
+    if run.returncode != 0 or not lines:
+        raise RuntimeError(f"{part} itself failed:\n{(run.stdout + run.stderr)[-2500:]}")
+    return json.loads(lines[-1])
+
+
 def run_check(project: Path, shots: Path, quick: bool = False) -> dict:
     spec = project / "game.json"
     kind = json.loads(spec.read_text(encoding="utf-8")).get("kind") if spec.is_file() else None
     part = "td/check.mjs" if kind == "td" else "check.mjs"
-    script = project / "src" / part
-    script.write_text((web_game.KIT / part).read_text(encoding="utf-8"), encoding="utf-8")
-    env = {**os.environ, "CUDA_VISIBLE_DEVICES": "0"}
-    run = subprocess.run(["node", str(script), str(project), str(shots), *(["quick"] if quick else [])], cwd=project, env=env, capture_output=True, text=True, timeout=900)
-    lines = run.stdout.strip().splitlines()
-    if run.returncode != 0 or not lines:
-        raise RuntimeError(f"the check itself failed:\n{(run.stdout + run.stderr)[-2500:]}")
-    return json.loads(lines[-1])
+    return _node(project, part, [str(project), str(shots), *(["quick"] if quick else [])])
 
 
 @click.command("web-check")
@@ -102,4 +107,94 @@ def web_serve(project: Path, port: int, lan: bool):
     subprocess.run(["python3", "-m", "http.server", str(port), "--bind", host, "--directory", str(dist)], check=False)
 
 
-COMMANDS = [web_new, web_char, web_build, web_check, web_serve]
+def _numbers(text: str | None) -> list[int] | None:
+    """"2-5,8" -> [2, 3, 4, 5, 8]."""
+    if not text:
+        return None
+    out: list[int] = []
+    for part in text.split(","):
+        lo, _, hi = part.partition("-")
+        try:
+            out += list(range(int(lo), int(hi or lo) + 1))
+        except ValueError as exc:
+            raise click.BadParameter(f"waves are numbers such as 3 or 2-5,8, not {text!r}") from exc
+    return out
+
+
+def _rewrite(project: Path, change) -> dict:
+    """Change game.json through change(game) -> new game; the old one is kept as game.json.bak."""
+    f = project / "game.json"
+    try:
+        new = change(json.loads(f.read_text(encoding="utf-8")))
+    except (*USER_ERRORS, web_game.web_td.TdSpecError, json.JSONDecodeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    (project / "game.json.bak").write_text(f.read_text(encoding="utf-8"), encoding="utf-8")
+    f.write_text(json.dumps(new, ensure_ascii=False, indent=2), encoding="utf-8")
+    return new
+
+
+@click.command("td-waves")
+@click.argument("project", type=DIR)
+@click.option("--level", default=1, show_default=True, help="Which level: 1 is game.json itself")
+@click.option("--waves", "waves_text", help="Which waves, counted from 1: 9, 4-9 or 2,5-7. Default: all")
+@click.option("--hp", default=1.0, help="Multiply each group's hp")
+@click.option("--count", default=1.0, help="Multiply each group's count")
+@click.option("--every", default=1.0, help="Multiply the gap between enemies (below 1: a denser column)")
+@click.option("--boss", default=1.0, help="Multiply the wave boss's hp")
+@click.option("--at-least", default=0, help="Raise all groups of a wave together until it has this many enemies")
+def td_waves(project: Path, level: int, waves_text: str | None, hp: float, count: float, every: float, boss: float, at_least: int):
+    """Tower defence: make some waves harder or easier in game.json (game.json.bak keeps the old one). Then run gf web-check --quick."""
+    waves = _numbers(waves_text)
+    new = _rewrite(project, lambda g: web_game.web_td.scale_waves(g, level=level, waves=waves, hp=hp, count=count, every=every, boss=boss, at_least=at_least))
+    own = new if level == 1 else new["levels"][level - 2]
+    for n, wave in enumerate(own["waves"], 1):
+        groups = ", ".join(f'{g["count"]} {g["enemy"]} hp x{g.get("hp", 1)}' for g in wave["groups"])
+        click.echo(f"wave {n}: {sum(g['count'] for g in wave['groups'])} enemies ({groups})")
+
+
+@click.command("web-shot")
+@click.argument("project", type=DIR)
+@click.argument("out", type=click.Path(dir_okay=False, path_type=Path))
+@click.option("--level", default=1, show_default=True)
+@click.option("--wave", default=1, show_default=True, help="The bots play (at 3x) until this wave is on the road")
+@click.option("--boss", is_flag=True, help="Look closely at the wave's boss")
+@click.option("--at", "at", help="Look closely at this point on the ground: x,y in metres")
+@click.option("--near", default=22.0, show_default=True, help="Camera distance in metres for --boss and --at (14 close, 70 far)")
+@click.option("--end", type=click.Choice(["win", "perfect", "lose"]),
+              help="End the game at that wave as a win, a win without a life lost, or a loss; OUT shows the moment after, OUT_screen.png the end screen")
+@click.option("--turn", default=0.0, help="Turn the view round by this many degrees first, as a right-drag in the game does")
+def web_shot(project: Path, out: Path, level: int, wave: int, boss: bool, at: str | None, near: float, end: str | None, turn: float):
+    """Tower defence: a 1600x900 picture of the built game (gf web-build first) at a level and wave."""
+    project = project.resolve()
+    if at is not None:
+        try:
+            x, y = (float(v) for v in at.split(","))
+        except ValueError as exc:
+            raise click.BadParameter(f"--at is x,y in metres such as 4,-2, not {at!r}") from exc
+        focus = f"{x:g},{y:g}"
+    else:
+        focus = "boss" if boss else ""
+    try:
+        report = _node(project, "td/shot.mjs", [str(project), str(out.resolve()), str(level), str(wave), focus, f"{near:g}", end or "", f"{turn:g}"], timeout=1500)
+    except USER_ERRORS as exc:
+        raise click.ClickException(str(exc)) from exc
+    _show(report)
+    if report.get("errors"):
+        raise SystemExit(1)
+
+
+@click.command("td-enemies")
+@click.argument("project", type=DIR)
+@click.option("--names", help="Which kinds, comma separated: soldier,jeep. Default: all")
+@click.option("--hp", default=1.0, help="Multiply their hp")
+@click.option("--speed", default=1.0, help="Multiply their speed")
+@click.option("--bounty", default=1.0, help="Multiply the money each one gives (at least 1)")
+def td_enemies(project: Path, names: str | None, hp: float, speed: float, bounty: float):
+    """Tower defence: change kinds of enemy in game.json, for every level (game.json.bak keeps the old one)."""
+    chosen = [n.strip() for n in names.split(",")] if names else None
+    new = _rewrite(project, lambda g: web_game.web_td.scale_enemies(g, names=chosen, hp=hp, speed=speed, bounty=bounty))
+    for name, e in new["enemies"].items():
+        click.echo(f"{name}: hp {e['hp']}  speed {e['speed']}  bounty {e['bounty']}")
+
+
+COMMANDS = [web_new, web_char, web_build, web_check, web_serve, web_shot, td_waves, td_enemies]

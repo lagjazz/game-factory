@@ -94,9 +94,12 @@ def ground_heights(glb: Path):
     return lambda x, y: grid.get((round(x * 2), round(y * 2)), 0.0)
 
 
-def _optimize(src: Path, dst: Path, tex: int) -> None:
+def _optimize(src: Path, dst: Path, tex: int, keep_objects: bool = False) -> None:
+    """keep_objects: several models in one file stay apart, instead of joined by material."""
     cmd = [str(PATHS.gltf_transform_bin), "optimize", str(src), str(dst), "--compress", "meshopt", "--texture-compress", "webp", "--texture-size", str(tex), "--simplify", "false", "--prune-attributes", "false"]  # the kit has UVs but no textures of its own yet
-    run = subprocess.run(cmd, env=PATHS.tool_env(), capture_output=True, text=True, timeout=300)
+    if keep_objects:
+        cmd += ["--join", "false", "--flatten", "false", "--instance", "false"]
+    run = subprocess.run(cmd, env=PATHS.tool_env(), capture_output=True, text=True, timeout=300, check=False)
     if run.returncode != 0 or not dst.exists():
         raise RuntimeError(f"gltf-transform failed on {src.name}:\n{(run.stdout + run.stderr)[-1200:]}")
 

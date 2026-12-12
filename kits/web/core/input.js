@@ -36,7 +36,7 @@ export class Input {
   touch(root) {
     const layer = document.createElement("div");
     layer.className = "touch";
-    const buttons = [["attack", "攻", 24, 92], ["heavy", "重", 108, 40], ["dodge", "闪", 24, 8], ...(this.kind === "2d" ? [["jump", "跳", 108, 130]] : [])];
+    const buttons = [["attack", "ATK", 24, 92], ["heavy", "HVY", 108, 40], ["dodge", "DGE", 24, 8], ...(this.kind === "2d" ? [["jump", "JMP", 108, 130]] : [])];
     layer.innerHTML = '<div class="stick" data-stick><b></b></div>' + buttons.map(([a, t, r, b]) => `<button class="btn" data-a="${a}" style="right:${r}px;bottom:${b}px">${t}</button>`).join("");
     root.append(layer);
     const stick = layer.querySelector("[data-stick]");
