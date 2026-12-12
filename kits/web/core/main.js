@@ -5,11 +5,13 @@ import { FlatWorld, SideWorld } from "./world.js";
 import { Input } from "./input.js";
 import { Sound } from "./audio.js";
 import { Hud } from "./hud.js";
+import { makeLoading } from "./loading.js";
 
 const query = new URLSearchParams(location.search);
 const gf = (window.__gf = { ready: false, frames: 0, errors: [], results: [], events: {} });
 addEventListener("error", (e) => gf.errors.push(String(e.message)));
 addEventListener("unhandledrejection", (e) => gf.errors.push(String(e.reason?.stack ?? e.reason)));
+const loading = makeLoading(document.getElementById("loading"));
 
 const json = async (url) => {
   const r = await fetch(url);
@@ -18,8 +20,10 @@ const json = async (url) => {
 };
 
 async function main() {
+  loading.say("Game rules");
   const game = await json("./assets/game.json");
-  if (game.kind === "td") return (await import("../td/main.js")).run(game, gf);
+  if (game.kind === "td") return (await import("../td/main.js")).run(game, gf, loading);
+  loading.say("Scenery and characters");
   const names = [...new Set(Object.values(game.fighters).map((f) => f.char))];
   const chars = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await json(`./assets/chars/${n}.json`)])));
   const env = game.kind === "2d" ? null : await json("./assets/env/env.json");
@@ -94,6 +98,7 @@ async function main() {
     } else view.draw(sim, dt, [0, 0]);
   });
   Object.assign(gf, { sim, view, ready: true });
+  loading.done();
   if (!query.has("bot")) await hud.start();
   else hud.screen.hidden = true;
   sound.unlock().catch((e) => gf.errors.push(`sound: ${e}`));
@@ -102,5 +107,6 @@ async function main() {
 
 main().catch((e) => {
   gf.errors.push(String(e.stack ?? e));
+  loading.fail(String(e.message ?? e));
   throw e;
 });

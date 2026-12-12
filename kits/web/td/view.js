@@ -28,7 +28,7 @@ export function inLane(e) {
   return [e.x - Math.sin(e.yaw) * lane, e.y + Math.cos(e.yaw) * lane];
 }
 
-export async function createView(stage, game, first, env) {
+export async function createView(stage, game, first, env, say = () => {}) {
   const mobile = matchMedia("(pointer: coarse)").matches;
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false, depth: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : 1.75));
@@ -37,6 +37,7 @@ export async function createView(stage, game, first, env) {
   renderer.info.autoReset = false;
   stage.append(renderer.domElement);
   const scene = new THREE.Scene();
+  say("Ground, sky and buildings");
   const ground = await buildScenery(scene, renderer, first, env, mobile);
   const { look: light } = ground;
   const lift = (x, y) => ground.groundAt(x, y);
@@ -57,8 +58,10 @@ export async function createView(stage, game, first, env) {
   sun.position.set((x0 + x1) / 2 + Math.cos(az) * Math.cos(el) * 70, Math.sin(el) * 70, -(y0 + y1) / 2 - Math.sin(az) * Math.cos(el) * 70);
   sun.target.position.set((x0 + x1) / 2, 0, -(y0 + y1) / 2);
   scene.add(sun, sun.target);
+  say("Smoke and fire");
   const fx = await makeEffects(scene, env, light, ground);
   const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game, ground, backdrop, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
+  say("Vehicles and soldiers");
   const units = makeUnits(scene, await loadUnits("./assets/units/", dressWith(weathered)));
 
   // range ring and the cell under the finger

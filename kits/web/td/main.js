@@ -20,7 +20,7 @@ const store = (() => {
   }
 })();
 
-export async function run(whole, gf) {
+export async function run(whole, gf, loading = { say() {}, done() {} }) {
   const count = levelCount(whole);
   // ?level=2 plays level 2 once it is open; the bots in the gate may play any
   const asked = Number(query.get("level") ?? 1) || 1;
@@ -39,8 +39,11 @@ export async function run(whole, gf) {
   const stage = document.getElementById("stage");
   const ui = { placing: null, hover: null, selected: null, striking: false, paused: false, speed: Number(query.get("speed") ?? 1) };
   const dir = `./assets/env/${level - 1}/`;
-  const env = { ...(await (await fetch(`${dir}env.json`)).json()), dir };
-  const view = await createView(stage, game, sim, env);
+  loading.say("Map");
+  const answer = await fetch(`${dir}env.json`);
+  if (!answer.ok) throw new Error(`${dir}env.json: ${answer.status}`);
+  const env = { ...(await answer.json()), dir };
+  const view = await createView(stage, game, sim, env, loading.say);
   const sound = new Sound(game.sounds);
   let running = false;
   const clear = () => Object.assign(ui, { placing: null, striking: false, selected: null, hover: null });
@@ -225,6 +228,7 @@ export async function run(whole, gf) {
   }
   Object.assign(gf, { sim, view, ui, level, clock: 0, ready: true });
   const help = matchMedia("(pointer: coarse)").matches ? "Tap a card to pick a weapon, tap the ground to see its range, tap again to build\nDrag to move the map, pinch to zoom, twist two fingers to turn it" : "Number keys or cards pick a weapon, left click builds, right click cancels\nDrag to move the map, right-drag to turn it (R: back), wheel to zoom.  Space: next wave  Q: air strike  F: speed  P: pause";
+  loading.done();
   if (count > 1) hud.levels(names, reached(whole, store), level, goTo, stars(whole, store));
   if (!bot && !show) await hud.show(count > 1 ? `Level ${level}: ${game.title}` : game.title, [game.intro, help].filter(Boolean).join("\n\n"), "Click to start");
   else hud.screen.hidden = true;
