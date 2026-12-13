@@ -10,12 +10,12 @@
 
 ```bash
 gf sfx-find sword metal        # 按文件名搜录音，显示长度和里面有几段
-gf sfx-set kits/ue5-aaa/specs/combat_sfx.json   /mnt/ai/game-factory-data/staging/sfx_combat   # AI 的
-gf sfx-set kits/ue5-aaa/specs/recorded_sfx.json /mnt/ai/game-factory-data/staging/sfx_combat   # 录音的
+gf sfx-set kits/ue5-aaa/specs/combat_sfx.json   /mnt/ai/apps/asset-library/ready/sounds/combat   # AI 的
+gf sfx-set kits/ue5-aaa/specs/recorded_sfx.json /mnt/ai/apps/asset-library/ready/sounds/combat   # 录音的
 gf sfx-carve /mnt/ai/game-factory-data/sfx_src/prosound kits/web/specs/shooter_carve.json   # 从虚幻包里切出 wav
 ```
 
-都放进 `staging/sfx_combat`，清单会自动合并。自动裁到起音点、峰值归一到 -3 dB。
+都放进资产库的 `/mnt/ai/apps/asset-library/ready/sounds/combat`（见 19；`sfx-carve` 不写目录就放这里），清单会自动合并。自动裁到起音点、峰值归一到 -3 dB。
 
 ## 用录音
 

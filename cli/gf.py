@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.table import Table
 
 from cli.asset_commands import COMMANDS as ASSET_COMMANDS
+from cli.library_commands import COMMANDS as LIBRARY_COMMANDS
 from cli.look_commands import COMMANDS as LOOK_COMMANDS
 from cli.ue5_commands import COMMANDS as UE5_COMMANDS
 from cli.web_commands import COMMANDS as WEB_COMMANDS
@@ -45,7 +46,7 @@ def main():
     """Local Game Factory CLI — 100% local 2D/3D game asset & QA engine."""
 
 
-for _command in (*UE5_COMMANDS, *ASSET_COMMANDS, *WEB_COMMANDS, *LOOK_COMMANDS):
+for _command in (*UE5_COMMANDS, *ASSET_COMMANDS, *LIBRARY_COMMANDS, *WEB_COMMANDS, *LOOK_COMMANDS):
     main.add_command(_command)
 
 

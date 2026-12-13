@@ -11,6 +11,7 @@
 | **2D、2.5D、浏览器 3D 游戏** | **13** | `gf web-new`、`gf web-check` |
 | **塔防游戏** | **17** | `gf web-new --kind td` |
 | **俯视小队射击（掩体对枪、手雷、坦克）** | **18** | `gf web-new --kind shooter` |
+| **找现成的人物、枪、刀剑、声音（先找再做）** | **19** | `gf assets search` |
 | 新建 UE 游戏项目 | 02 | `gf ue5-new` |
 | 旧项目换到现在的引擎 | 02 | `gf ue5-upgrade` |
 | 建筑、城堡、街道、室内 | 04 | `gf ue5-scene` |

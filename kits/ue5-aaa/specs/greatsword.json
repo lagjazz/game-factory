@@ -4,11 +4,11 @@
   "off_hand_cm": -14.0,
   "weapon": {
     "name": "GS",
-    "glb": "/mnt/ai/game-factory-data/staging/frostblade_greatsword/stage/gs_canon.glb",
+    "glb": "lib:weapons/frostblade_greatsword.glb",
     "damage": 1.0,
     "hitstop_s": 0.08,
     "sounds": {
-      "manifest": "/mnt/ai/game-factory-data/staging/sfx_combat/sfx_manifest.json",
+      "manifest": "lib:sounds/combat/sfx_manifest.json",
       "swing": "sword_swing",
       "impact": "blade_hit_body"
     },

@@ -135,6 +135,11 @@ class FactoryPaths:
         return self.data_root / "registry/manifest.json"
 
     @property
+    def sound_library(self) -> Path:
+        """The combat sound set every game draws from (gf sfx-set / sfx-carve write here)."""
+        return self.asset_library / "ready/sounds/combat"
+
+    @property
     def staging_dir(self) -> Path:
         return self.data_root / "staging"
 

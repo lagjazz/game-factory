@@ -469,7 +469,7 @@
       "reload": 2.0,
       "laser": 3,
       "ammo": 180,
-      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/rifle.glb"
+      "model": "lib:guns/assault_rifle_14.glb"
     },
     "rifle_ally": {
       "name": "Rifle",
@@ -486,7 +486,7 @@
       "mag": 30,
       "reload": 2.2,
       "laser": true,
-      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/ally_rifle.glb"
+      "model": "lib:guns/assault_rifle_7.glb"
     },
     "carbine": {
       "name": "Carbine",
@@ -503,7 +503,7 @@
       "mag": 30,
       "reload": 2.4,
       "laser": true,
-      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/carbine.glb"
+      "model": "lib:guns/automatic_gun_5.glb"
     },
     "mg": {
       "name": "Machine gun",
@@ -520,7 +520,7 @@
       "mag": 60,
       "reload": 3.5,
       "laser": true,
-      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/mg.glb"
+      "model": "lib:guns/automatic_gun_1.glb"
     },
     "cannon": {
       "name": "Tank gun",
@@ -553,7 +553,7 @@
       "blast": 210,
       "pierce": true,
       "laser": 6,
-      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/launcher.glb"
+      "model": "lib:guns/rocket_launcher_3.glb"
     },
     "coax": {
       "name": "Tank machine gun",
@@ -583,7 +583,7 @@
       "ammo": 32,
       "reload": 2.8,
       "laser": 2,
-      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/shotgun.glb"
+      "model": "lib:guns/shotgun_1.glb"
     },
     "sniper": {
       "name": "Marksman rifle",
@@ -601,7 +601,7 @@
       "ammo": 20,
       "reload": 2.6,
       "laser": 45,
-      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/sniper.glb"
+      "model": "lib:guns/sniper_rifle_1.glb"
     }
   },
   "pickups": [

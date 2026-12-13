@@ -1,8 +1,8 @@
 {
   "name": "knight",
-  "model": "/mnt/ai/game-factory-data/staging/web_chars/knight_rig.glb",
+  "model": "lib:chars/knight.glb",
   "height": 1.85,
-  "weapon": {"model": "/mnt/ai/game-factory-data/staging/frostblade_greatsword/stage/gs_canon.glb", "length": 1.35},
+  "weapon": {"model": "lib:weapons/frostblade_greatsword.glb", "length": 1.35},
   "sprites": "2d",
   "clips": {
     "idle": "greatsword_idle_great_sword_idle.fbx",

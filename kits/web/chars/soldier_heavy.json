@@ -1,11 +1,11 @@
 {
  "name": "soldier_heavy",
- "model": "/mnt/ai/game-factory-data/staging/shooter_chars/justin.glb",
+ "model": "lib:chars/scifi_justin.glb",
  "height": 1.86,
  "faces": 16000,
  "hold": "gun",
  "weapon": {
-  "model": "/mnt/ai/game-factory-data/staging/shooter_guns/mg.glb",
+  "model": "lib:guns/automatic_gun_1.glb",
   "length": 1.05
  },
  "grip_from": "rifle_aim_idle.fbx",

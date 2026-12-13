@@ -1,8 +1,8 @@
 {
   "name": "skeleton",
-  "model": "/mnt/ai/game-factory-data/staging/web_chars/skeleton_rig.glb",
+  "model": "lib:chars/skeleton_warrior.glb",
   "height": 1.8,
-  "weapon": {"model": "/mnt/ai/game-factory-data/staging/web_chars/rusty_canon.glb", "length": 1.1},
+  "weapon": {"model": "lib:weapons/rusty_sword.glb", "length": 1.1},
   "sprites": "2d",
   "clips": {
     "idle": "small_idle_Standing_Idle.fbx",

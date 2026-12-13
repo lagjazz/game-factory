@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from factory import asset_lib
 from factory.config import PATHS, REPO_ROOT
 from factory.pipelines import web_shooter, web_td
 from factory.workers.char_worker import SPRITE_PRESETS, bake_character
@@ -182,7 +183,7 @@ def shooter_guns(game: dict[str, Any], project: Path, out: Path) -> dict[str, An
         if "model" not in w:
             weapons[name] = w
             continue
-        src = Path(w["model"]) if Path(w["model"]).is_absolute() else project / w["model"]
+        src = asset_lib.resolve(w["model"], project)
         if not src.is_file():
             raise GameSpecError(f"weapons.{name}.model: no such file: {w['model']}")
         out.mkdir(parents=True, exist_ok=True)
@@ -197,14 +198,14 @@ def shooter_guns(game: dict[str, Any], project: Path, out: Path) -> dict[str, An
 
 def _stock_sounds(table: dict[str, str]) -> dict[str, str]:
     """The sounds of the table that exist on this machine."""
-    lib = PATHS.data_root / "staging/sfx_combat"
+    lib = PATHS.sound_library
     picks = {name: next((r for r in (ref, FALLBACK_SOUNDS.get(ref)) if r and any(lib.glob(f"{r}_*.wav"))), None) for name, ref in table.items()}
     return {name: ref for name, ref in picks.items() if ref}
 
 
 def _sounds(table: dict[str, Any], out: Path) -> dict[str, list[str]]:
     """Names from the sfx library, or files -> small ogg files. One silent name must not stop a build, so it is reported instead."""
-    lib = PATHS.data_root / "staging/sfx_combat"
+    lib = PATHS.sound_library
     out.mkdir(parents=True, exist_ok=True)
     done: dict[str, list[str]] = {}
     for name in dict.fromkeys((*SOUNDS, *web_td.SOUNDS, *web_shooter.SOUNDS)):  # every name some kind of game plays

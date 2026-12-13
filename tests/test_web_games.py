@@ -368,8 +368,8 @@ def test_missing_stock_sounds_are_skipped_but_a_named_one_is_an_error(tmp_path, 
 
     from factory.pipelines import web_game as wg
 
-    monkeypatch.setattr(wg, "PATHS", dataclasses.replace(wg.PATHS, data_root=tmp_path))
-    lib = tmp_path / "staging/sfx_combat"
+    monkeypatch.setattr(wg, "PATHS", dataclasses.replace(wg.PATHS, asset_library=tmp_path))
+    lib = tmp_path / "ready/sounds/combat"
     lib.mkdir(parents=True)
     (lib / "boom_01.wav").write_bytes(b"x")
     monkeypatch.setattr(wg.subprocess, "run", lambda cmd, **k: Path(cmd[-1]).write_bytes(b"ogg"))

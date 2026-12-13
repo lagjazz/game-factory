@@ -185,7 +185,9 @@ def _job(project: Path, code: str, args: dict, timeout: float = 600.0) -> dict:
 @click.argument("spec", type=click.Path(exists=True, dir_okay=False, path_type=Path))
 def ue5_moveset(project: Path, spec: Path):
     """Weapon + animations from one JSON spec (see kits/ue5-aaa/specs/greatsword.json)."""
-    args = {"spec": json.loads(spec.read_text(encoding="utf-8"))}
+    from factory import asset_lib
+
+    args = {"spec": asset_lib.expand(json.loads(spec.read_text(encoding="utf-8")), spec.parent)}
     code = "import gf_ue.moveset as m\nRESULT = m.build(ARGS['spec'])"
     report = _job(project, code, args, 1800.0)["result"]
     click.echo(json.dumps(report, indent=2))

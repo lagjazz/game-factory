@@ -2,6 +2,8 @@
 
 只换数值或颜色，**不用读这页**，改 `game.json` 的 `fighters` 就行（13）。
 
+**先查资产库**（`gf guide 19`）：`gf assets search knight`、`gf assets list --kind weapon`，有合适的就在 JSON 里写 `lib:` 引用，不用重做。
+
 ## 从一句话到能打的人物
 
 每步约 1–7 分钟，GPU0 要空着。**全程用绝对路径。**
@@ -23,12 +25,14 @@ gf weapon-prep $D/w_raw.glb $D/weapon.glb --length 1.1 --grip 0.12
 
 ## 人物 JSON
 
+`model`、`weapon.model` 写资产库引用（`lib:...`）或自己做的文件的绝对路径。做好、看过、游戏里用上之后，用 `gf assets add` 放进资产库（见 19）。
+
 ```json
 {
   "name": "skeleton",
-  "model": "/绝对路径/rig.glb",
+  "model": "lib:chars/skeleton_warrior.glb",
   "height": 1.8,
-  "weapon": {"model": "/绝对路径/weapon.glb", "length": 1.1},
+  "weapon": {"model": "lib:weapons/rusty_sword.glb", "length": 1.1},
   "clips": {
     "idle": "small_idle_Standing_Idle.fbx",
     "run": "injured_walking.fbx",

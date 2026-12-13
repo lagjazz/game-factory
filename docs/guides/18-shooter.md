@@ -116,8 +116,10 @@ WASD 走，鼠标瞄准，左键开火，右键按住瞄准手雷、松开扔出
 ```json
 "chars": {"trooper": "kits/web/chars/soldier_trooper.json"},
 "units": {"trooper": {"char": "trooper", ...}},
-"weapons": {"shotgun": {"model": "/mnt/ai/game-factory-data/staging/shooter_guns/shotgun.glb", ...}}
+"weapons": {"shotgun": {"model": "lib:guns/shotgun_1.glb", ...}}
 ```
+
+枪和人都在资产库里（`gf guide 19`）：`gf assets list --kind gun` 看 38 把枪（突击步枪、冲锋枪、霰弹枪、狙击枪、机枪、火箭筒，都已摆正、真实长度），`gf assets search soldier` 看人物。
 
 现成的四个：`soldier_player`（蓝色作战服）、`soldier_ally`、`soldier_trooper`（黑甲面罩）、`soldier_heavy`。做新的（每步一两分钟，全程绝对路径）：
 
@@ -129,7 +131,11 @@ gf gun-prep "$S/guns/PBR Weapons Pack Low poly/Models/ShotGun_2/Models/ShotGun_2
 gf look $S/shooter_guns/shotgun2.glb /tmp/look.png   # 看图：枪托在前就加 --flip 重做
 # 2. 人：Rigify 绑好的人物 .blend -> Mixamo 骨骼的轻模型（权重用原作者的）
 gf rigify-mixamo 人物_Rigged.blend $S/shooter_chars/新人.glb
-# 3. 复制 kits/web/chars/soldier_trooper.json，改 name、model、weapon，写进 game.json 的 chars
+gf look $S/shooter_chars/新人.glb /tmp/look.png
+# 3. 看过没问题，放进资产库（许可如实写，见 19）
+gf assets add $S/shooter_guns/shotgun2.glb --kind gun --name shotgun_5 --license bought --source "PBR Weapons Pack Low Poly via gf gun-prep" --tag shotgun --set length_m=1.0
+gf assets add $S/shooter_chars/新人.glb --kind char --name scifi_新名字 --license bought --source "包名 via gf rigify-mixamo" --tag soldier
+# 4. 复制 kits/web/chars/soldier_trooper.json，model 和 weapon 写 lib: 引用，写进 game.json 的 chars
 ```
 
 - 人物 JSON 里 `"hold": "gun"`：右手握枪、枪管穿过左手；动作原地播放（游戏自己移动人）。

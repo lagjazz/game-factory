@@ -158,7 +158,7 @@ def sfx_carve(src: Path, names: Path, out_dir: Path | None):
     from factory.workers.uasset_audio import carve_set
 
     try:
-        made = carve_set(src, json.loads(names.read_text(encoding="utf-8")), out_dir or PATHS.data_root / "staging/sfx_combat")
+        made = carve_set(src, json.loads(names.read_text(encoding="utf-8")), out_dir or PATHS.sound_library)
     except ValueError as exc:
         raise click.ClickException(str(exc)) from exc
     for name, files in made.items():

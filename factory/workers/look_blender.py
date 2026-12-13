@@ -14,10 +14,13 @@ if src.lower().endswith((".glb", ".gltf")):
     bpy.ops.import_scene.gltf(filepath=src)
 else:
     bpy.ops.wm.fbx_import(filepath=src)
-meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+shapes = {b.custom_shape for a in bpy.data.objects if a.type == "ARMATURE" for b in a.pose.bones if b.custom_shape}
+meshes = [o for o in bpy.data.objects if o.type == "MESH" and o not in shapes]  # not the importer's bone-drawing sphere
 if not meshes:
     raise SystemExit(f"no mesh in {src} (a GLB packed with meshopt cannot be read here: look at the source model)")
-pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+bpy.context.view_layer.update()
+deps = bpy.context.evaluated_depsgraph_get()  # skinned meshes: measure them as the skeleton poses them, not their raw data
+pts = [o.matrix_world @ Vector(c) for o in meshes for c in o.evaluated_get(deps).bound_box]
 lo = Vector([min(p[i] for p in pts) for i in range(3)])
 hi = Vector([max(p[i] for p in pts) for i in range(3)])
 mid, span = (lo + hi) / 2, max(hi - lo)

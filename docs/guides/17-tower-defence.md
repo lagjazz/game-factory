@@ -348,12 +348,12 @@ gf web-shot $P end.png --wave 3 --end perfect         # 第 3 波直接按“一
 
 ## 换音效
 
-不用写，已经配好。想换：`"sounds": {"mg": "名字"}`，名字在 `/mnt/ai/game-factory-data/staging/sfx_combat`。键：`mg cannon missile flak boom build wave boss leak deny ambience far rifles engine rotor fire jet debris`。
+不用写，已经配好。想换：`"sounds": {"mg": "名字"}`，名字在 `/mnt/ai/apps/asset-library/ready/sounds/combat`。键：`mg cannon missile flak boom build wave boss leak deny ambience far rifles engine rotor fire jet debris`。
 
 `wave`（每波开始）、`boss`（老怪出场）、`leak`（敌人到终点）是从录音库里剪的，清单在 `kits/web/td/sfx_recorded.json`。新机器上先跑一次：
 
 ```bash
-gf sfx-set kits/web/td/sfx_recorded.json /mnt/ai/game-factory-data/staging/sfx_combat
+gf sfx-set kits/web/td/sfx_recorded.json /mnt/ai/apps/asset-library/ready/sounds/combat
 ```
 
 这三个提示音一局要听几十次，**要低沉、短、不刺耳**，别用警报喇叭和尖锐的蜂鸣。

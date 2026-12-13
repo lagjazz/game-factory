@@ -13,6 +13,7 @@ from typing import Any
 
 from PIL import Image
 
+from factory import asset_lib
 from factory.config import PATHS
 from factory.workers.blender_worker import _run_blender_script
 
@@ -44,7 +45,11 @@ def _find_fbx(name: str) -> str:
 
 
 def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
-    """Check the spec and fill in defaults. Raises CharSpecError."""
+    """Check the spec and fill in defaults. Raises CharSpecError. Files may be lib: references (gf assets)."""
+    try:
+        spec = asset_lib.expand(spec)
+    except asset_lib.AssetLibError as exc:
+        raise CharSpecError(str(exc)) from exc
     name = str(spec.get("name", ""))
     if not name.isidentifier():
         raise CharSpecError("name must be letters, digits and _")
