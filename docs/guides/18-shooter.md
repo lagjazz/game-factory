@@ -79,6 +79,18 @@ WASD 走，鼠标瞄准，左键开火，右键按住瞄准手雷、松开扔出
 - 一段三到六个敌人。每段都清完，再走到 `exit`（`[x, y, 半径]`）就赢。
 - 坦克单独放在最后一段，前面放一个补给箱。
 
+## 枪感：不用写，自动按武器算
+
+后坐力、枪口火焰、弹壳和动作声都由 `kits/web/shooter/feel.js` 按武器的 `damage`、`pellets`、`splash` 自动算出来，game.json 不需要新键：
+
+- 一枪越狠（伤害 × 弹丸数），镜头往后顶得越多、枪往后缩得越多、火焰越大；霰弹枪和狙击枪还会带动肩膀后仰。
+- 弹壳：普通枪抛黄铜弹壳，伤害 ≥ 60 的抛大弹壳，霰弹枪抛红色弹壳，火箭筒不抛。弹壳落地弹跳有声音，会在地上留着（最多 360 个）。
+- 霰弹枪开枪后 0.32 秒自动拉一下枪栓（泵动声），狙击枪 0.45 秒。
+- 子弹打到不同的东西效果不同：墙上崩出碎屑，地上溅起泥土并留下弹孔，坦克身上冒火星、偶尔跳弹，打中人会溅血，血迹留在身后的地上。
+- 拿射程远的枪时，镜头往瞄准方向探得更远（射程 × 0.22，在 6–14 米之间）。
+
+想让一把枪更“重”，就调它的 `damage` 或 `pellets`，不要去改代码。
+
 ## 武器箱 `pickups`：不同阶段换不同的枪
 
 ```json
@@ -96,6 +108,33 @@ WASD 走，鼠标瞄准，左键开火，右键按住瞄准手雷、松开扔出
 - `hp` 血，`speed` 米每秒（人走 3 左右，别超过 3.5），`sight` 看多远（默认 24 米），`skill` 0–1 枪法，`react` 看见人后几秒才开火，`grenades` 手雷数，`armor` 0–0.95 挡掉多少子弹伤害。
 - 玩家用 `"weapons": ["rifle", "launcher"]`（1、2 键换）；载具要 `vehicle`、`radius`、`height`、`model`（`tank`、`apc`、`ifv` 等塔防的模型名）。
 - 武器：`damage` 每发伤害，`rate` 每秒几发，`spread` 散布 [最小, 最大] 度，`mag` 弹匣，`ammo` 备弹（不写是无限；玩家的枪要写），`splash` 爆炸半径，`pierce` 穿甲，`pellets` 一枪几颗弹丸（霰弹枪），`laser` 玩家激光的长度（米；`true` = 3 米，狙击枪写 45）。激光只有玩家有，落点有红点；敌人没有激光，被打中后头顶出现生命条。
+
+## 真人士兵和真枪 `chars`
+
+单位写了 `"char"` 就用真人模型（扫描的人物，绑了 Mixamo 骨骼，30 个持枪动作），没写的用方块小人。武器写了 `"model"`，拿到这把枪时手里的模型会换过来。
+
+```json
+"chars": {"trooper": "kits/web/chars/soldier_trooper.json"},
+"units": {"trooper": {"char": "trooper", ...}},
+"weapons": {"shotgun": {"model": "/mnt/ai/game-factory-data/staging/shooter_guns/shotgun.glb", ...}}
+```
+
+现成的四个：`soldier_player`（蓝色作战服）、`soldier_ally`、`soldier_trooper`（黑甲面罩）、`soldier_heavy`。做新的（每步一两分钟，全程绝对路径）：
+
+```bash
+S=/mnt/ai/game-factory-data/staging
+# 1. 枪：从买的 Unity 包里取出来，摆正（枪管朝前、枪口在前、手握的地方是原点）
+gf unity-extract "/mnt/mybook/Assets/model/PBR Weapons Pack Low Poly1.0.unitypackage" $S/guns -m "*ShotGun_2*"
+gf gun-prep "$S/guns/PBR Weapons Pack Low poly/Models/ShotGun_2/Models/ShotGun_2.FBX" $S/shooter_guns/shotgun2.glb --length 1.0
+gf look $S/shooter_guns/shotgun2.glb /tmp/look.png   # 看图：枪托在前就加 --flip 重做
+# 2. 人：Rigify 绑好的人物 .blend -> Mixamo 骨骼的轻模型（权重用原作者的）
+gf rigify-mixamo 人物_Rigged.blend $S/shooter_chars/新人.glb
+# 3. 复制 kits/web/chars/soldier_trooper.json，改 name、model、weapon，写进 game.json 的 chars
+```
+
+- 人物 JSON 里 `"hold": "gun"`：右手握枪、枪管穿过左手；动作原地播放（游戏自己移动人）。
+- 动作名固定（`idle` 放松端枪、`aim` 举枪、`walk*`、`run*`、`crouch*`、`fire`、`reload`、`grenade`、`hurt`、`death*`、`roll`），游戏按状态自己挑：没发现你时是 `idle`（枪口朝下），发现了是 `aim`。
+- 长度：步枪 0.9，冲锋枪 0.75，霰弹枪 1.0，狙击枪 1.25，机枪 1.05，火箭筒 1.1 米。
 
 ## 声音
 

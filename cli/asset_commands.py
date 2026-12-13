@@ -165,6 +165,63 @@ def sfx_carve(src: Path, names: Path, out_dir: Path | None):
         click.echo(f"{name}: {len(files)}")
 
 
+@click.command("unity-extract")
+@click.argument("pkg", type=FILE)
+@click.argument("out_dir", type=OUT, required=False)
+@click.option("--match", "-m", multiple=True, help='Only paths like this (shell pattern, e.g. "*Assault_Rifle_1/*"); repeat for more')
+@click.option("--list", "show", is_flag=True, help="Only print what is inside")
+def unity_extract(pkg: Path, out_dir: Path | None, match: tuple[str, ...], show: bool):
+    """Files out of a bought .unitypackage under their real names (models, textures). Safe with untrusted packs."""
+    from factory.workers.unitypackage import UnityPackageError, extract, listing
+
+    try:
+        if show or out_dir is None:
+            for p in listing(pkg):
+                click.echo(p)
+            return
+        got = extract(pkg, out_dir, list(match) or None)
+    except (UnityPackageError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"{len(got)} files in {out_dir}")
+
+
+@click.command("rigify-mixamo")
+@click.argument("src", type=FILE)
+@click.argument("dst", type=OUT)
+@click.option("--faces", default=16000, show_default=True, help="Faces to keep")
+@click.option("--texture", default=2048, show_default=True, help="Largest texture side in pixels")
+def rigify_mixamo(src: Path, dst: Path, faces: int, texture: int):
+    """A Rigify-rigged character (.blend) -> a light GLB on the Mixamo skeleton, artist weights kept; then gf web-char."""
+    import json
+
+    from factory.workers.rigify_mixamo import convert
+
+    try:
+        report = convert(src, dst, faces, texture)
+    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    report.pop("bones")
+    click.echo(json.dumps(report, indent=2))
+
+
+@click.command("gun-prep")
+@click.argument("src", type=FILE)
+@click.argument("dst", type=OUT)
+@click.option("--length", type=float, required=True, help="Real length in metres (rifle ~0.9, sniper ~1.2, shotgun ~1.0)")
+@click.option("--grip", default=0.33, show_default=True, help="Where the right hand holds it: share of the length from the stock's end")
+@click.option("--flip", is_flag=True, help="Turn it round if gf look shows the stock in front")
+def gun_prep(src: Path, dst: Path, length: float, grip: float, flip: bool):
+    """A bought gun model -> GLB for a soldier's hands: barrel ahead (+Z), top up, origin at the grip, textures on."""
+    import json
+
+    from factory.workers.gun_prep import prep_gun
+
+    try:
+        click.echo(json.dumps(prep_gun(src, dst, length, grip, flip), indent=2))
+    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 @click.command("motion")
 @click.argument("prompt")
 @click.argument("out_dir", type=OUT)
@@ -182,4 +239,4 @@ def motion(prompt: str, out_dir: Path, seconds: float, samples: int, seed: int):
         raise click.ClickException(str(exc)) from exc
 
 
-COMMANDS = (motion, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set, sfx_find, sfx_carve)
+COMMANDS = (motion, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set, sfx_find, sfx_carve, unity_extract, rigify_mixamo, gun_prep)

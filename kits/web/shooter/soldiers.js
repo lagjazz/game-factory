@@ -1,7 +1,9 @@
-// Stand-in soldiers until the real ones are made: body, legs, a helmet with a glowing visor and a rifle,
+// Soldiers: the real ones (troops.js) for units that name a character, else stand-ins: body, legs, a helmet with a glowing visor and a rifle,
 // each side its own colours. They crouch, come up to shoot, roll and fall. Do not edit: change game.json instead.
 import * as THREE from "three";
+import { feel } from "./feel.js";
 import { weathered } from "../td/units.js";
+import { makeTroop } from "./troops.js";
 
 const LOOK = {
   player: { cloth: 0x5d6a74, armour: 0x8a949c, visor: new THREE.Color(0.2, 2.2, 2.6) },
@@ -9,7 +11,9 @@ const LOOK = {
   them: { cloth: 0x2e2c2e, armour: 0x4a4644, visor: new THREE.Color(3.2, 0.25, 0.12) },
 };
 
-export function makeSoldiers(scene) {
+/** troops: loadTroops(game); a unit whose def names a char gets the real soldier, the rest stand-ins. */
+export function makeSoldiers(scene, troops = { kits: {}, guns: {} }) {
+  const real = new Map(); // unit id -> real soldier
   const parts = new Map(); // unit id -> group
   const mats = {};
   const mat = (key, make) => (mats[key] ??= make());
@@ -49,6 +53,13 @@ export function makeSoldiers(scene) {
       for (const u of sim.units) {
         if (u.def.vehicle) continue;
         seen.add(u.id);
+        const kit = troops.kits[u.def.char];
+        if (kit) {
+          let t = real.get(u.id);
+          if (!t) real.set(u.id, (t = makeTroop(scene, kit, troops.guns, u)));
+          t.draw(sim, dt, lift);
+          continue;
+        }
         let s = parts.get(u.id);
         if (!s) parts.set(u.id, (s = build(u, u === sim.player)));
         const st = sim.stance(u);
@@ -90,8 +101,18 @@ export function makeSoldiers(scene) {
         s.chest.rotation.set(0, u.aimYaw, u.roll ? -u.roll * 14 : low * -0.25 - (st === "stand" ? s.ready * 0.22 : 0) + rock * Math.cos(u.fallYaw - u.aimYaw));
         s.g.scale.setScalar(sim.time - u.hurtAt < 0.07 ? 1.08 : 1);
         s.chest.rotation.order = "YZX";
-        s.gun.position.x = 0.1 - Math.max(0, 1 - (sim.time - u.firedAt) * 14) * 0.06; // the kick of each shot
+        // the kick of each shot: the gun slides back, a heavy one rocks the shoulders too
+        const w = u.guns?.[u.gun]?.w;
+        const handle = w ? feel(w) : { back: 0.06 };
+        const k = Math.max(0, 1 - (sim.time - u.firedAt) * (handle.back > 0.09 ? 6 : 14));
+        s.gun.position.x = 0.1 - k * handle.back;
+        if (handle.back > 0.09) s.chest.rotation.z += k * handle.back * 1.4;
       }
+      for (const [id, t] of real)
+        if (!seen.has(id)) {
+          t.remove();
+          real.delete(id);
+        }
       for (const [id, s] of parts)
         if (!seen.has(id)) {
           scene.remove(s.g);
@@ -101,6 +122,8 @@ export function makeSoldiers(scene) {
     clear() {
       for (const s of parts.values()) scene.remove(s.g);
       parts.clear();
+      for (const t of real.values()) t.remove();
+      real.clear();
     },
   };
 }

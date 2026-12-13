@@ -110,6 +110,21 @@ def test_char_mistakes(char, tmp_path, change):
         char_worker.build_job(char, tmp_path)
 
 
+def test_a_soldier_holds_a_gun_and_needs_no_sword_swings(char, tmp_path):
+    (tmp_path / "rifle_aim_idle.fbx").write_text("")
+    soldier = {**char, "hold": "gun", "weapon": {"model": str(tmp_path / "w.glb"), "length": 0.9}, "grip_from": "rifle_aim_idle.fbx",
+               "clips": {"idle": "a.fbx", "run": "a.fbx", "hurt": "a.fbx", "death": "a.fbx", "fire": "a.fbx"}}
+    job = char_worker.build_job(soldier, tmp_path)
+    assert job["hold"] == "gun"
+    assert job["in_place"] is True  # the game moves a soldier: no clip carries him away
+    assert char_worker.build_job(char, tmp_path)["hold"] == "blade"
+    with pytest.raises(char_worker.CharSpecError, match="hold"):
+        char_worker.build_job({**soldier, "hold": "bow"}, tmp_path)
+    soldier["clips"].pop("death")
+    with pytest.raises(char_worker.CharSpecError, match="death"):
+        char_worker.build_job(soldier, tmp_path)
+
+
 def test_sheet_keeps_every_frame_and_the_feet(tmp_path):
     files = []
     for i in range(3):

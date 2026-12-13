@@ -10,12 +10,12 @@ from typing import Any
 
 from factory.pipelines import web_td
 
-GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds")
+GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds", "chars")
 MAP = ("theme", "size", "cell", "roads", "ruins", "woods", "cover")
 UNIT = ("name", "hp", "speed", "weapon", "weapons", "weapon2", "grenades", "skill", "react", "armor", "patience",
-        "vehicle", "radius", "height", "turn", "keep", "lock", "model", "sight")
+        "vehicle", "radius", "height", "turn", "keep", "lock", "model", "sight", "char")
 WEAPON = ("name", "damage", "rate", "spread", "bloom", "recover", "range", "speed", "mag", "ammo", "reload", "pellets",
-          "splash", "blast", "pierce", "laser")
+          "splash", "blast", "pierce", "laser", "model")
 FIGHT = ("name", "zone", "groups", "later")
 GROUP = ("unit", "at", "count", "spread", "patrol", "face")
 LATER = ("after", "from", "groups")
@@ -121,6 +121,8 @@ def _check_weapon(name: str, w: Any) -> None:
         raise ShooterSpecError(f"{where}: give mag and reload together (or neither, for a gun that never reloads)")
     if "splash" in w:
         _number(f"{where}.splash", w["splash"], 0.5, 8)
+    if "model" in w and not (isinstance(w["model"], str) and w["model"].endswith(".glb")):
+        raise ShooterSpecError(f"{where}.model: the path of a .glb made by gf gun-prep")
     if "laser" in w and not isinstance(w["laser"], bool):
         _number(f"{where}.laser (metres of beam; true = 3)", w["laser"], 0.5, 80)
 
@@ -198,8 +200,16 @@ def validate(game: dict[str, Any]) -> None:
         raise ShooterSpecError("weapons needs at least one gun")
     for name, w in game["weapons"].items():
         _check_weapon(name, w)
+    chars = game.get("chars", {})
+    if not isinstance(chars, dict):
+        raise ShooterSpecError("chars: {name: the character's JSON (see gf guide 18)}")
     for name, u in game["units"].items():
         _check_unit(name, u, game["weapons"])
+        if "char" in u:
+            if u.get("vehicle"):
+                raise ShooterSpecError(f"units.{name}: a vehicle wears a model, not a char")
+            if u["char"] not in chars:
+                raise ShooterSpecError(f"units.{name}.char {u['char']!r} is not in chars ({', '.join(chars) or 'none'})")
     _need("player", game["player"], "at")
     me = game["player"].get("unit", "player")
     if me not in game["units"]:

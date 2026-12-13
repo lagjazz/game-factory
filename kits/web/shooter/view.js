@@ -10,8 +10,11 @@ import { voidBackground } from "../td/slab.js";
 import { makeUnits, weathered } from "../td/units.js";
 import { dressWith, loadUnits } from "../td/realunits.js";
 import { HIGH, LOW, THICK } from "./map.js";
+import { feel } from "./feel.js";
+import { makeGunFx } from "./gunfx.js";
 import { FUSE, MUZZLE } from "./sim.js";
 import { makeSoldiers } from "./soldiers.js";
+import { loadTroops } from "./troops.js";
 
 const PITCH = THREE.MathUtils.degToRad(58);
 const FOV = 38;
@@ -52,11 +55,13 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   scene.add(sun, sun.target);
   say("Smoke and fire");
   const fx = await makeEffects(scene, env, light, ground);
+  const hooks = {}; // onTink(kind, at): a case rings on the ground
+  const gunfx = makeGunFx(scene, fx, (x, y) => ground.groundAt(x, y), hooks);
   const [x0, y0, x1, y1] = ground.slab;
   const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game: { waves: [0] }, ground, backdrop, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
   say("Vehicles and soldiers");
   const units = makeUnits(scene, await loadUnits("./assets/units/", dressWith(weathered)));
-  const soldiers = makeSoldiers(scene);
+  const soldiers = makeSoldiers(scene, await loadTroops(game));
 
   // ---- cover: concrete barriers (low) and walls (high), one box each ----
   const concrete = weathered(new THREE.MeshStandardMaterial({ color: 0xa9a39a, roughness: 0.92 }), { camo: false });
@@ -139,11 +144,12 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   let far = look.far;
   let shake = 0;
   const kick = new THREE.Vector3();
+  const punch = { x: 0, y: 0 }; // the camera knocked back along the aim by our own shots
   function aim() {
     const across = look.far * Math.cos(PITCH);
     const h = lift(look.x, look.y);
-    camera.position.set(look.x, h + look.far * Math.sin(PITCH), -look.y + across);
-    camera.lookAt(look.x, h, -look.y);
+    camera.position.set(look.x + punch.x, h + look.far * Math.sin(PITCH), -look.y + across - punch.y);
+    camera.lookAt(look.x + punch.x * 0.6, h, -look.y - punch.y * 0.6);
     if (shake > 0.002) camera.position.add(kick.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake));
     camera.updateMatrixWorld();
     sun.position.set(look.x + sunFrom.x, sunFrom.y, -look.y + sunFrom.z);
@@ -208,11 +214,18 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       const close = (at) => Math.max(0, 1 - Math.hypot(at[0] - p.x, at[1] - p.y) / 25);
       if (e.type === "shot") {
         const heavy = e.weapon === "cannon" || e.weapon === "launcher";
+        const handle = feel(sim.game.weapons[e.weapon] ?? {});
         fx.muzzle(e.at, e.yaw, heavy ? "shell" : "bullet");
-        mood.flash(at3(e.at).toArray(), heavy ? 1.6 : 0.45, 0xffc070);
-        if (e.u === p) shake = Math.max(shake, heavy ? 0.35 : 0.05);
+        gunfx.shot(e.at, e.yaw, handle, Boolean(e.u.def.vehicle));
+        mood.flash(at3(e.at).toArray(), heavy ? 1.6 : 0.3 + handle.flash * 0.25, 0xffc070);
+        if (e.u === p) {
+          // our own shot shoves the view back along the aim: a pistol-light nudge for the rifle, a shove for the sniper
+          punch.x -= Math.cos(e.yaw) * handle.kick;
+          punch.y -= Math.sin(e.yaw) * handle.kick;
+          shake = Math.max(shake, heavy ? 0.35 : handle.kick * 0.25);
+        }
       }
-      if (e.type === "impact" && !e.weapon.splash) fx.hit(e.at, e.what);
+      if (e.type === "impact" && !e.weapon.splash) gunfx.impact(e.at, e.what, e.yaw);
       if (e.type === "alert" && e.call) calls.push({ x: e.u.x, y: e.u.y, t: 0 });
       if (e.type === "hit" && e.by === p && !e.u.def.vehicle) {
         // our hit lands: a burst at the body, a second one when it kills
@@ -237,13 +250,17 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       // the camera trails the player and leans towards the aim
       const [ax, ay] = p.aimAt ?? [p.x, p.y];
       let [lx, ly] = [(ax - p.x) * LEAD, (ay - p.y) * LEAD];
+      // a long gun lets the view lean further towards the aim
+      const reach = Math.max(6, Math.min(14, (p.guns[p.gun]?.w.range ?? 30) * 0.22));
       const lean = Math.hypot(lx, ly);
-      if (lean > 6) [lx, ly] = [(lx / lean) * 6, (ly / lean) * 6];
+      if (lean > reach) [lx, ly] = [(lx / lean) * reach, (ly / lean) * reach];
       const k = 1 - Math.exp(-dt * 6);
       look.x += (p.x + lx - look.x) * k;
       look.y += (p.y + ly - look.y) * k;
       look.far += (far - look.far) * k;
       shake *= Math.exp(-dt * 9);
+      const back = Math.exp(-dt * 12);
+      [punch.x, punch.y] = [punch.x * back, punch.y * back];
       aim();
 
       soldiers.draw(sim, dt, lift);
@@ -330,6 +347,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       for (const c of cases) c.box.visible = c.tag.visible = !c.a.taken;
       if (exit) exit.visible = sim.fights.every((f) => f.state === "clear");
       fx.update(dt);
+      gunfx.update(dt);
       ground.update(dt);
       mood.update(dt, { wave: 0, rest: null }, []);
       renderer.info.reset();
@@ -346,6 +364,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       for (const [i, c] of cases.entries()) c.a = sim.arms[i];
     },
     muzzleHeight: (u) => MUZZLE[sim.stance(u)],
+    hooks,
     lowTop: LOW,
   };
 }

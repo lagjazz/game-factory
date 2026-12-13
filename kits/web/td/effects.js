@@ -185,6 +185,8 @@ export async function makeEffects(scene, env, look, ground) {
   const ring = (n, f) => Array.from({ length: n }, (_, i) => f((i + Math.random() * 0.6) / n * Math.PI * 2));
 
   return {
+    // the raw pools, for a kit that draws its own effects (the shooter's gun feel); the tower defence does not use them
+    parts: { puffs, sparks, clods, flash, shine, at3, now: () => time },
     muzzle(from, yaw, weapon) {
       const p = at3(from);
       const d = [Math.cos(yaw), 0, -Math.sin(yaw)];

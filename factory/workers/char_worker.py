@@ -19,6 +19,8 @@ from factory.workers.blender_worker import _run_blender_script
 _BLENDER = Path(__file__).with_name("char_blender.py")
 MAX_SHEET = 4096
 NEEDED = ("idle", "run", "hurt", "death", "dodge")
+NEEDED_GUN = ("idle", "run", "hurt", "death")  # a soldier: no dodge or sword swing is asked for
+HOLDS = ("blade", "gun")
 SPRITE_PRESETS: dict[str, dict[str, Any]] = {
     "2d": {"directions": 1, "elevation": 4, "cell": 608, "span": 4.6, "fps": 20, "normals": False},
     "2.5d": {"directions": 8, "elevation": 32, "cell": 288, "span": 4.6, "fps": 14, "normals": True},
@@ -58,11 +60,14 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
             raise CharSpecError(f"clips.{clip_name} has no fbx")
         loop = c.get("loop", clip_name in ("idle", "walk", "run"))
         clips.append({**c, "name": clip_name, "fbx": _find_fbx(c["fbx"]), "loop": loop})
+    hold = spec.get("hold", "blade")
+    if hold not in HOLDS:
+        raise CharSpecError(f"hold must be one of {', '.join(HOLDS)}")
     made = {n for c in clips for n in c.get("split", [c["name"]])}
-    missing = [n for n in NEEDED if n not in made]
+    missing = [n for n in (NEEDED_GUN if hold == "gun" else NEEDED) if n not in made]
     if missing:
         raise CharSpecError(f"clips needs: {', '.join(missing)}")
-    if not any(c.get("attack") for c in clips):
+    if hold == "blade" and not any(c.get("attack") for c in clips):
         raise CharSpecError('at least one clip needs "attack": true')
     sprites = spec.get("sprites")
     if sprites is not None:
@@ -77,6 +82,8 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
         "height": float(spec.get("height", 1.8)),
         "faces": int(spec.get("faces", 20000)),
         "weapon": weapon,
+        "hold": hold,
+        "in_place": bool(spec.get("in_place", hold == "gun")),
         "grip_fbx": grip,
         "clips": clips,
         "sprites": sprites,
@@ -159,7 +166,7 @@ def bake_character(spec: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     for junk in (frames, job_file, out / "bake.json", out / f"{name}_raw.glb"):
         shutil.rmtree(junk) if junk.is_dir() else junk.unlink(missing_ok=True)
     problems = []
-    if job["weapon"] and report["grip_agreement"] < 0.75:
+    if job["weapon"] and job["hold"] == "blade" and report["grip_agreement"] < 0.75:
         problems.append("grip_from: the hands do not hold one handle; use a two-handed idle clip")
     if data.get("sprites", {}).get("warning"):
         problems.append(data["sprites"]["warning"])

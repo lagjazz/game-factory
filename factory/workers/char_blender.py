@@ -191,6 +191,8 @@ def attach_weapon(arm, poses):
     scale = w.get("length", float(size[2])) / float(size[2])
     weapon.data.transform(Matrix.Scale(scale, 4))
     top = float(co[:, 2].max()) * scale
+    if JOB.get("hold") == "gun":
+        return hold_gun(arm, poses, weapon, top)
     dirs = []
     for p in poses[:: max(1, len(poses) // 20)]:
         set_pose(arm, p)
@@ -214,6 +216,28 @@ def attach_weapon(arm, poses):
     weapon.matrix_world = Matrix.Translation(pos) @ (hand @ local).to_4x4()
     bpy.context.view_layer.update()
     return weapon, top, agree
+
+
+def hold_gun(arm, poses, gun, top):
+    """A gun (barrel on +Z, top on +Y, origin at its grip; gf gun-prep) in the right palm, the barrel out through the
+    left hand, its top as near the sky as the hands allow."""
+    fwd, sky = Vector(), Vector()
+    for p in poses[:: max(1, len(poses) // 20)]:
+        set_pose(arm, p)
+        (r, hand), (left, _) = palm(arm, "Right"), palm(arm, "Left")
+        inv = hand.inverted()
+        fwd += inv @ (left - r).normalized()
+        sky += inv @ Vector((0, 0, 1))
+    fwd.normalize()
+    up = (sky - fwd * sky.dot(fwd)).normalized()
+    local = Matrix((up.cross(fwd), up, fwd)).transposed()  # gun X, Y, Z in the hand's frame
+    set_pose(arm, poses[0])
+    pos, hand = palm(arm, "Right")
+    gun.parent, gun.parent_type, gun.parent_bone = arm, "BONE", bone_named(arm, "RightHand")
+    bpy.context.view_layer.update()
+    gun.matrix_world = Matrix.Translation(pos) @ (hand @ local).to_4x4()
+    bpy.context.view_layer.update()
+    return gun, top, 1.0
 
 
 def to_char(v):
@@ -315,7 +339,8 @@ def process(arm, meshes):
         else:
             parts = [(spec["name"], 0, len(poses) - 1, None)]
         for name, a, b, win in parts:
-            part, root = split_root(poses[a : b + 1], name not in IN_PLACE and not name.startswith("jump"))
+            travels = not JOB.get("in_place") and name not in IN_PLACE and not name.startswith("jump")
+            part, root = split_root(poses[a : b + 1], travels)
             row = {"duration": round((len(part) - 1) / FPS / speed, 3), "rate": speed, "frames": len(part)}
             if spec.get("loop"):
                 row["loop"] = True

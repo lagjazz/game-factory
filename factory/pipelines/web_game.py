@@ -164,13 +164,35 @@ def _characters(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any
                 shutil.copy2(f, out / f.name)
             stamp.write_text(want, encoding="utf-8")
         baked[name] = json.loads((out / f"{name}.json").read_text(encoding="utf-8"))
-    for name, f in game["fighters"].items():
+    for name, f in game.get("fighters", {}).items():
         clips = baked[f["char"]]["clips"]
         for a in [*f["attacks"], *([f["heavy"]] if "heavy" in f else [])]:
             if "window" not in clips.get(a["clip"], {}):
                 have = ", ".join(k for k, v in clips.items() if "window" in v)
                 raise GameSpecError(f"fighters.{name}: {a['clip']!r} is not an attack of {f['char']}; have: {have}")
     return baked
+
+
+def shooter_guns(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]:
+    """The shooter's gun models (gf gun-prep GLBs) packed for the browser into out; returns weapons pointing at them."""
+    from factory.workers import char_worker
+
+    weapons = {}
+    for name, w in game["weapons"].items():
+        if "model" not in w:
+            weapons[name] = w
+            continue
+        src = Path(w["model"]) if Path(w["model"]).is_absolute() else project / w["model"]
+        if not src.is_file():
+            raise GameSpecError(f"weapons.{name}.model: no such file: {w['model']}")
+        out.mkdir(parents=True, exist_ok=True)
+        dst, stamp = out / f"{name}.glb", out / f"{name}.from"
+        want = f"{src.resolve()} {src.stat().st_mtime_ns}"
+        if not dst.exists() or not stamp.exists() or stamp.read_text(encoding="utf-8") != want:
+            char_worker._web_glb(src, dst)
+            stamp.write_text(want, encoding="utf-8")
+        weapons[name] = {**w, "model": f"guns/{name}.glb"}
+    return weapons
 
 
 def _stock_sounds(table: dict[str, str]) -> dict[str, str]:
@@ -256,14 +278,15 @@ def build_game(project: Path) -> dict[str, Any]:
     assets.mkdir(parents=True, exist_ok=True)
     tower_defence = game["kind"] == "td"
     shooter = game["kind"] == "shooter"
-    if not tower_defence and not shooter:
+    if (not tower_defence and not shooter) or (shooter and game.get("chars")):
         _characters(game, project, assets / "chars")
     stock = _stock_sounds(web_td.SOUNDS if tower_defence else web_shooter.SOUNDS if shooter else DEFAULT_SOUNDS)
     out = {**game, "sounds": _sounds({**stock, **game.get("sounds", {})}, assets / "sfx")}
     report: dict[str, Any] = {"kind": game["kind"]}
     if game["kind"] == "2d":
         out["art"] = build_art(game.get("art", {}), project / "art", assets / "art")
-    elif shooter:  # the tower defence battlefield, and its vehicles
+    elif shooter:  # the tower defence battlefield, its vehicles, the soldiers' guns
+        out["weapons"] = shooter_guns(game, project, assets / "guns")
         build_td_env(game["map"].get("theme", "field"), game.get("lighting", "dusk"), assets / "env" / "0")
         report["real_models"] = sorted(build_td_units(web_shooter.vehicle_models(game), assets / "units"))
     elif tower_defence:

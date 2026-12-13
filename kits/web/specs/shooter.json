@@ -399,7 +399,8 @@
       "weapons": [
         "rifle"
       ],
-      "grenades": 4
+      "grenades": 4,
+      "char": "player"
     },
     "ally": {
       "name": "Sergeant",
@@ -407,7 +408,8 @@
       "speed": 3.3,
       "weapon": "rifle_ally",
       "skill": 0.65,
-      "react": 0.35
+      "react": 0.35,
+      "char": "ally"
     },
     "trooper": {
       "name": "Trooper",
@@ -416,7 +418,8 @@
       "weapon": "carbine",
       "grenades": 1,
       "skill": 0.35,
-      "react": 0.55
+      "react": 0.55,
+      "char": "trooper"
     },
     "heavy": {
       "name": "Heavy gunner",
@@ -425,7 +428,8 @@
       "weapon": "mg",
       "armor": 0.2,
       "skill": 0.4,
-      "react": 0.7
+      "react": 0.7,
+      "char": "heavy"
     },
     "tank": {
       "name": "Tank",
@@ -464,7 +468,8 @@
       "mag": 30,
       "reload": 2.0,
       "laser": 3,
-      "ammo": 180
+      "ammo": 180,
+      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/rifle.glb"
     },
     "rifle_ally": {
       "name": "Rifle",
@@ -480,7 +485,8 @@
       "speed": 75,
       "mag": 30,
       "reload": 2.2,
-      "laser": true
+      "laser": true,
+      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/ally_rifle.glb"
     },
     "carbine": {
       "name": "Carbine",
@@ -496,7 +502,8 @@
       "speed": 60,
       "mag": 30,
       "reload": 2.4,
-      "laser": true
+      "laser": true,
+      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/carbine.glb"
     },
     "mg": {
       "name": "Machine gun",
@@ -512,7 +519,8 @@
       "speed": 65,
       "mag": 60,
       "reload": 3.5,
-      "laser": true
+      "laser": true,
+      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/mg.glb"
     },
     "cannon": {
       "name": "Tank gun",
@@ -544,7 +552,8 @@
       "splash": 2.6,
       "blast": 210,
       "pierce": true,
-      "laser": 6
+      "laser": 6,
+      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/launcher.glb"
     },
     "coax": {
       "name": "Tank machine gun",
@@ -573,7 +582,8 @@
       "mag": 8,
       "ammo": 32,
       "reload": 2.8,
-      "laser": 2
+      "laser": 2,
+      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/shotgun.glb"
     },
     "sniper": {
       "name": "Marksman rifle",
@@ -590,7 +600,8 @@
       "mag": 5,
       "ammo": 20,
       "reload": 2.6,
-      "laser": 45
+      "laser": 45,
+      "model": "/mnt/ai/game-factory-data/staging/shooter_guns/sniper.glb"
     }
   },
   "pickups": [
@@ -615,5 +626,11 @@
       ],
       "weapon": "launcher"
     }
-  ]
+  ],
+  "chars": {
+    "player": "kits/web/chars/soldier_player.json",
+    "ally": "kits/web/chars/soldier_ally.json",
+    "trooper": "kits/web/chars/soldier_trooper.json",
+    "heavy": "kits/web/chars/soldier_heavy.json"
+  }
 }

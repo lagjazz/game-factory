@@ -110,3 +110,30 @@ def test_the_gate_refuses_a_dist_older_than_its_sources(tmp_path):
     assert stale_dist(tmp_path) == src  # the build after this edit failed: never check the old game
     os.utime(src, (900, 900))
     assert stale_dist(tmp_path) is None
+
+
+def test_soldiers_and_guns_named_in_the_game_must_exist():
+    _bad(lambda g: g["units"]["trooper"].update(char="ghost"), "ghost")
+    _bad(lambda g: g["units"]["tank"].update(char="trooper"), "vehicle")
+    _bad(lambda g: g["weapons"]["rifle"].update(model=3), "model")
+    _bad(lambda g: g["weapons"]["rifle"].update(model="rifle.fbx"), ".glb")
+
+
+def test_guns_are_packed_for_the_browser_and_found_by_the_game(tmp_path, monkeypatch):
+    import shutil
+
+    from factory.workers import char_worker
+
+    gun = tmp_path / "ar.glb"
+    gun.write_bytes(b"glTF")
+    packed = []
+    monkeypatch.setattr(char_worker, "_web_glb", lambda src, dst: (packed.append(src), shutil.copy(src, dst)))
+    game = {"weapons": {"rifle": {"model": str(gun)}, "launcher": {}}}
+    out = web_game.shooter_guns(game, tmp_path / "proj", tmp_path / "assets/guns")
+    assert out["rifle"]["model"] == "guns/rifle.glb"
+    assert "model" not in out["launcher"]
+    assert (tmp_path / "assets/guns/rifle.glb").read_bytes() == b"glTF"
+    web_game.shooter_guns(game, tmp_path / "proj", tmp_path / "assets/guns")
+    assert len(packed) == 1  # unchanged: not packed again
+    with pytest.raises(web_game.GameSpecError, match="no such file"):
+        web_game.shooter_guns({"weapons": {"rifle": {"model": "/no/gun.glb"}}}, tmp_path, tmp_path / "g")

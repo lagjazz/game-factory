@@ -54,3 +54,5 @@ gf weapon-prep $D/w_raw.glb $D/weapon.glb --length 1.1 --grip 0.12
 | `hands do not hold one handle` | 加 `"grip_from": "greatsword_idle_great_sword_idle.fbx"` |
 | `cut off at the edge` | 加 `"sprites": {"span": 5.5}` |
 | `no motion called` | 文件名写错 |
+
+拿枪的士兵（俯视射击）：人物 JSON 加 `"hold": "gun"`，武器用 `gf gun-prep` 做，只需要 `idle` `run` `hurt` `death`，不要 `attack`。见 `gf guide 18`。

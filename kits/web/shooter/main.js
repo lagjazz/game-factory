@@ -5,7 +5,8 @@ import { playerBot } from "./ai.js";
 import { Hud } from "./hud.js";
 import { listen } from "./input.js";
 import { Shooter, STEP } from "./sim.js";
-import { makeThump } from "./synth.js";
+import { feel } from "./feel.js";
+import { makeThump, makeTink } from "./synth.js";
 import { createView } from "./view.js";
 
 const query = new URLSearchParams(location.search);
@@ -25,6 +26,13 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   const view = await createView(stage, game, sim, env, loading.say);
   const sound = new Sound(game.sounds);
   const thump = makeThump(sound);
+  const tink = makeTink(sound);
+  let tinkAt = 0;
+  view.hooks.onTink = (kind, at) => {
+    if (gf.clock < tinkAt) return;
+    tinkAt = gf.clock + 0.035;
+    tink.play(kind, closeness(at, 9));
+  };
   const hud = new Hud(document.getElementById("hud"), game);
   let running = false;
   let paused = false;
@@ -54,6 +62,8 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       const mine = e.u === p;
       say(name, mine ? vol : vol * 0.85, e.at, mine ? every : every * 1.5);
       if (mine || closeness(e.at, 25) > 0.3) thump.play(punch, mine ? 0.9 : closeness(e.at, 25) * 0.6);
+      const action = feel(sim.game.weapons[e.weapon] ?? {}).action;
+      if (mine && action > 0 && sim.ammo(p) > 0) later(action, () => say("cock", 0.55, null, 0.1)); // the pump or the bolt
     }
     if (e.type === "impact" && !e.weapon.splash) {
       const mine = e.side === p.side;
