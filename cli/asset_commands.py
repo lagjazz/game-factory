@@ -146,6 +146,25 @@ def sfx_find(words: tuple[str, ...]):
         click.echo(f"{len(x) / lib.SR:6.1f} s  {len(lib.split_takes(x, lib.SR)):3d} takes  {p.name}")
 
 
+@click.command("sfx-carve")
+@click.argument("src", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.argument("names", type=FILE)
+@click.argument("out_dir", type=OUT, required=False)
+def sfx_carve(src: Path, names: Path, out_dir: Path | None):
+    """Sounds out of a bought Unreal pack: NAMES is {"name": "asset_name_pattern*"}; each becomes name_01.wav ... in OUT_DIR (default: the game sound library)."""
+    import json
+
+    from factory.config import PATHS
+    from factory.workers.uasset_audio import carve_set
+
+    try:
+        made = carve_set(src, json.loads(names.read_text(encoding="utf-8")), out_dir or PATHS.data_root / "staging/sfx_combat")
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    for name, files in made.items():
+        click.echo(f"{name}: {len(files)}")
+
+
 @click.command("motion")
 @click.argument("prompt")
 @click.argument("out_dir", type=OUT)
@@ -163,4 +182,4 @@ def motion(prompt: str, out_dir: Path, seconds: float, samples: int, seed: int):
         raise click.ClickException(str(exc)) from exc
 
 
-COMMANDS = (motion, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set, sfx_find)
+COMMANDS = (motion, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set, sfx_find, sfx_carve)

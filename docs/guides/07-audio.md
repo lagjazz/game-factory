@@ -6,11 +6,13 @@
 |---|---|---|
 | Sonniss 专业录音（347 个，可商用，不用署名） | `"from": "文件名里的英文词"` | 不占 |
 | AI 生成（MOSS，可商用） | `"prompt": "英文描述"` | 占，先关编辑器（见 01） |
+| 买来的虚幻音效包（.uasset，个人用） | `gf sfx-carve 包目录 名单.json`，见 18 | 不占 |
 
 ```bash
 gf sfx-find sword metal        # 按文件名搜录音，显示长度和里面有几段
 gf sfx-set kits/ue5-aaa/specs/combat_sfx.json   /mnt/ai/game-factory-data/staging/sfx_combat   # AI 的
 gf sfx-set kits/ue5-aaa/specs/recorded_sfx.json /mnt/ai/game-factory-data/staging/sfx_combat   # 录音的
+gf sfx-carve /mnt/ai/game-factory-data/sfx_src/prosound kits/web/specs/shooter_carve.json   # 从虚幻包里切出 wav
 ```
 
 都放进 `staging/sfx_combat`，清单会自动合并。自动裁到起音点、峰值归一到 -3 dB。

@@ -10,7 +10,7 @@ gf guide 00
 
 最重要的四条：
 
-1. UE 5.9 是主线（`/mnt/ai/apps/UE_5.9_src`，源码编译，见 `gf guide 02`）；2D、2.5D、浏览器和手机游戏用 `gf web-new`（`gf guide 13`；塔防看 `gf guide 17`），网页一律用 Three.js，不用 UE 的网页导出。
+1. UE 5.9 是主线（`/mnt/ai/apps/UE_5.9_src`，源码编译，见 `gf guide 02`）；2D、2.5D、浏览器和手机游戏用 `gf web-new`（`gf guide 13`；塔防看 `gf guide 17`，俯视射击看 `gf guide 18`），网页一律用 Three.js，不用 UE 的网页导出。
 2. 绝不停止 Strata（GPU1，端口 8000）；GPU0 一次只做一件事。
 3. 建筑用模块化套件 + 扫描材质（`gf ue5-scene`），不用图生 3D。
 4. 门禁命令退出码不为 0，就是没完成。

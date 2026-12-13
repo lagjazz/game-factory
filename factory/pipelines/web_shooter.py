@@ -1,0 +1,229 @@
+"""Squad shooter (kind "shooter"): checks game.json and names what the build needs. The game itself is kits/web/shooter/.
+
+A level is one street of the tower defence battlefield (same map keys and themes) with cover on it, the
+player and the squad at one end, fights along the way, and an exit at the other end.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from factory.pipelines import web_td
+
+GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds")
+MAP = ("theme", "size", "cell", "roads", "ruins", "woods", "cover")
+UNIT = ("name", "hp", "speed", "weapon", "weapons", "weapon2", "grenades", "skill", "react", "armor", "patience",
+        "vehicle", "radius", "height", "turn", "keep", "lock", "model", "sight")
+WEAPON = ("name", "damage", "rate", "spread", "bloom", "recover", "range", "speed", "mag", "ammo", "reload", "pellets",
+          "splash", "blast", "pierce", "laser")
+FIGHT = ("name", "zone", "groups", "later")
+GROUP = ("unit", "at", "count", "spread", "patrol", "face")
+LATER = ("after", "from", "groups")
+SOUNDS = {  # recorded war sounds come from `gf sfx-carve` with kits/web/specs/shooter_carve.json
+    "rifle": "war_rifle", "shotgun": "war_shotgun", "sniper": "war_sniper", "smg": "war_smg", "enemy": "war_carbine", "mg": "war_mg", "cannon": "war_cannon", "launcher": "missile_launch",
+    "boom": "war_boom", "boom_far": "war_boom_far", "bounce": "wood_hit", "throw": "sword_swing",
+    "mag_out": "war_mag_out", "mag_in": "war_mag_in", "cock": "war_cock", "dry": "war_dry", "pickup": "war_pickup",
+    "whiz": "war_whiz", "flesh": "war_flesh", "thump": "war_thump", "concrete": "war_concrete", "dirt": "war_dirt", "metal": "war_metal",
+    "hurt": "gore_hit", "pain": "war_pain", "death": "war_death", "shout": "war_shout",
+    "tick": "blade_hit_metal", "kill": "blade_hit_body", "fall": "body_fall",
+    "contact": "wave_signal", "clear": "perfect_sting", "supply": "build_clank", "far": "battle_far", "rifles": "rifle_far",
+    "engine": "tank_engine", "ambience": "wind_storm",
+}
+
+
+class ShooterSpecError(ValueError):
+    """game.json for a shooter is wrong; the message says where and how to fix it."""
+
+
+def _call(check, *args) -> None:
+    try:
+        check(*args)
+    except web_td.TdSpecError as exc:
+        raise ShooterSpecError(str(exc)) from exc
+
+
+def _need(where: str, obj: Any, *keys: str) -> None:
+    if not isinstance(obj, dict):
+        raise ShooterSpecError(f"{where} must be an object {{...}}")
+    _call(web_td._need, where, obj, *keys)
+
+
+def _only(where: str, obj: dict[str, Any], keys: tuple[str, ...]) -> None:
+    _call(web_td._only, where, obj, keys)
+
+
+def _number(where: str, v: Any, low: float, high: float) -> None:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not low <= v <= high:
+        raise ShooterSpecError(f"{where} must be a number from {low} to {high}, not {v!r}")
+
+
+def _point(where: str, p: Any, size: list[float], margin: float = 0.5) -> None:
+    if not (isinstance(p, list) and len(p) >= 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in p[:2])):
+        raise ShooterSpecError(f"{where} must be a point [x, y] in metres")
+    x0, y0, x1, y1 = size
+    if not (x0 + margin <= p[0] <= x1 - margin and y0 + margin <= p[1] <= y1 - margin):
+        raise ShooterSpecError(f"{where} {p[:2]} is outside map.size {size} (keep {margin} m from the edge)")
+
+
+def _clear_of_ruins(where: str, p: list[float], ruins: list[list[float]]) -> None:
+    for x, y, r in ruins:
+        if math.hypot(p[0] - x, p[1] - y) < r * 0.8 + 0.6:
+            raise ShooterSpecError(f"{where} {p[:2]} is inside the ruin at [{x}, {y}] (radius {r}); move it out")
+
+
+def _check_map(m: Any) -> None:
+    _need("map", m, "size", "roads")
+    _only("map", m, MAP)
+    _call(web_td._one_of, "map.theme", m.get("theme", "field"), web_td.THEMES)
+    size = m["size"]
+    if not (isinstance(size, list) and len(size) == 4):
+        raise ShooterSpecError("map.size must be [left, bottom, right, top] in metres")
+    x0, y0, x1, y1 = size
+    if not 40 <= x1 - x0 <= 180 or not 16 <= y1 - y0 <= 44:
+        raise ShooterSpecError(f"map.size {size}: 40 to 180 m wide and 16 to 44 m high (a long street seen from above)")
+    if m.get("cell", 2) != 2:
+        raise ShooterSpecError("map.cell is always 2")
+    for name, road in (m["roads"] or {}).items():
+        if len(road) < 2:
+            raise ShooterSpecError(f"map.roads.{name} needs at least two points")
+        sx, sy = road[0]
+        if x0 < sx < x1 and y0 < sy < y1:
+            raise ShooterSpecError(f"map.roads.{name}: the first point {road[0]} must lie outside map.size (the street comes in from off the map)")
+    for i, ruin in enumerate(m.get("ruins", [])):
+        if len(ruin) != 3:
+            raise ShooterSpecError(f"map.ruins[{i}] must be [x, y, radius]")
+        _number(f"map.ruins[{i}] radius", ruin[2], 2.5, 9)
+        _point(f"map.ruins[{i}]", ruin, size, 0)
+    for i, c in enumerate(m.get("cover", [])):
+        where = f"map.cover[{i}]"
+        if not (isinstance(c, list) and len(c) in (4, 5) and all(isinstance(v, (int, float)) for v in c[:4])):
+            raise ShooterSpecError(f"{where} must be [x0, y0, x1, y1] (low cover) or [x0, y0, x1, y1, \"high\"] (a wall)")
+        if len(c) == 5 and c[4] not in ("low", "high"):
+            raise ShooterSpecError(f"{where}: the fifth value is \"low\" or \"high\", not {c[4]!r}")
+        length = math.hypot(c[2] - c[0], c[3] - c[1])
+        _number(f"{where} length", round(length, 2), 1, 12)
+        _point(f"{where} start", c[:2], size, 0.3)
+        _point(f"{where} end", c[2:4], size, 0.3)
+
+
+def _check_weapon(name: str, w: Any) -> None:
+    where = f"weapons.{name}"
+    _need(where, w, "name", "damage", "rate", "spread", "range", "speed")
+    _only(where, w, WEAPON)
+    _number(f"{where}.damage", w["damage"], 0, 500)
+    _number(f"{where}.rate", w["rate"], 0.05, 30)
+    _number(f"{where}.range", w["range"], 3, 80)
+    _number(f"{where}.speed", w["speed"], 10, 200)
+    s = w["spread"]
+    if not (isinstance(s, list) and len(s) == 2 and 0 <= s[0] <= s[1] <= 30):
+        raise ShooterSpecError(f"{where}.spread must be [smallest, largest] degrees, 0 to 30, smallest first")
+    if ("mag" in w) != ("reload" in w):
+        raise ShooterSpecError(f"{where}: give mag and reload together (or neither, for a gun that never reloads)")
+    if "splash" in w:
+        _number(f"{where}.splash", w["splash"], 0.5, 8)
+    if "laser" in w and not isinstance(w["laser"], bool):
+        _number(f"{where}.laser (metres of beam; true = 3)", w["laser"], 0.5, 80)
+
+
+def _check_unit(name: str, u: Any, weapons: dict[str, Any]) -> None:
+    where = f"units.{name}"
+    _need(where, u, "name", "hp", "speed")
+    _only(where, u, UNIT)
+    _number(f"{where}.hp", u["hp"], 1, 5000)
+    _number(f"{where}.speed", u["speed"], 0, 9)
+    guns = u.get("weapons", [u["weapon"]] if "weapon" in u else [])
+    if not guns:
+        raise ShooterSpecError(f"{where} needs a weapon (one name from weapons) or weapons (a list of names)")
+    for g in [*guns, *([u["weapon2"]] if "weapon2" in u else [])]:
+        if g not in weapons:
+            raise ShooterSpecError(f"{where}: weapon {g!r} is not in weapons ({', '.join(weapons)})")
+    for k, (lo, hi) in {"skill": (0, 1), "armor": (0, 0.95), "react": (0, 5)}.items():
+        if k in u:
+            _number(f"{where}.{k}", u[k], lo, hi)
+    if u.get("vehicle"):
+        _need(where, u, "radius", "height", "model")
+        _call(web_td._one_of, f"{where}.model", u["model"], web_td.ENEMY_MODELS)
+
+
+def _check_group(where: str, g: Any, game: dict[str, Any], size: list[float]) -> None:
+    _need(where, g, "unit", "at")
+    _only(where, g, GROUP)
+    if g["unit"] not in game["units"]:
+        raise ShooterSpecError(f"{where}.unit {g['unit']!r} is not in units ({', '.join(game['units'])})")
+    if g["unit"] == game["player"].get("unit", "player"):
+        raise ShooterSpecError(f"{where}.unit: the player's own unit cannot be an enemy")
+    _point(f"{where}.at", g["at"], size)
+    _clear_of_ruins(f"{where}.at", g["at"], game["map"].get("ruins", []))
+    if "count" in g:
+        _number(f"{where}.count", g["count"], 1, 12)
+    for i, p in enumerate(g.get("patrol", [])):
+        _point(f"{where}.patrol[{i}]", p, size)
+        _clear_of_ruins(f"{where}.patrol[{i}]", p, game["map"].get("ruins", []))
+    if "face" in g:
+        _number(f"{where}.face", g["face"], -360, 360)
+
+
+def _check_fights(game: dict[str, Any]) -> None:
+    size = game["map"]["size"]
+    fights = game["fights"]
+    if not isinstance(fights, list) or not fights:
+        raise ShooterSpecError("fights must be a list with at least one fight: {\"name\", \"zone\", \"groups\"}")
+    for i, f in enumerate(fights):
+        where = f"fights[{i}]"
+        _need(where, f, *FIGHT[:3])
+        _only(where, f, FIGHT)
+        z = f["zone"]
+        if not (isinstance(z, list) and len(z) == 4 and z[0] < z[2] and z[1] < z[3]):
+            raise ShooterSpecError(f"{where}.zone must be [left, bottom, right, top]: walking into it starts the fight")
+        if not f["groups"]:
+            raise ShooterSpecError(f"{where}.groups needs at least one group")
+        for j, g in enumerate(f["groups"]):
+            _check_group(f"{where}.groups[{j}]", g, game, size)
+        for j, later in enumerate(f.get("later", [])):
+            lw = f"{where}.later[{j}]"
+            _need(lw, later, "after", "groups")
+            _only(lw, later, LATER)
+            _number(f"{lw}.after", later["after"], 0, 300)
+            for k, g in enumerate(later["groups"]):
+                _check_group(f"{lw}.groups[{k}]", g, game, size)
+
+
+def validate(game: dict[str, Any]) -> None:
+    _need("game.json", game, "kind", "title", "map", "player", "units", "weapons", "fights")
+    _only("game.json", game, GAME)
+    _call(web_td._one_of, "lighting", game.get("lighting", "dusk"), web_td.LIGHTING)
+    _check_map(game["map"])
+    size = game["map"]["size"]
+    if not game["weapons"]:
+        raise ShooterSpecError("weapons needs at least one gun")
+    for name, w in game["weapons"].items():
+        _check_weapon(name, w)
+    for name, u in game["units"].items():
+        _check_unit(name, u, game["weapons"])
+    _need("player", game["player"], "at")
+    me = game["player"].get("unit", "player")
+    if me not in game["units"]:
+        raise ShooterSpecError(f"player.unit {me!r} is not in units ({', '.join(game['units'])})")
+    _point("player.at", game["player"]["at"], size)
+    for i, a in enumerate(game.get("allies", [])):
+        _need(f"allies[{i}]", a, "at")
+        if a.get("unit", "ally") not in game["units"]:
+            raise ShooterSpecError(f"allies[{i}].unit {a.get('unit', 'ally')!r} is not in units")
+        _point(f"allies[{i}].at", a["at"], size)
+    if "exit" in game:
+        _point("exit", game["exit"], size)
+    for i, s in enumerate(game.get("supplies", [])):
+        _point(f"supplies[{i}]", s, size)
+        _clear_of_ruins(f"supplies[{i}]", s, game["map"].get("ruins", []))
+    for i, a in enumerate(game.get("pickups", [])):
+        _need(f"pickups[{i}]", a, "at", "weapon")
+        if a["weapon"] not in game["weapons"]:
+            raise ShooterSpecError(f"pickups[{i}].weapon {a['weapon']!r} is not in weapons ({', '.join(game['weapons'])})")
+        _point(f"pickups[{i}].at", a["at"], size)
+        _clear_of_ruins(f"pickups[{i}].at", a["at"], game["map"].get("ruins", []))
+    _check_fights(game)
+
+
+def vehicle_models(game: dict[str, Any]) -> list[str]:
+    """Every model a vehicle of this game wears, each once."""
+    return list(dict.fromkeys(u["model"] for u in game["units"].values() if u.get("vehicle")))

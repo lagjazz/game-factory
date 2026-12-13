@@ -248,6 +248,17 @@ export async function makeEffects(scene, env, look, ground) {
       if (Math.random() < 0.5 * heat) fires.emit(time + Math.random() * 0.1, p, { life: pick(0.7, 1.1), from: 0.75, to: 1.0, glow: 0.55 * heat, tint: SOOT, alpha: 0.5, lift: 0.5, drag: 1, turn: around(0.15) });
       puffs.emit(time, p.clone().add(new THREE.Vector3(0, 0.7, 0)), { vel: [around(0.25), pick(1.3, 2), around(0.25)], drag: 0.3, life: pick(2.6, 4), from: 0.35, to: pick(1.2, 1.9), tint: SOOT, alpha: 0.62 * heat + 0.1, turn: pick(0, 6) });
     },
+    // a bullet striking: sparks off walls, a puff off the ground, a dark spray off a body
+    hit(at, what) {
+      const p = at3(at);
+      if (what === "body") {
+        for (let i = 0; i < 2; i++) puffs.emit(time, p, { vel: [around(0.8), pick(0.2, 0.8), around(0.8)], drag: 3, life: pick(0.35, 0.6), from: 0.12, to: 0.4, tint: [0.22, 0.03, 0.02], alpha: 0.7, turn: pick(0, 6) });
+        return;
+      }
+      const n = what === "wall" ? 5 : 2;
+      for (let i = 0; i < n; i++) sparks.emit(time, p, [around(3), pick(0.5, 3.5), around(3)], pick(0.1, 0.28), 0.02, 5);
+      puffs.emit(time, p, { vel: [around(0.4), pick(0.4, 1.2), around(0.4)], drag: 2.5, life: pick(0.5, 0.9), from: 0.1, to: 0.45, tint: what === "wall" ? PALE : DIRT, alpha: 0.45, turn: pick(0, 6) });
+    },
     dust(x, y, size = 1) {
       puffs.emit(time, at3([x, y, 0.2]), { vel: [around(0.4), 0.35, around(0.4)], life: pick(1.2, 2), from: 0.2 * size, to: 0.8 * size, tint: DIRT, alpha: 0.28, turn: pick(0, 6) });
     },

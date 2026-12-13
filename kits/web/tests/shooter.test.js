@@ -1,0 +1,224 @@
+import { describe, expect, it } from "vitest";
+import { blockedAt, coverSpots, crossAt, LOW, makeNav, pushOut, solidsOf, walkable } from "../shooter/map.js";
+import { FUSE, MUZZLE, Shooter, STEP, TORSO } from "../shooter/sim.js";
+import { playerBot } from "../shooter/ai.js";
+import example from "../specs/shooter.json";
+
+const W = { rifle: { damage: 20, rate: 10, spread: [0, 0], range: 40, speed: 80, mag: 5, reload: 1, laser: true } };
+const game = ({ map = {}, ...over } = {}) => ({
+  map: { size: [-20, -10, 20, 10], roads: { s: [[-25, 0], [15, 0]] }, cover: [[0, -2, 0, 2]], ...map },
+  player: { unit: "p", at: [-10, 0] },
+  units: { p: { hp: 100, speed: 4, weapon: "rifle", grenades: 2 }, foe: { hp: 40, speed: 3, weapon: "rifle" } },
+  weapons: W,
+  fights: [],
+  exit: [19, 9, 0.5], // far away: a test ends only when it says so
+  ...over,
+});
+const run = (s, it, seconds) => {
+  const out = [];
+  for (let i = 0; i < seconds / STEP; i++) out.push(...s.step(typeof it === "function" ? it() : it));
+  return out;
+};
+
+describe("map", () => {
+  const solids = solidsOf({ size: [-10, -10, 10, 10], cover: [[0, -2, 0, 2], [5, -2, 5, 2, "high"]], ruins: [[-5, 5, 2]] });
+  it("low cover stops only what passes below its top", () => {
+    expect(blockedAt(solids, -3, 0, 0.7, 3, 0, 0.7)?.wall.low).toBe(true);
+    expect(blockedAt(solids, -3, 0, 1.4, 3, 0, 1.4)).toBe(null);
+    expect(blockedAt(solids, 3, 0, 1.4, 7, 0, 1.4)?.wall.low).toBe(false); // the high wall
+  });
+  it("ruins stop everything", () => {
+    expect(blockedAt(solids, -9, 5, 2, -1, 5, 2)?.round).toBeTruthy();
+  });
+  it("crossing a wall end counts its thickness", () => {
+    expect(crossAt(-1, 2.1, 1, 2.1, 0, -2, 0, 2, 0.3)).not.toBe(null);
+    expect(crossAt(-1, 3, 1, 3, 0, -2, 0, 2, 0.3)).toBe(null);
+  });
+  it("bodies are pushed out of walls and ruins", () => {
+    const [x] = pushOut(solids, 0.1, 0, 0.4);
+    expect(Math.abs(x)).toBeGreaterThan(0.6);
+    expect(walkable(solids, -3, 0, 3, 0, 0.4)).toBe(false);
+    expect(walkable(solids, -3, 3, 3, 3, 0.4)).toBe(true);
+  });
+  it("finds a way round a wall", () => {
+    const nav = makeNav(solids, 0.4);
+    const path = nav.path(-3, 0, 3, 0);
+    expect(path.length).toBeGreaterThan(1);
+    expect(path.at(-1)).toEqual([3, 0]);
+    let [x, y] = [-3, 0];
+    for (const [px, py] of path) {
+      expect(walkable(solids, x, y, px, py, 0.4)).toBe(true);
+      [x, y] = [px, py];
+    }
+  });
+  it("cover spots sit on both sides of a wall", () => {
+    const spots = coverSpots(solids).filter((s) => s.wall?.id === 0);
+    expect(spots.some((s) => s.x < 0)).toBe(true);
+    expect(spots.some((s) => s.x > 0)).toBe(true);
+  });
+});
+
+describe("shooting", () => {
+  it("a crouching soldier behind low cover is not hit; standing up he is", () => {
+    const g = game({ fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [0.9, 0] }] }] });
+    const s = new Shooter(g, 1);
+    const foe = s.units.find((u) => u.side === "them");
+    foe.brain.next = 1e9; // stands still and never fights
+    foe.alert = true; // one who knows there is a fight drops behind cover
+    run(s, {}, 0.2);
+    expect(foe.crouching).toBe(true); // still behind low cover: down in it
+    const hp = foe.hp;
+    run(s, { ax: foe.x, ay: foe.y, fire: true }, 0.5);
+    expect(foe.hp).toBe(hp);
+    foe.manual = false;
+    foe.cover = null;
+    s.nearCover = () => null; // as if out in the open
+    run(s, { ax: foe.x, ay: foe.y, fire: true }, 1.5); // past the reload
+    expect(foe.hp).toBeLessThan(hp);
+  });
+  it("muzzle and torso heights put a crouched body under the cover top", () => {
+    expect(TORSO.crouch).toBeLessThan(LOW);
+    expect(MUZZLE.peek).toBeGreaterThan(LOW);
+  });
+  it("an empty magazine reloads and fills again", () => {
+    const s = new Shooter(game({ map: { cover: [] } }), 1);
+    const ev = run(s, { ax: 10, ay: 0, fire: true }, 0.6);
+    expect(ev.some((e) => e.type === "reload")).toBe(true);
+    run(s, {}, 1.2);
+    expect(s.ammo(s.player)).toBe(5);
+  });
+  it("a grenade flies, waits for its fuse and hurts what is near", () => {
+    const g = game({ map: { cover: [] }, fights: [{ name: "f", zone: [5, -10, 20, 10], groups: [{ unit: "foe", at: [0, 5] }] }] });
+    const s = new Shooter(g, 1);
+    const foe = s.units.find((u) => u.side === "them");
+    foe.brain.next = 1e9;
+    const ev = run(s, () => (s.time < 0.05 ? { grenade: [0, 5] } : {}), FUSE + 0.3);
+    expect(ev.some((e) => e.type === "boom")).toBe(true);
+    expect(foe.alive).toBe(false);
+    expect(s.player.grenades).toBe(1);
+  });
+  it("a fight starts when its soldiers find you, not when you walk in; it ends when the last one falls", () => {
+    const g = game({ map: { cover: [] }, exit: null, fights: [{ name: "f", zone: [-12, -10, -5, 10], groups: [{ unit: "foe", at: [3, 5], face: 0 }] }] });
+    const s = new Shooter(g, 1);
+    run(s, {}, 0.5);
+    expect(s.fights[0].state).toBe("waiting"); // it looks the other way
+    run(s, { ax: 0, ay: 9, fire: true }, 0.6); // but hears the shots
+    expect(s.fights[0].state).toBe("on");
+    s.hurt(s.units.find((u) => u.side === "them"), 999, s.player);
+    run(s, {}, STEP);
+    expect(s.fights[0].state).toBe("clear");
+    expect(s.result).toBe("win"); // no exit: clearing every fight wins
+  });
+});
+
+describe("the example level", () => {
+  it("a good computer player wins at least 3 of 8 (the gate's rule)", () => {
+    const results = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => {
+      const s = new Shooter(example, seed);
+      while (!s.result && s.time < 600) s.step(playerBot(s));
+      return { result: s.result, t: Math.round(s.time), hp: Math.round(s.player.hp), kills: s.stats.kills };
+    });
+    expect(results.filter((r) => r.result === "win").length, JSON.stringify(results)).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("sight, stealth and calls", () => {
+  const quiet = (over = {}) => game({ map: { cover: [] }, units: { p: { hp: 100, speed: 4, weapon: "rifle" }, foe: { hp: 40, speed: 3, weapon: "rifle" } }, ...over });
+  it("a guard sees one standing in front of it after a moment, not at once", () => {
+    const s = new Shooter(quiet({ fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [2, 0], face: 180 }] }] }), 1);
+    const foe = s.units.find((u) => u.side === "them");
+    Object.assign(foe.brain, { glance: foe.face, glanceUntil: 1e9 }); // it keeps looking ahead
+    run(s, {}, 0.3);
+    expect(foe.alert).toBe(false);
+    expect(foe.aware).toBeGreaterThan(0);
+    run(s, {}, 3);
+    expect(foe.alert).toBe(true);
+  });
+  it("one crouching behind its back, or far off and low, is not seen", () => {
+    const s = new Shooter(quiet({ fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [2, 0], face: 0 }, { unit: "foe", at: [9, 3], face: 180 }] }] }), 1);
+    run(s, { crouch: true }, STEP);
+    run(s, {}, 4);
+    expect(s.player.crouching).toBe(true);
+    expect(s.units.filter((u) => u.side === "them").every((u) => !u.alert)).toBe(true);
+  });
+  it("the player drops into cover by himself when he stops there, and C crouches or stands him up", () => {
+    const s = new Shooter(game({ player: { unit: "p", at: [-0.9, 0] } }), 1);
+    run(s, {}, 0.3);
+    expect(s.player.crouching).toBe(true); // still behind the low wall
+    run(s, { crouch: true }, STEP);
+    expect(s.player.crouching).toBe(false); // C: up to look over it
+    run(s, {}, 0.3);
+    expect(s.player.crouching).toBe(false); // and stays up till he moves
+    run(s, { crouch: true }, STEP);
+    expect(s.player.crouching).toBe(true);
+    const open = new Shooter(game({ map: { cover: [] } }), 1);
+    run(open, {}, 0.3);
+    expect(open.player.crouching).toBe(false); // in the open one stands
+    run(open, { crouch: true }, STEP);
+    expect(open.player.crouching).toBe(true);
+  });
+  it("one who finds you shouts, and friends near by know where you are", () => {
+    const s = new Shooter(quiet({ fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [0, 0], face: 180 }, { unit: "foe", at: [12, 8], face: 0 }] }] }), 1);
+    const [a, b] = s.units.filter((u) => u.side === "them");
+    for (const u of [a, b]) Object.assign(u.brain, { glance: u.face, glanceUntil: 1e9 });
+    run(s, {}, 3);
+    expect(a.alert).toBe(true);
+    expect(b.alert).toBe(true);
+    expect(b.brain.last.o).toBe(s.player);
+  });
+  it("a hit staggers; a fallen foe leaves a magazine the player can pick up", () => {
+    const g = quiet({ weapons: { rifle: { ...W.rifle, ammo: 40 } }, fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [-8, 0] }] }] });
+    const s = new Shooter(g, 1);
+    const foe = s.units.find((u) => u.side === "them");
+    s.player.guns[0].spare = 0;
+    s.hurt(foe, 10, s.player);
+    expect(foe.flinch).toBeGreaterThan(0);
+    s.hurt(foe, 99, s.player);
+    const ev = run(s, { mx: 1 }, 0.6);
+    expect(ev.some((e) => e.type === "ammo")).toBe(true);
+    expect(s.player.guns[0].spare).toBeGreaterThan(0);
+  });
+  it("a bullet passing close is heard going by", () => {
+    const s = new Shooter(quiet({ units: { p: { hp: 1000, speed: 4, weapon: "rifle" }, foe: { hp: 40, speed: 3, weapon: "rifle", skill: 0 } }, fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [5, 0] }] }] }), 1);
+    const foe = s.units.find((u) => u.side === "them");
+    foe.brain.next = 1e9;
+    foe.intent = {};
+    const ev = [];
+    for (let i = 0; i < 60; i++) {
+      s.act(foe, { ax: s.player.x, ay: s.player.y + 1, fire: true });
+      ev.push(...s.step({}));
+    }
+    expect(ev.some((e) => e.type === "whiz")).toBe(true);
+  });
+});
+
+describe("guns found on the way", () => {
+  const W2 = { ...W, shotgun: { damage: 10, pellets: 6, rate: 1, spread: [5, 5], range: 12, speed: 60, mag: 6, ammo: 18, reload: 2 } };
+  it("walking over a case adds the gun, takes it in hand, and fills it if it is had already", () => {
+    const s = new Shooter(game({ map: { cover: [] }, weapons: W2, pickups: [{ at: [-9, 0], weapon: "shotgun" }, { at: [-4, 0], weapon: "shotgun" }] }), 1);
+    const ev = run(s, { mx: 1 }, 0.5);
+    expect(ev.find((e) => e.type === "arm")).toMatchObject({ weapon: "shotgun", slot: 2 });
+    expect(s.weaponOf(s.player)).toBe(W2.shotgun);
+    s.player.guns[1].spare = 0;
+    run(s, { mx: 1 }, 1.2); // on to the second case
+    expect(s.player.guns).toHaveLength(2);
+    expect(s.player.guns[1].spare).toBe(18);
+  });
+});
+
+describe("a foe who lost sight of you", () => {
+  it("looks about where you were instead of staring at you through the wall", () => {
+    const g = game({ map: { cover: [[0, -4, 0, 4, "high"]] }, fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [4, 0] }] }] });
+    const s = new Shooter(g, 1);
+    const foe = s.units.find((u) => u.side === "them");
+    foe.alert = true;
+    foe.brain.last = { o: s.player, x: -2, y: 3, at: 0 };
+    const seen = [];
+    for (let i = 0; i < 6 / STEP; i++) {
+      s.step({});
+      seen.push(foe.aimYaw);
+    }
+    expect(foe.brain.target).toBe(null);
+    expect(Math.max(...seen.slice(-180)) - Math.min(...seen.slice(-180))).toBeGreaterThan(0.5); // the gaze sweeps
+  });
+});

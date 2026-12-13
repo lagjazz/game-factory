@@ -128,6 +128,7 @@ gf doctor
 | `gf bgm "<tags>" arena_bgm.ogg --seconds 20` | WF-06 | Generate seamless looping `-20 LUFS` BGM via ACE-Step 1.5 Turbo |
 | `gf sfx "<prompt>" hit.wav --seconds 1.4` | WF-06 | Generate `-14 LUFS` weapon/vocal/foley SFX via Stable Audio Open 1.0 |
 | `gf web-new <dir> --kind td` | Web | Start a browser tower defence (guide 17); `gf web-build` / `gf web-serve --lan` to play it |
+| `gf web-new <dir> --kind shooter` | Web | Start a top-down squad shooter: cover, laser sights, grenades, a tank (guide 18). Early: stand-in soldiers |
 | `gf web-check <dir> [--quick]` | Web gate | Bots play every level; browser checks for errors, fps and screenshots; exit 1 on a problem |
 | `gf web-shot <dir> out.png --level 2 --wave 3 [--boss \| --at x,y] [--unit walker] [--turn 90] [--frames 4] [--end perfect]` | Web | Picture of a level and wave, a boss, a point, one enemy walking alone, a turned view, frames 0.2 s apart, or the end screen |
 | `gf td-waves <dir> --waves 2-5 --hp 1.2 [--at-least 200]` | Balance | Scale hp, counts, spacing and bosses of chosen waves (`game.json.bak` keeps the old one) |

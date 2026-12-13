@@ -137,6 +137,7 @@ gf doctor
 | `gf bgm "<标签>" arena_bgm.ogg --seconds 20` | WF-06 | 用 ACE-Step 1.5 Turbo 生成 `-20 LUFS` 无缝循环游戏 BGM |
 | `gf sfx "<描述>" hit.wav --seconds 1.4` | WF-06 | 用 Stable Audio Open 1.0 生成 `-14 LUFS` 武器/人声/拟音 SFX |
 | `gf web-new <dir> --kind td` | 浏览器 | 新建浏览器塔防（指南 17）；`gf web-build` / `gf web-serve --lan` 构建并在局域网里玩 |
+| `gf web-new <dir> --kind shooter` | 浏览器 | 新建俯视小队射击：掩体对枪、激光瞄准、手雷、坦克（指南 18）。早期版本，士兵还是方块人 |
 | `gf web-check <dir> [--quick]` | 浏览器门禁 | 机器人打完每一关，浏览器里查报错、帧率、截图；有问题退出码 1 |
 | `gf web-shot <dir> out.png --level 2 --wave 3 [--boss \| --at x,y] [--unit walker] [--turn 90] [--frames 4] [--end perfect]` | 浏览器 | 截某一关某一波、老怪、某个点、单独行走的某个敌人、转过的视角、间隔 0.2 秒的连拍，或结算画面 |
 | `gf td-waves <dir> --waves 2-5 --hp 1.2 [--at-least 200]` | 平衡 | 按倍数改某几波的血、数量、间隔、老怪（旧的存为 `game.json.bak`） |

@@ -1,0 +1,112 @@
+"""The squad shooter's game.json checks: the example passes, and each mistake is named so it can be fixed."""
+from __future__ import annotations
+
+import copy
+import json
+
+import pytest
+
+from factory.config import REPO_ROOT
+from factory.pipelines import web_game, web_shooter
+
+EXAMPLE = json.loads((REPO_ROOT / "kits/web/specs/shooter.json").read_text(encoding="utf-8"))
+
+
+def _bad(change, words: str) -> None:
+    game = copy.deepcopy(EXAMPLE)
+    change(game)
+    with pytest.raises(web_shooter.ShooterSpecError, match=words):
+        web_shooter.validate(game)
+
+
+def test_example_is_valid():
+    web_shooter.validate(EXAMPLE)
+    web_game.validate(EXAMPLE)  # through the general door too
+
+
+def test_shooter_is_a_kind_with_its_own_example(tmp_path):
+    assert "shooter" in web_game.KINDS
+    made = web_game.new_game(tmp_path / "g", "shooter")
+    assert json.loads(made.read_text())["kind"] == "shooter"
+
+
+def test_unknown_keys_are_named():
+    _bad(lambda g: g.update(towers={}), "no key towers")
+    _bad(lambda g: g["units"]["trooper"].update(hpp=3), "no key hpp")
+
+
+def test_weapons_must_exist():
+    _bad(lambda g: g["units"]["trooper"].update(weapon="laser_sword"), "laser_sword")
+
+
+def test_cover_shape_and_length():
+    _bad(lambda g: g["map"]["cover"].append([0, 0, 0, 0]), "length")
+    _bad(lambda g: g["map"]["cover"].append([0, 0, 3, 0, "tall"]), "low.*high")
+    _bad(lambda g: g["map"]["cover"].append([0, 0, 3]), r"\[x0, y0, x1, y1\]")
+
+
+def test_points_inside_the_map_and_out_of_ruins():
+    _bad(lambda g: g["player"].update(at=[-80, 0]), "outside map.size")
+    _bad(lambda g: g["fights"][0]["groups"].append({"unit": "trooper", "at": [-41, 8.5]}), "inside the ruin")
+
+
+def test_fights_need_a_zone_and_known_units():
+    _bad(lambda g: g["fights"][0].update(zone=[5, 0, 1, 2]), "zone")
+    _bad(lambda g: g["fights"][0]["groups"].append({"unit": "dragon", "at": [0, 0]}), "dragon")
+    _bad(lambda g: g["fights"][0]["groups"].append({"unit": "player", "at": [0, 0]}), "player's own unit")
+    _bad(lambda g: g.update(fights=[]), "at least one fight")
+
+
+def test_vehicles_need_a_model_from_the_library():
+    _bad(lambda g: g["units"]["tank"].update(model="spaceship"), "spaceship")
+    assert web_shooter.vehicle_models(EXAMPLE) == ["tank"]
+
+
+def test_the_street_comes_in_from_off_the_map():
+    _bad(lambda g: g["map"]["roads"].update(street=[[0, 0], [10, 0]]), "outside map.size")
+
+
+def test_mag_and_reload_go_together():
+    _bad(lambda g: g["weapons"]["rifle"].pop("reload"), "mag and reload together")
+
+
+def test_every_stock_sound_name_is_one_the_game_plays():
+    played = (REPO_ROOT / "kits/web/shooter/main.js").read_text(encoding="utf-8")
+    for name in web_shooter.SOUNDS:
+        assert f'"{name}"' in played, name
+
+
+def test_the_build_packs_every_shooter_sound(tmp_path, monkeypatch):
+    import shutil
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg")
+    import numpy as np
+    import soundfile as sf
+
+    wav = tmp_path / "click.wav"
+    sf.write(wav, np.zeros(4800), 48000)
+    done = web_game._sounds({name: str(wav) for name in web_shooter.SOUNDS}, tmp_path / "sfx")
+    assert set(done) == set(web_shooter.SOUNDS)
+
+
+def test_pickups_name_a_known_gun_and_lie_on_open_ground():
+    _bad(lambda g: g["pickups"].append({"at": [0, 0], "weapon": "railgun"}), "railgun")
+    _bad(lambda g: g["pickups"].append({"at": [-41, 8.5], "weapon": "sniper"}), "inside the ruin")
+    _bad(lambda g: g["weapons"]["sniper"].update(laser=500), "laser")
+
+
+def test_the_gate_refuses_a_dist_older_than_its_sources(tmp_path):
+    import os
+
+    from cli.web_commands import stale_dist
+
+    (tmp_path / "dist").mkdir()
+    (tmp_path / "src").mkdir()
+    (tmp_path / "dist/index.html").write_text("x")
+    src = tmp_path / "src/view.js"
+    src.write_text("y")
+    os.utime(tmp_path / "dist/index.html", (1000, 1000))
+    assert stale_dist(tmp_path) == src  # the build after this edit failed: never check the old game
+    os.utime(src, (900, 900))
+    assert stale_dist(tmp_path) is None

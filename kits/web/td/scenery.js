@@ -170,7 +170,8 @@ async function skyLight(scene, renderer, file, look) {
   hdr.dispose();
 }
 
-export async function buildScenery(scene, renderer, sim, env, mobile) {
+// props: false leaves out the cars and junk along the roads (a shooter places its own, solid cover)
+export async function buildScenery(scene, renderer, sim, env, mobile, { props = true } = {}) {
   DIR = env.dir ?? DIR;
   const { map } = sim.game;
   const look = LIGHT[env.lighting];
@@ -285,8 +286,8 @@ export async function buildScenery(scene, renderer, sim, env, mobile) {
     plant(env.models.shrub, spots(Math.round(110 * wilds), (x, y) => wild(x, y) || (outside(x, y) === 0 && dry(x, y) && road(x, y) > 3.4 && rnd() < 0.15 && clearOfPost(x, y))), { leaves: true, size: 1.7 }),
     plant(env.models.rock, spots(Math.round(60 * wilds), (x, y) => wild(x, y) || (dry(x, y, 0) && water(x, y) < 3.4) || (road(x, y) > 2.6 && road(x, y) < 2.95 && rnd() < 0.2)), { size: 1.1 }),
     plant(env.models.grass, spots(Math.round(1800 * wilds), (x, y) => road(x, y) > 2.5 && dry(x, y, 0.5) && outside(x, y) < 16 && fbm(n, x * 0.12, y * 0.12 + 20) > 0.4 && clearOfPost(x, y)), { leaves: true, grass: true, shadow: false, size: 0.75 }),
-    plant(env.models.car, spots(Math.round(10 * less), (x, y) => clearOfPost(x, y) && dry(x, y) && road(x, y) > 2.7 && road(x, y) < 3.4 && outside(x, y) < 6), { scale: 0.75 }),
-    plant(env.models.junk, spots(Math.round(34 * less / (env.paint ?? FIELD).nature ** 0.5), (x, y) => clearOfPost(x, y) && dry(x, y) && ((road(x, y) > 2.45 && road(x, y) < 2.9 && outside(x, y) === 0) || (outside(x, y) > 1 && outside(x, y) < 4 && road(x, y) > 4 && rnd() < 0.3))), { scale: 0.7 }),
+    props && plant(env.models.car, spots(Math.round(10 * less), (x, y) => clearOfPost(x, y) && dry(x, y) && road(x, y) > 2.7 && road(x, y) < 3.4 && outside(x, y) < 6), { scale: 0.75 }),
+    props && plant(env.models.junk, spots(Math.round(34 * less / (env.paint ?? FIELD).nature ** 0.5), (x, y) => clearOfPost(x, y) && dry(x, y) && ((road(x, y) > 2.45 && road(x, y) < 2.9 && outside(x, y) === 0) || (outside(x, y) > 1 && outside(x, y) < 4 && road(x, y) > 4 && rnd() < 0.3))), { scale: 0.7 }),
   ]);
 
   // ---- a town's bombed houses ----

@@ -1,0 +1,619 @@
+{
+  "kind": "shooter",
+  "title": "Ashfall Street",
+  "intro": "Dusk. The enemy holds the street ahead. Move from cover to cover, stay low where they cannot see you, and make every magazine count. Pick up what you find on the way: a shotgun, a marksman rifle, and a rocket launcher for the tank. Then reach the extraction point.",
+  "lighting": "dusk",
+  "map": {
+    "theme": "city",
+    "size": [
+      -50,
+      -12,
+      50,
+      12
+    ],
+    "cell": 2,
+    "roads": {
+      "street": [
+        [
+          -58,
+          0
+        ],
+        [
+          -30,
+          0
+        ],
+        [
+          -30,
+          -6
+        ],
+        [
+          10,
+          -6
+        ],
+        [
+          10,
+          4
+        ],
+        [
+          44,
+          4
+        ]
+      ]
+    },
+    "ruins": [
+      [
+        -41,
+        8.5,
+        3
+      ],
+      [
+        -15,
+        9,
+        3.2
+      ],
+      [
+        -33,
+        -10,
+        2.5
+      ],
+      [
+        0,
+        9,
+        3.4
+      ],
+      [
+        21,
+        -9.5,
+        2.6
+      ],
+      [
+        31,
+        9.5,
+        2.6
+      ],
+      [
+        45,
+        -9,
+        2.6
+      ]
+    ],
+    "cover": [
+      [
+        -34,
+        2,
+        -34,
+        5
+      ],
+      [
+        -33,
+        -3,
+        -31,
+        -3
+      ],
+      [
+        -28,
+        -2,
+        -28,
+        1
+      ],
+      [
+        -27,
+        6.5,
+        -27,
+        9
+      ],
+      [
+        -21,
+        1,
+        -21,
+        4
+      ],
+      [
+        -19,
+        -4,
+        -19,
+        -1
+      ],
+      [
+        -23,
+        5.5,
+        -23,
+        8
+      ],
+      [
+        -8,
+        -3,
+        -8,
+        0
+      ],
+      [
+        -6,
+        -10.5,
+        -6,
+        -8
+      ],
+      [
+        -2,
+        2,
+        -2,
+        5
+      ],
+      [
+        3,
+        -3,
+        3,
+        0
+      ],
+      [
+        4,
+        -10.5,
+        4,
+        -8
+      ],
+      [
+        5,
+        1,
+        5,
+        4
+      ],
+      [
+        12,
+        -4,
+        12,
+        -1
+      ],
+      [
+        16,
+        -8,
+        16,
+        -3,
+        "high"
+      ],
+      [
+        27,
+        -3,
+        27,
+        0
+      ],
+      [
+        28,
+        6,
+        28,
+        8.5
+      ],
+      [
+        33,
+        1,
+        33,
+        3.5
+      ],
+      [
+        38,
+        -7,
+        38,
+        -4.5
+      ],
+      [
+        -9,
+        5.5,
+        -9,
+        8
+      ],
+      [
+        -12,
+        -8,
+        -12,
+        -5,
+        "high"
+      ]
+    ]
+  },
+  "player": {
+    "unit": "player",
+    "at": [
+      -45,
+      0
+    ]
+  },
+  "allies": [
+    {
+      "unit": "ally",
+      "at": [
+        -46,
+        -2
+      ]
+    }
+  ],
+  "exit": [
+    46,
+    4,
+    3
+  ],
+  "supplies": [
+    [
+      -36,
+      -4
+    ],
+    [
+      -10,
+      3
+    ],
+    [
+      21,
+      1
+    ],
+    [
+      14,
+      -6
+    ]
+  ],
+  "grenade": {
+    "radius": 5,
+    "damage": 130
+  },
+  "fights": [
+    {
+      "name": "Checkpoint",
+      "zone": [
+        -37,
+        -12,
+        -14,
+        12
+      ],
+      "groups": [
+        {
+          "unit": "trooper",
+          "at": [
+            -20,
+            2.5
+          ],
+          "patrol": [
+            [
+              -29,
+              2.5
+            ]
+          ]
+        },
+        {
+          "unit": "trooper",
+          "at": [
+            -18,
+            -2.5
+          ]
+        },
+        {
+          "unit": "trooper",
+          "at": [
+            -22,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "name": "The square",
+      "zone": [
+        -12,
+        -12,
+        22,
+        12
+      ],
+      "groups": [
+        {
+          "unit": "trooper",
+          "at": [
+            4,
+            -1.5
+          ]
+        },
+        {
+          "unit": "trooper",
+          "at": [
+            5,
+            -9
+          ],
+          "patrol": [
+            [
+              9,
+              -9
+            ],
+            [
+              9,
+              -4
+            ]
+          ]
+        },
+        {
+          "unit": "trooper",
+          "at": [
+            6,
+            2.5
+          ]
+        },
+        {
+          "unit": "heavy",
+          "at": [
+            13,
+            -2.5
+          ]
+        }
+      ],
+      "later": [
+        {
+          "after": 20,
+          "from": [
+            20,
+            11
+          ],
+          "groups": [
+            {
+              "unit": "trooper",
+              "count": 2,
+              "at": [
+                20,
+                11
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "The tank",
+      "zone": [
+        24,
+        -12,
+        50,
+        12
+      ],
+      "groups": [
+        {
+          "unit": "tank",
+          "at": [
+            41,
+            1
+          ]
+        },
+        {
+          "unit": "trooper",
+          "at": [
+            34,
+            7
+          ]
+        },
+        {
+          "unit": "trooper",
+          "at": [
+            39,
+            -6
+          ]
+        }
+      ]
+    }
+  ],
+  "units": {
+    "player": {
+      "name": "You",
+      "hp": 100,
+      "speed": 3.4,
+      "weapons": [
+        "rifle"
+      ],
+      "grenades": 4
+    },
+    "ally": {
+      "name": "Sergeant",
+      "hp": 120,
+      "speed": 3.3,
+      "weapon": "rifle_ally",
+      "skill": 0.65,
+      "react": 0.35
+    },
+    "trooper": {
+      "name": "Trooper",
+      "hp": 55,
+      "speed": 3.0,
+      "weapon": "carbine",
+      "grenades": 1,
+      "skill": 0.35,
+      "react": 0.55
+    },
+    "heavy": {
+      "name": "Heavy gunner",
+      "hp": 130,
+      "speed": 2.4,
+      "weapon": "mg",
+      "armor": 0.2,
+      "skill": 0.4,
+      "react": 0.7
+    },
+    "tank": {
+      "name": "Tank",
+      "hp": 520,
+      "speed": 2.2,
+      "radius": 2.0,
+      "height": 2.6,
+      "vehicle": true,
+      "armor": 0.85,
+      "weapon": "cannon",
+      "weapon2": "coax",
+      "turn": 35,
+      "keep": [
+        10,
+        18
+      ],
+      "lock": 1.2,
+      "model": "tank",
+      "sight": 20,
+      "skill": 0.35
+    }
+  },
+  "weapons": {
+    "rifle": {
+      "name": "Assault rifle",
+      "damage": 18,
+      "rate": 8,
+      "spread": [
+        1.2,
+        6
+      ],
+      "bloom": 0.6,
+      "recover": 8,
+      "range": 30,
+      "speed": 75,
+      "mag": 30,
+      "reload": 2.0,
+      "laser": 3,
+      "ammo": 180
+    },
+    "rifle_ally": {
+      "name": "Rifle",
+      "damage": 12,
+      "rate": 7,
+      "spread": [
+        1.6,
+        6
+      ],
+      "bloom": 0.6,
+      "recover": 8,
+      "range": 28,
+      "speed": 75,
+      "mag": 30,
+      "reload": 2.2,
+      "laser": true
+    },
+    "carbine": {
+      "name": "Carbine",
+      "damage": 6,
+      "rate": 4.5,
+      "spread": [
+        3,
+        9
+      ],
+      "bloom": 0.8,
+      "recover": 6,
+      "range": 26,
+      "speed": 60,
+      "mag": 30,
+      "reload": 2.4,
+      "laser": true
+    },
+    "mg": {
+      "name": "Machine gun",
+      "damage": 5,
+      "rate": 9,
+      "spread": [
+        4,
+        10
+      ],
+      "bloom": 0.4,
+      "recover": 5,
+      "range": 26,
+      "speed": 65,
+      "mag": 60,
+      "reload": 3.5,
+      "laser": true
+    },
+    "cannon": {
+      "name": "Tank gun",
+      "damage": 60,
+      "rate": 0.25,
+      "spread": [
+        0.5,
+        0.5
+      ],
+      "range": 40,
+      "speed": 45,
+      "splash": 3.2,
+      "blast": 55,
+      "laser": true
+    },
+    "launcher": {
+      "name": "Rocket launcher",
+      "damage": 0,
+      "rate": 1,
+      "spread": [
+        0.4,
+        0.4
+      ],
+      "range": 40,
+      "speed": 32,
+      "mag": 1,
+      "ammo": 5,
+      "reload": 1.5,
+      "splash": 2.6,
+      "blast": 210,
+      "pierce": true,
+      "laser": 6
+    },
+    "coax": {
+      "name": "Tank machine gun",
+      "damage": 5,
+      "rate": 7,
+      "spread": [
+        3,
+        7
+      ],
+      "range": 28,
+      "speed": 70
+    },
+    "shotgun": {
+      "name": "Combat shotgun",
+      "damage": 14,
+      "pellets": 8,
+      "rate": 1.3,
+      "spread": [
+        5,
+        6
+      ],
+      "bloom": 0,
+      "recover": 8,
+      "range": 14,
+      "speed": 70,
+      "mag": 8,
+      "ammo": 32,
+      "reload": 2.8,
+      "laser": 2
+    },
+    "sniper": {
+      "name": "Marksman rifle",
+      "damage": 95,
+      "rate": 0.9,
+      "spread": [
+        0,
+        2
+      ],
+      "bloom": 1.5,
+      "recover": 2,
+      "range": 60,
+      "speed": 140,
+      "mag": 5,
+      "ammo": 20,
+      "reload": 2.6,
+      "laser": 45
+    }
+  },
+  "pickups": [
+    {
+      "at": [
+        -31,
+        -6
+      ],
+      "weapon": "shotgun"
+    },
+    {
+      "at": [
+        -13,
+        -1
+      ],
+      "weapon": "sniper"
+    },
+    {
+      "at": [
+        17,
+        2
+      ],
+      "weapon": "launcher"
+    }
+  ]
+}

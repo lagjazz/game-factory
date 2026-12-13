@@ -72,8 +72,21 @@ def _node(project: Path, part: str, args: list[str], timeout: int = 900) -> dict
 def run_check(project: Path, shots: Path, quick: bool = False) -> dict:
     spec = project / "game.json"
     kind = json.loads(spec.read_text(encoding="utf-8")).get("kind") if spec.is_file() else None
-    part = "td/check.mjs" if kind == "td" else "check.mjs"
+    part = {"td": "td/check.mjs", "shooter": "shooter/check.mjs"}.get(kind, "check.mjs")
     return _node(project, part, [str(project), str(shots), *(["quick"] if quick else [])])
+
+
+def stale_dist(project: Path) -> Path | None:
+    """A source file newer than the last good build (dist), or None. A failed build leaves the old dist behind."""
+    index = project / "dist/index.html"
+    if not index.exists():
+        return project / "dist"
+    built = index.stat().st_mtime
+    for root in (project / "src", project / "public"):
+        for p in root.rglob("*") if root.is_dir() else ():
+            if p.is_file() and p.stat().st_mtime > built + 1:
+                return p
+    return None
 
 
 @click.command("web-check")
@@ -85,6 +98,8 @@ def web_check(project: Path, build: bool, quick: bool):
     project = project.resolve()
     try:
         built = web_game.build_game(project) if build else {}
+        if not build and (newer := stale_dist(project)) is not None:  # a build that just ran either worked or raised
+            raise click.ClickException(f"{newer} is newer than {project / 'dist'}: the last build failed or is missing; run gf web-build {project} and fix what it says")
         report = {**built, **run_check(project, project / "shots", quick)}
     except USER_ERRORS as exc:
         raise click.ClickException(str(exc)) from exc

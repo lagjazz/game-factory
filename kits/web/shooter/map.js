@@ -1,0 +1,256 @@
+// What stands on a shooter map and what it stops: ruins, woods and walls stop everything, low cover
+// (sandbags, barriers) stops bullets that pass below its top. Paths for the computer's soldiers.
+// Game coordinates in metres: x to the right, y up the screen (north). Do not edit: change game.json instead.
+
+export const LOW = 1.05; // top of low cover
+export const HIGH = 2.8;
+export const THICK = 0.55; // cover is this thick
+export const RUIN_FILL = 0.8; // a ruin stops what is inside this share of its circle
+const GRID = 0.5;
+
+/** Distance from (px, py) to the segment a-b, and where along it (0..1). */
+export function segDistance(ax, ay, bx, by, px, py) {
+  const [dx, dy] = [bx - ax, by - ay];
+  const len2 = dx * dx + dy * dy || 1e-9;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+  return { d: Math.hypot(ax + dx * t - px, ay + dy * t - py), t };
+}
+
+/** Where segment p-q first meets segment a-b widened by `half` (as a fraction along p-q), or null. */
+export function crossAt(px, py, qx, qy, ax, ay, bx, by, half = 0) {
+  const [rx, ry, sx, sy] = [qx - px, qy - py, bx - ax, by - ay];
+  const den = rx * sy - ry * sx;
+  if (Math.abs(den) > 1e-9) {
+    const t = ((ax - px) * sy - (ay - py) * sx) / den;
+    const u = ((ax - px) * ry - (ay - py) * rx) / den;
+    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return t;
+  }
+  if (half <= 0) return null;
+  // the line passes close to the wall without crossing it: the thickness still stops it
+  const len = Math.hypot(rx, ry) || 1e-9;
+  let best = null;
+  for (const [cx, cy] of [[ax, ay], [bx, by]]) {
+    const t = circleAt(px, py, qx, qy, cx, cy, half);
+    if (t !== null && (best === null || t < best)) best = t;
+  }
+  for (const s of [1, -1]) {
+    const n = Math.hypot(sx, sy) || 1e-9;
+    const [ox, oy] = [(-sy / n) * half * s, (sx / n) * half * s];
+    const t = crossAt(px, py, qx, qy, ax + ox, ay + oy, bx + ox, by + oy);
+    if (t !== null && (best === null || t < best)) best = t;
+  }
+  return best !== null && best * len >= 0 ? best : null;
+}
+
+/** Where segment p-q first enters the circle (cx, cy, r), as a fraction along p-q, or null. 0 if it starts inside. */
+export function circleAt(px, py, qx, qy, cx, cy, r) {
+  const [dx, dy] = [qx - px, qy - py];
+  const [fx, fy] = [px - cx, py - cy];
+  const a = dx * dx + dy * dy || 1e-9;
+  const b = 2 * (fx * dx + fy * dy);
+  const c = fx * fx + fy * fy - r * r;
+  if (c <= 0) return 0;
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) return null;
+  const t = (-b - Math.sqrt(disc)) / (2 * a);
+  return t >= 0 && t <= 1 ? t : null;
+}
+
+/** Everything solid on the map, from game.map. */
+export function solidsOf(map) {
+  const walls = (map.cover ?? []).map(([ax, ay, bx, by, kind = "low"], i) => ({ id: i, ax, ay, bx, by, top: kind === "high" ? HIGH : LOW, low: kind !== "high" }));
+  const rounds = [
+    ...(map.ruins ?? []).map(([x, y, r]) => ({ x, y, r: r * RUIN_FILL })),
+    ...(map.woods ?? []).map(([x, y, r]) => ({ x, y, r: r * 0.75 })),
+    ...(map.rocks ?? []).map(([x, y, r]) => ({ x, y, r })),
+  ];
+  return { walls, rounds, size: map.size };
+}
+
+/**
+ * The first thing a shot from p (height hp) towards q (height hq) runs into.
+ * Low cover stops it only where the shot is below the cover's top there.
+ * Returns {t, wall} or {t, round} or null; t is the fraction along p-q.
+ */
+export function blockedAt(solids, px, py, hp, qx, qy, hq, skip = null) {
+  let best = null;
+  for (const w of solids.walls) {
+    if (w === skip) continue;
+    const t = crossAt(px, py, qx, qy, w.ax, w.ay, w.bx, w.by, THICK / 2);
+    if (t === null || (best && t >= best.t)) continue;
+    if (hp + (hq - hp) * t < w.top) best = { t, wall: w };
+  }
+  for (const c of solids.rounds) {
+    const t = circleAt(px, py, qx, qy, c.x, c.y, c.r);
+    if (t !== null && (!best || t < best.t)) best = { t, round: c };
+  }
+  return best;
+}
+
+/** Push a circle (x, y, r) out of everything solid. Returns the new [x, y]. */
+export function pushOut(solids, x, y, r) {
+  for (let pass = 0; pass < 2; pass++) {
+    for (const w of solids.walls) {
+      const { d, t } = segDistance(w.ax, w.ay, w.bx, w.by, x, y);
+      const need = r + THICK / 2;
+      if (d >= need) continue;
+      const [cx, cy] = [w.ax + (w.bx - w.ax) * t, w.ay + (w.by - w.ay) * t];
+      const [nx, ny] = d > 1e-6 ? [(x - cx) / d, (y - cy) / d] : [-(w.by - w.ay), w.bx - w.ax].map((v) => v / (Math.hypot(w.bx - w.ax, w.by - w.ay) || 1));
+      x = cx + nx * need;
+      y = cy + ny * need;
+    }
+    for (const c of solids.rounds) {
+      const d = Math.hypot(x - c.x, y - c.y);
+      const need = r + c.r;
+      if (d >= need) continue;
+      const [nx, ny] = d > 1e-6 ? [(x - c.x) / d, (y - c.y) / d] : [1, 0];
+      x = c.x + nx * need;
+      y = c.y + ny * need;
+    }
+    const [x0, y0, x1, y1] = solids.size;
+    x = Math.max(x0 + r, Math.min(x1 - r, x));
+    y = Math.max(y0 + r, Math.min(y1 - r, y));
+  }
+  return [x, y];
+}
+
+/** True when nothing solid stands between a and b for a body of radius r walking it. */
+export function walkable(solids, ax, ay, bx, by, r) {
+  for (const w of solids.walls) if (crossAt(ax, ay, bx, by, w.ax, w.ay, w.bx, w.by, THICK / 2 + r) !== null) return false;
+  for (const c of solids.rounds) if (circleAt(ax, ay, bx, by, c.x, c.y, c.r + r) !== null) return false;
+  return true;
+}
+
+/** Places to hide: both sides of every wall, every metre or so, and round the ruins. */
+export function coverSpots(solids, r = 0.45) {
+  const out = [];
+  for (const w of solids.walls) {
+    const len = Math.hypot(w.bx - w.ax, w.by - w.ay);
+    const [ux, uy] = [(w.bx - w.ax) / len, (w.by - w.ay) / len];
+    const off = THICK / 2 + r + 0.12;
+    const n = Math.max(1, Math.round(len / 1.3));
+    for (let i = 0; i < n; i++) {
+      const along = (i + 0.5) / n;
+      const [x, y] = [w.ax + (w.bx - w.ax) * along, w.ay + (w.by - w.ay) * along];
+      for (const s of [1, -1]) out.push({ x: x - uy * off * s, y: y + ux * off * s, wall: w, nx: -uy * s, ny: ux * s });
+    }
+  }
+  for (const c of solids.rounds) {
+    const n = Math.max(6, Math.round((2 * Math.PI * c.r) / 2));
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * 2 * Math.PI;
+      out.push({ x: c.x + Math.cos(a) * (c.r + r + 0.15), y: c.y + Math.sin(a) * (c.r + r + 0.15), round: c, nx: Math.cos(a), ny: Math.sin(a) });
+    }
+  }
+  const [x0, y0, x1, y1] = solids.size;
+  return out.filter((s) => s.x > x0 + r && s.x < x1 - r && s.y > y0 + r && s.y < y1 - r && pushOut(solids, s.x, s.y, r).every((v, i) => Math.abs(v - [s.x, s.y][i]) < 0.05));
+}
+
+/** A grid for walking round things: A* on half metres, then straightened. */
+export function makeNav(solids, r = 0.45) {
+  const [x0, y0, x1, y1] = solids.size;
+  const [w, h] = [Math.ceil((x1 - x0) / GRID), Math.ceil((y1 - y0) / GRID)];
+  const open = new Uint8Array(w * h);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const [x, y] = [x0 + (i + 0.5) * GRID, y0 + (j + 0.5) * GRID];
+      const [px, py] = pushOut(solids, x, y, r + 0.05);
+      open[j * w + i] = Math.hypot(px - x, py - y) < 1e-3 ? 1 : 0;
+    }
+  const cellOf = (x, y) => [Math.max(0, Math.min(w - 1, Math.floor((x - x0) / GRID))), Math.max(0, Math.min(h - 1, Math.floor((y - y0) / GRID)))];
+  const centre = (i, j) => [x0 + (i + 0.5) * GRID, y0 + (j + 0.5) * GRID];
+  const nearestOpen = (i, j) => {
+    for (let k = 0; k < 12; k++)
+      for (let dj = -k; dj <= k; dj++)
+        for (let di = -k; di <= k; di++) {
+          const [a, b] = [i + di, j + dj];
+          if (a >= 0 && b >= 0 && a < w && b < h && open[b * w + a]) return [a, b];
+        }
+    return null;
+  };
+  const costs = new Float32Array(w * h);
+  const from = new Int32Array(w * h);
+  const closed = new Uint8Array(w * h);
+  /** Corner points from (ax, ay) to (bx, by), the last one (bx, by) itself; [] if there is no way. */
+  function path(ax, ay, bx, by) {
+    if (walkable(solids, ax, ay, bx, by, r)) return [[bx, by]];
+    const s = nearestOpen(...cellOf(ax, ay));
+    const g = nearestOpen(...cellOf(bx, by));
+    if (!s || !g) return [];
+    costs.fill(Infinity);
+    closed.fill(0);
+    from.fill(-1);
+    const start = s[1] * w + s[0];
+    const goal = g[1] * w + g[0];
+    costs[start] = 0;
+    const heap = [[0, start]];
+    const push = (f, k) => {
+      heap.push([f, k]);
+      for (let i = heap.length - 1; i > 0; ) {
+        const p = (i - 1) >> 1;
+        if (heap[p][0] <= heap[i][0]) break;
+        [heap[p], heap[i]] = [heap[i], heap[p]];
+        i = p;
+      }
+    };
+    const pop = () => {
+      const top = heap[0];
+      const last = heap.pop();
+      if (heap.length) {
+        heap[0] = last;
+        for (let i = 0; ; ) {
+          const [l, rr] = [i * 2 + 1, i * 2 + 2];
+          let m = i;
+          if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+          if (rr < heap.length && heap[rr][0] < heap[m][0]) m = rr;
+          if (m === i) break;
+          [heap[m], heap[i]] = [heap[i], heap[m]];
+          i = m;
+        }
+      }
+      return top;
+    };
+    const [gi, gj] = g;
+    let found = false;
+    for (let n = 0; heap.length && n < w * h; n++) {
+      const [, k] = pop();
+      if (closed[k]) continue;
+      closed[k] = 1;
+      if (k === goal) {
+        found = true;
+        break;
+      }
+      const [i, j] = [k % w, Math.floor(k / w)];
+      for (let dj = -1; dj <= 1; dj++)
+        for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue;
+          const [a, b] = [i + di, j + dj];
+          if (a < 0 || b < 0 || a >= w || b >= h || !open[b * w + a]) continue;
+          if (di && dj && (!open[j * w + a] || !open[b * w + i])) continue; // no cutting corners
+          const kk = b * w + a;
+          const c = costs[k] + (di && dj ? 1.414 : 1);
+          if (c >= costs[kk]) continue;
+          costs[kk] = c;
+          from[kk] = k;
+          push(c + Math.hypot(a - gi, b - gj), kk);
+        }
+    }
+    if (!found) return [];
+    const cells = [];
+    for (let k = goal; k !== -1; k = from[k]) cells.push(centre(k % w, Math.floor(k / w)));
+    cells.reverse();
+    cells.push([bx, by]);
+    // straighten: from each corner, jump to the furthest point still in plain walking line
+    const out = [];
+    let [cx, cy] = [ax, ay];
+    for (let i = 0; i < cells.length; ) {
+      let j = cells.length - 1;
+      while (j > i && !walkable(solids, cx, cy, cells[j][0], cells[j][1], r)) j--;
+      out.push(cells[j]);
+      [cx, cy] = cells[j];
+      i = j + 1;
+    }
+    return out;
+  }
+  return { path, open, w, h, cellOf, isOpen: (x, y) => open[cellOf(x, y)[1] * w + cellOf(x, y)[0]] === 1 };
+}
