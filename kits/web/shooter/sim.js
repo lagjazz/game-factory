@@ -22,6 +22,7 @@ const FLINCH = 0.22; // seconds a hit soldier staggers
 const WHIZ = 1.4; // a bullet passing this close is heard going by
 const CROUCH_SPEED = 0.45;
 const WALK_SPEED = 0.45; // a patrol's unhurried pace
+const SPRINT_SPEED = 1.75; // held sprint: away from a grenade, across open ground; no shooting meanwhile
 export const FUSE = 2.1;
 
 export const isVehicle = (u) => Boolean(u.def.vehicle);
@@ -253,7 +254,13 @@ export class Shooter {
       Object.assign(u, { roll: ROLL.time, rollCool: ROLL.time + ROLL.cool, rx: dx, ry: dy, crouching: false, manual: false });
       this.events.push({ type: "roll", u });
     }
-    let speed = def.speed * (u.crouching && !u.roll ? CROUCH_SPEED : 1) * (u.cool > 0 ? 0.85 : 1) * (it.walk ? WALK_SPEED : 1) * (u.flinch > 0 ? 0.4 : 1);
+    // sprint: only on foot, moving, not rolling; it stands one up and lowers the gun
+    u.sprinting = Boolean(it.sprint) && len > 0.1 && !u.roll && !isVehicle(u);
+    if (u.sprinting) {
+      [u.crouching, u.manual, u.up] = [false, false, 0];
+      u.aimYaw = Math.atan2(my, mx); // the gun goes where one runs; the mouse takes it back on letting go
+    }
+    let speed = (u.sprinting ? SPRINT_SPEED : 1) * def.speed * (u.crouching && !u.roll ? CROUCH_SPEED : 1) * (u.cool > 0 ? 0.85 : 1) * (it.walk ? WALK_SPEED : 1) * (u.flinch > 0 ? 0.4 : 1);
     if (u.roll) {
       u.roll = Math.max(0, u.roll - dt);
       [mx, my, speed] = [u.rx, u.ry, ROLL.speed];
@@ -266,7 +273,7 @@ export class Shooter {
       u.yaw += Math.max(-1.2 * dt, Math.min(1.2 * dt, wrap(want - u.yaw)));
       const ahead = Math.max(0, Math.cos(wrap(want - u.yaw)));
       [u.vx, u.vy] = [Math.cos(u.yaw) * speed * ahead, Math.sin(u.yaw) * speed * ahead];
-    } else if (!isVehicle(u)) u.yaw = u.moving && !it.fire && u.alert ? Math.atan2(u.vy, u.vx) : u.aimYaw;
+    } else if (!isVehicle(u)) u.yaw = u.moving && (u.sprinting || (!it.fire && u.alert)) ? Math.atan2(u.vy, u.vx) : u.aimYaw;
     [u.x, u.y] = pushOut(this.solids, u.x + u.vx * dt, u.y + u.vy * dt, u.r);
     u.stride += Math.hypot(u.vx, u.vy) * dt * 1.6;
     // cover: low cover close by; standing still behind it is crouching in it
@@ -280,10 +287,10 @@ export class Shooter {
     if (it.down !== undefined) u.manual = it.down;
     const auto = (u === this.player || u.alert) && !u.hold; // a guard at ease stands tall by its wall
     const wasDown = u.crouching;
-    u.crouching = !u.roll && !isVehicle(u) && (u.manual || (auto && u.cover !== null && !u.moving));
+    u.crouching = !u.roll && !u.sprinting && !isVehicle(u) && (u.manual || (auto && u.cover !== null && !u.moving));
     if (!u.crouching) u.up = 0;
     // shooting from cover: come up first, stay up a moment after
-    const wantsFire = it.fire && !u.roll;
+    const wantsFire = it.fire && !u.roll && !u.sprinting;
     if (u.crouching && wantsFire) u.up = Math.min(u.up + dt, 1);
     else if (u.up > 0) {
       u.peek -= dt;

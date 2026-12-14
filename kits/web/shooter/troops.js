@@ -12,8 +12,13 @@ import { Inertia } from "../core/anim/inertia.js";
 import { damper } from "../core/anim/spring.js";
 import { warpLegs } from "../core/anim/warp.js";
 import { pickMove } from "./moves.js";
+import { pointGun } from "./point.js";
+import { MUZZLE } from "./sim.js";
 
 const THROWING = 0.6; // seconds of the throw clip after a grenade leaves the hand
+// clips that carry the rifle low in one hand (Mixamo's backward rifle walk and run): the legs play them, the chest,
+// arms and head hold the "aim" pose, so a soldier backing off keeps his gun on the foe
+const GUN_DOWN = new Set(["walk_back", "run_back"]);
 
 /** The characters and gun models the game names: {kits: {char: gltf}, guns: {weapon: scene}}. */
 export async function loadTroops(game, base = "./assets/") {
@@ -92,6 +97,29 @@ export function makeTroop(scene, kit, guns, u) {
     holder.add(baked);
   }
   const rest = holder.position.clone();
+  const restTurn = holder.quaternion.clone();
+  const AIMED = new THREE.Vector3();
+  // the aim pose above the spine, held over a GUN_DOWN clip: [bone, quaternion]
+  const aimClip = kit.animations.find((c) => c.name === "aim");
+  const chest = spineBone?.children.find((b) => b.isBone);
+  const aimTurn = (b) => {
+    const track = b && aimClip?.tracks.find((t) => t.name === `${THREE.PropertyBinding.sanitizeNodeName(b.name)}.quaternion`);
+    return track ? new THREE.Quaternion().fromArray(track.values, 0) : null;
+  };
+  const aimPose = [];
+  chest?.traverse((b) => b.isBone && aimTurn(b) && aimPose.push([b, aimTurn(b)]));
+  // the spine turned so the chest sits on the hips' parent as in the aim pose, however the clip twists the hips
+  const aimSpine = hipsBone && spineBone && aimTurn(hipsBone) && aimTurn(spineBone) ? aimTurn(hipsBone).multiply(aimTurn(spineBone)) : null;
+  const HIPS = new THREE.Quaternion();
+  function holdAim() {
+    for (const [b, q] of aimPose) b.quaternion.copy(q);
+    if (!aimSpine) return;
+    hipsBone.parent.updateWorldMatrix(true, false);
+    hipsBone.updateWorldMatrix(false, false);
+    // spine_local = hips_world^-1 * hipsParent_world * (hips_aim * spine_aim)
+    const want = hipsBone.parent.getWorldQuaternion(new THREE.Quaternion()).multiply(aimSpine);
+    spineBone.quaternion.copy(hipsBone.getWorldQuaternion(HIPS).invert().multiply(want));
+  }
   let held = null;
   let now = null;
   let fell = 0;
@@ -147,6 +175,7 @@ export function makeTroop(scene, kit, guns, u) {
 
   return {
     g,
+    holder, // the gun goes in here: its +Y is the barrel
     /** Where the bullets leave the gun in its hands, in the world: into out. Null without a gun. */
     muzzle(out) {
       const gun = holder.children[0];
@@ -177,6 +206,7 @@ export function makeTroop(scene, kit, guns, u) {
       });
       play(move);
       mixer.update(dt);
+      if (u.alive && GUN_DOWN.has(move.clip)) holdAim();
       // the body must face where it will be drawn before the legs turn in the world
       g.rotation.y = facing + Math.PI / 2;
       warp = damper(warp, move.warp ?? 0, 0.06, dt);
@@ -194,9 +224,16 @@ export function makeTroop(scene, kit, guns, u) {
       plant(dt, u.alive && !(u.roll > 0));
       // each shot slides the gun back along the barrel (+Y in the hand's frame, as glTF has it)
       if (gun) {
+        // the clip holds the gun only roughly where the shots go: turn it about the grip onto the aim line
+        holder.position.copy(rest);
+        holder.quaternion.copy(restTurn);
+        const aiming = u.alive && !(u.roll > 0) && !(u.reload > 0) && !u.sprinting && !((u.throwCool ?? 0) > 1 - THROWING) && (u.side === "us" || u.alert || u.aware > 0.35);
+        if (aiming && holder.children[0]) {
+          const [x, y] = sim.laser(u).to;
+          pointGun(holder, tipOf(holder.children[0]), AIMED.set(x, lift(x, y) + MUZZLE[st], -y));
+        }
         const handle = feel(gun.w);
         const k = Math.max(0, 1 - (sim.time - u.firedAt) * (handle.back > 0.09 ? 6 : 14));
-        holder.position.copy(rest);
         holder.translateY(-k * handle.back);
       }
     },

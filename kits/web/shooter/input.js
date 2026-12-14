@@ -1,5 +1,5 @@
 // Keyboard and mouse -> the player's intent. WASD moves, the mouse aims, left button fires, right button held
-// aims a grenade and throws it on release, Space rolls, C crouches, R reloads, 1-4 or Q change guns, F sends
+// aims a grenade and throws it on release, Shift held sprints (no shooting meanwhile), Space rolls, C crouches, R reloads, 1-4 or Q change guns, F sends
 // the squad where the mouse points (F near yourself calls them back), the wheel zooms, P pauses.
 // Do not edit: change game.json instead.
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -58,6 +58,7 @@ export function listen(stage, view, { onPause = () => {} } = {}) {
       for (const code of held) if (MOVE[code]) [mx, my] = [mx + MOVE[code][0], my + MOVE[code][1]];
       const at = view.toGround(mouse.x, mouse.y);
       const it = { mx, my, fire: mouse.fire, ...(at && { ax: at[0], ay: at[1] }) };
+      if (held.has("ShiftLeft") || held.has("ShiftRight")) it.sprint = true;
       if (once.roll) it.roll = true;
       if (once.crouch) it.crouch = true;
       if (once.reload) it.reload = true;

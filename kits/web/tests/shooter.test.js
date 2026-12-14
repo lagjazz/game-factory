@@ -157,6 +157,32 @@ describe("sight, stealth and calls", () => {
     run(open, { crouch: true }, STEP);
     expect(open.player.crouching).toBe(true);
   });
+  it("holding sprint runs much faster, with the gun down, and fires again once let go", () => {
+    const open = () => new Shooter(game({ map: { cover: [] } }), 1);
+    const walk = open();
+    run(walk, { mx: 1 }, 1);
+    const fast = open();
+    run(fast, { mx: 1, sprint: true }, 1);
+    expect(fast.player.x - -10).toBeGreaterThan((walk.player.x - -10) * 1.5);
+    expect(fast.player.sprinting).toBe(true);
+    const shots = run(open(), { mx: 1, sprint: true, fire: true, ax: 10, ay: 0 }, 0.5).filter((e) => e.type === "shot");
+    expect(shots.length).toBe(0); // no shooting on the run
+    const s = open();
+    run(s, { mx: 1, sprint: true }, 0.5);
+    expect(run(s, { fire: true, ax: 10, ay: 0 }, 0.3).filter((e) => e.type === "shot").length).toBeGreaterThan(0);
+    expect(s.player.sprinting).toBe(false);
+  });
+
+  it("sprint stands a crouching soldier up, and standing still is no sprint", () => {
+    const s = new Shooter(game({ map: { cover: [] } }), 1);
+    run(s, { crouch: true }, STEP);
+    expect(s.player.crouching).toBe(true);
+    run(s, { mx: 1, sprint: true }, 0.2);
+    expect(s.player.crouching).toBe(false);
+    run(s, { sprint: true }, 0.2);
+    expect(s.player.sprinting).toBe(false);
+  });
+
   it("one who finds you shouts, and friends near by know where you are", () => {
     const s = new Shooter(quiet({ fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [0, 0], face: 180 }, { unit: "foe", at: [12, 8], face: 0 }] }] }), 1);
     const [a, b] = s.units.filter((u) => u.side === "them");

@@ -1,6 +1,6 @@
 // Gate for a squad shooter: node check.mjs PROJECT SHOTS_DIR [quick] -> JSON on the last line.
 // 1. the computer plays it many times (fair? where does one die?)  2. real Chrome: hands, pictures, speed.
-// 3. the soldiers' feet do not skate (feet.mjs).
+// 3. the soldiers' feet do not skate (feet.mjs).  4. their guns point down the line the laser and bullets take (aim.mjs).
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -175,8 +175,27 @@ async function checkFeet() {
   return out;
 }
 
+// 4. aim: the gun in the hands must point where the laser goes, in every pose (point.js, troops.js); a gun off by
+// a few degrees shows as a laser leaving the barrel at an angle
+const AIM_OFF = 3; // degrees
+async function checkAim() {
+  const { aimError } = await load("aim.mjs");
+  const out = {};
+  for (const [, unit] of Object.entries(game.units)) {
+    const name = unit.weapon ?? unit.weapons?.[0];
+    const w = game.weapons[name];
+    if (!unit.char || out[unit.char] || !w?.model) continue;
+    const off = await aimError(join(project, "public/assets/chars", `${unit.char}.glb`), join(project, "public/assets", w.model), w);
+    out[unit.char] = off;
+    const bad = Object.entries(off).filter(([, v]) => v > AIM_OFF);
+    if (bad.length) problems.push(`${unit.char}'s gun points off its aim (degrees): ${bad.map(([k, v]) => `${k} ${v}`).join(", ")}; needs ${AIM_OFF} at most. A clip that lowers the gun while moving needs the aim pose over it (GUN_DOWN in troops.js)`);
+  }
+  return out;
+}
+
 const feet = await checkFeet();
+const aim = await checkAim();
 const headless = await playHeadless();
 const longest = Math.max(...headless.good.map((r) => r.seconds));
 const browser = quick ? {} : await playInBrowser(longest);
-console.log(JSON.stringify({ wins: headless.wins, novice_wins: headless.novice_wins, fights: headless.fights, games: headless.good.map(({ result, seconds, kills, lowest_hp, accuracy, grenades, stopped_at }) => ({ result, seconds, kills, lowest_hp, accuracy, grenades, ...(stopped_at && { stopped_at }) })), ...browser, feet, shots, notes, problems, ok: problems.length === 0 }));
+console.log(JSON.stringify({ wins: headless.wins, novice_wins: headless.novice_wins, fights: headless.fights, games: headless.good.map(({ result, seconds, kills, lowest_hp, accuracy, grenades, stopped_at }) => ({ result, seconds, kills, lowest_hp, accuracy, grenades, ...(stopped_at && { stopped_at }) })), ...browser, feet, aim, shots, notes, problems, ok: problems.length === 0 }));
