@@ -9,8 +9,10 @@ export const RUIN_FILL = 0.8; // a ruin stops what is inside this share of its c
 const GRID = 0.5;
 // kinds of cover (the fifth value of a map.cover segment). Tall ones stop everything; the rest stop what passes
 // below LOW: a sill is the wall under a window, a ruin a wall knocked down to knee height.
+// Wire stops nobody's bullets, only their feet: it is no cover.
 export const TALL = new Set(["high", "wall"]);
-export const KINDS = ["low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter"];
+export const KINDS = ["low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire"];
+export const topOf = (kind) => (TALL.has(kind) ? HIGH : kind === "wire" ? 0 : LOW);
 
 /** Distance from (px, py) to the segment a-b, and where along it (0..1). */
 export function segDistance(ax, ay, bx, by, px, py) {
@@ -62,7 +64,7 @@ export function circleAt(px, py, qx, qy, cx, cy, r) {
 
 /** Everything solid on the map, from game.map. */
 export function solidsOf(map) {
-  const walls = (map.cover ?? []).map(([ax, ay, bx, by, kind = "low"], i) => ({ id: i, ax, ay, bx, by, kind, top: TALL.has(kind) ? HIGH : LOW, low: !TALL.has(kind) }));
+  const walls = (map.cover ?? []).map(([ax, ay, bx, by, kind = "low"], i) => ({ id: i, ax, ay, bx, by, kind, top: topOf(kind), low: topOf(kind) === LOW }));
   const rounds = [
     ...(map.town?.rounds ?? []).map(([x, y, r]) => ({ x, y, r })),
     ...(map.ruins ?? []).map(([x, y, r]) => ({ x, y, r: r * RUIN_FILL })),
@@ -130,6 +132,7 @@ export function walkable(solids, ax, ay, bx, by, r) {
 export function coverSpots(solids, r = 0.45) {
   const out = [];
   for (const w of solids.walls) {
+    if (w.top <= 0) continue; // wire: no cover behind it
     const len = Math.hypot(w.bx - w.ax, w.by - w.ay);
     const [ux, uy] = [(w.bx - w.ax) / len, (w.by - w.ay) / len];
     const off = THICK / 2 + r + 0.12;
@@ -177,7 +180,7 @@ export function makeNav(solids, r = 0.45) {
     for (let i = 0; i < w; i++) {
       const [x, y] = [x0 + (i + 0.5) * GRID, y0 + (j + 0.5) * GRID];
       const [px, py] = pushOut(near(x, y), x, y, r + 0.05);
-      open[j * w + i] = Math.hypot(px - x, py - y) < 1e-3 ? 1 : 0;
+      open[j * w + i] = Math.hypot(px - x, py - y) < GRID / 2 ? 1 : 0; // one fits somewhere in the cell: a 2 m doorway is never missed
     }
   const cellOf = (x, y) => [Math.max(0, Math.min(w - 1, Math.floor((x - x0) / GRID))), Math.max(0, Math.min(h - 1, Math.floor((y - y0) / GRID)))];
   const centre = (i, j) => [x0 + (i + 0.5) * GRID, y0 + (j + 0.5) * GRID];
@@ -292,9 +295,11 @@ export function makeNav(solids, r = 0.45) {
         }
       }
     }
+    // a soldier standing against a wall is in a closed cell: any reached cell next to his counts
     return (px, py) => {
       const [i, j] = cellOf(px, py);
-      return seen[j * w + i] === 1;
+      for (let b = Math.max(0, j - 1); b <= Math.min(h - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(w - 1, i + 1); a++) if (seen[b * w + a]) return true;
+      return false;
     };
   }
   return { path, region, open, w, h, cellOf, isOpen: (x, y) => open[cellOf(x, y)[1] * w + cellOf(x, y)[0]] === 1 };

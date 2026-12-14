@@ -5,11 +5,10 @@
 // Do not edit to make one level: change level.json. See docs/guides/20-level-layout.md.
 import { seeded } from "../../core/sim.js";
 
-export const STREET = 5; // half the width of the main street: 7 m of road and a pavement each side
-export const ROAD = 3.5; // half the width of the road itself
-export const CROSS = 3; // half the width of a cross street between two zones
-export const LANE = 3; // the back lanes along the top and bottom edges
-export const STOREY = 3; // one floor, for the models that will replace the grey boxes
+import { CROSS, LANE, ROAD, STREET } from "./sizes.js";
+import { dressTown } from "./dress.js";
+
+export { CROSS, LANE, ROAD, STOREY, STREET } from "./sizes.js";
 const DOOR = 2; // a doorway as the game needs it: a soldier (0.9 m) plus the wall's thickness eating into both jambs
 const WINDOW = [1.2, 2];
 const PIER = 1; // wall left between openings and next to a corner
@@ -140,7 +139,7 @@ function doorsOf(sides, holes) {
     for (const [a, b, what] of holes[s])
       if (what !== "window") {
         const t = (a + b) / 2 / len;
-        out.push([Math.round((ax + (bx - ax) * t) * 100) / 100, Math.round((ay + (by - ay) * t) * 100) / 100, s]);
+        out.push([Math.round((ax + (bx - ax) * t) * 100) / 100, Math.round((ay + (by - ay) * t) * 100) / 100, s, what, Math.round((b - a) * 100) / 100]);
       }
   }
   return out;
@@ -157,21 +156,24 @@ function terrace(block, front, rnd, damage, out) {
   const lots = cuts(x0, x1, 6, 11, rnd);
   const depth = Math.min(y1 - y0 - LANE * 0.5, 6 + rnd() * 4);
   lots.forEach(([a, b], i) => {
-    if (b - a < 5 || (i > 0 && rnd() < 0.18)) return; // an empty lot: rubble and a way through to the back
     const [fy0, fy1] = front === "s" ? [y0, y0 + depth] : [y1 - depth, y1];
+    if (b - a < 5 || (i > 0 && rnd() < 0.18)) {
+      out.empty.push([a, fy0, b, fy1].map(round2)); // an empty lot: a house that came down, a way through to the back
+      return;
+    }
     const foot = [a + INSET, fy0 + (front === "s" ? INSET : 0), b - INSET, fy1 - (front === "n" ? INSET : 0)].map((v) => Math.round(v * 100) / 100);
     out.buildings.push(building(foot, front === "s" ? "s" : "n", pickState(rnd, damage), rnd, { w: i > 0, e: i < lots.length - 1 }));
   });
 }
 
 /** Cars parked along the kerb of the street from x0 to x1, at most `n`; a few left as wrecks at an angle. */
-function parked(x0, x1, sy, n, rnd, out, keepOut = []) {
+function parked(x0, x1, sy, n, rnd, out, keepOut = [], wrecks = false) {
   for (let k = 0, tries = 0; k < n && tries < 20; tries++) {
     const x = x0 + 3 + rnd() * (x1 - x0 - 6);
     const side = rnd() < 0.5 ? -1 : 1;
     const y = sy + side * (ROAD - 1.1);
     if (out.cars.some(([cx, cy]) => Math.abs(cx - x) < 7 && Math.abs(cy - y) < 3) || keepOut.some(([a, b]) => x > a - 3 && x < b + 3)) continue;
-    const turn = rnd() < 0.35 ? (rnd() - 0.5) * 0.6 : 0;
+    const turn = wrecks ? (rnd() < 0.5 ? 1 : -1) * (0.4 + rnd() * 0.8) : rnd() < 0.35 ? (rnd() - 0.5) * 0.6 : 0;
     const [dx, dy] = [Math.cos(turn) * 2.1, Math.sin(turn) * 2.1];
     out.cars.push([x, y, turn]);
     out.cover.push([x - dx, y - dy, x + dx, y + dy, "car"].map((v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v)));
@@ -199,8 +201,14 @@ const ZONES = {
     terrace(ctx.south, "n", rnd, z.damage ?? 0.3, out);
     const mid = (z.x0 + z.x1) / 2;
     out.cover.push([mid - 3, z.sy - ROAD, mid - 3, z.sy + ROAD - 2.6, "low"], [mid + 2, z.sy - ROAD + 2.6, mid + 2, z.sy + ROAD, "low"]);
-    sandbags(mid + 6, z.sy + STREET - 1.4, out);
-    sandbags(mid + 6, z.sy - STREET + 1.4, out);
+    // a gun pit on each pavement, east of the chicane, never in front of a door
+    const doors = out.buildings.flatMap((b) => b.doors);
+    for (const y of [z.sy + STREET - 1.4, z.sy - STREET + 1.4]) {
+      const x = [6, 8, 4.5, 10, 12].map((d) => mid + d).find((px) => doors.every(([dx, dy]) => Math.hypot(dx - px - 0.8, dy - y) > 3.2));
+      if (x === undefined) continue;
+      sandbags(x, y, out);
+      out.pits.push([round2(x), round2(y)]);
+    }
     parked(z.x0, z.x1, z.sy, 1, rnd, out, [[mid - 4, mid + 8]]);
   },
   // an open square: shallow houses round it, a monument in the middle, planters and a few cars for cover
@@ -211,13 +219,19 @@ const ZONES = {
     const bottom = Math.min(s[3], s[1] + 8);
     terrace([n[0], top, n[2], n[3]], "s", rnd, z.damage ?? 0.5, out);
     terrace([s[0], s[1], s[2], bottom], "n", rnd, z.damage ?? 0.5, out);
-    const [cx, cy] = [(z.x0 + z.x1) / 2, (z.sy + STREET + top) / 2];
-    if (top - z.sy - STREET >= 6) out.rounds.push([round2(cx), round2(cy), 2, "monument"]);
+    // the road stops at the square: paving from house to house, a monument in the middle, trees in planters
+    const [cx, cy] = [(z.x0 + z.x1) / 2, z.sy];
+    out.rounds.push([round2(cx), round2(cy), 2, "monument"]);
+    const doors = out.buildings.flatMap((b) => b.doors);
     for (const [px, py] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-      const [x, y] = [cx + px * (z.x1 - z.x0) * 0.28, py > 0 ? z.sy + STREET + 1.5 : z.sy - STREET - 1.5];
+      const y = cy + py * Math.min(5, (py > 0 ? top - cy : cy - bottom) - 2.5);
+      // a planter never in front of a door: slide it along until it is clear
+      const x = [0, 2.5, -2.5, 5, -5].map((d) => cx + px * (z.x1 - z.x0) * 0.28 + d).find((x) => doors.every(([dx, dy]) => Math.abs(dx - x) > 3 || Math.abs(dy - y) > 2.5));
+      if (x === undefined) continue;
       out.cover.push([round2(x - 1.5), round2(y), round2(x + 1.5), round2(y), "planter"]);
+      out.props.push({ kind: "tree", at: [round2(x), round2(y)], why: "a tree in the planter", size: round2(0.8 + rnd() * 0.5) });
     }
-    parked(z.x0, z.x1, z.sy, z.cars ?? 2, rnd, out);
+    parked(z.x0, z.x1, z.sy, z.cars ?? 2, rnd, out, [[cx - 4, cx + 4]], true); // no kerb here: only wrecks, left where they were hit
     out.plazas.push([n[0], bottom, n[2], top].map(round2));
   },
   // a walled depot on one side: a gate on the street, a warehouse, fuel tanks; houses on the other side
@@ -231,9 +245,11 @@ const ZONES = {
     out.cover.push(...sideWalls(...sides[front], openings(x1 - x0, gate, rnd), "high"));
     out.cover.push(...sideWalls(...sides[front === "s" ? "n" : "s"], openings(x1 - x0, { door: 1, wide: 3 }, rnd), "high"));
     out.cover.push(...sideWalls(x0, y0, x0, y1, [], "high"), ...sideWalls(x1, y0, x1, y1, [], "high"));
-    const wx = x0 + 2 + rnd() * Math.max(0, x1 - x0 - 16);
-    const wy = front === "s" ? y1 - 9.5 : y0 + 1.5;
-    out.buildings.push({ ...building([wx, wy, wx + 12, wy + 8].map(round2), front, "whole", rnd, {}), kind: "warehouse" });
+    // the warehouse stands at the back with room to walk round it, its door towards the gate
+    const deep = Math.min(8, y1 - y0 - 6);
+    const wx = x0 + 2.5 + rnd() * Math.max(0, x1 - x0 - 17);
+    const wy = front === "s" ? y1 - 2.5 - deep : y0 + 2.5;
+    if (deep >= 4) out.buildings.push({ ...building([wx, wy, wx + 12, wy + deep].map(round2), front, "whole", rnd, {}), kind: "warehouse" });
     const tx = wx + 12 < x1 - 6 ? x1 - 3.5 : x0 + 3.5;
     out.rounds.push([round2(tx), round2((y0 + y1) / 2 - 1.8), 1.5, "tank"], [round2(tx), round2((y0 + y1) / 2 + 1.8), 1.5, "tank"]);
     out.yards.push([x0, y0, x1, y1].map(round2));
@@ -248,7 +264,7 @@ export function makeTown(brief) {
   const [X0, Y0, X1, Y1] = brief.size;
   const zones = zonesOf(brief);
   const room = Math.max(0, Math.min(5, (Y1 - Y0) / 2 - STREET - LANE - 9)); // keep 9 m of block each side
-  const out = { cover: [], rounds: [], buildings: [], cars: [], plazas: [], yards: [], streets: [], lanes: [] };
+  const out = { cover: [], rounds: [], buildings: [], cars: [], plazas: [], yards: [], streets: [], lanes: [], empty: [], pits: [], props: [] };
   for (const z of zones) {
     z.sy = round2(z.street ?? (rnd() - 0.5) * 2 * room);
     const west = z.index === 0 ? z.x0 + 1 : z.x0 + CROSS; // the end blocks keep off the edge of the map
@@ -258,10 +274,32 @@ export function makeTown(brief) {
     const make = ZONES[z.type];
     if (!make) throw new Error(`level.json: zone type ${JSON.stringify(z.type)} is not one of ${Object.keys(ZONES).join(", ")}`);
     make(z, { rnd, out, north, south });
-    out.streets.push([z.x0, z.sy - STREET, z.x1, z.sy + STREET].map(round2));
+    if (z.type !== "square") out.streets.push([z.x0, z.sy - STREET, z.x1, z.sy + STREET].map(round2));
     if (z.index > 0) out.streets.push([z.x0 - CROSS, Y0, z.x0 + CROSS, Y1].map(round2));
   }
   out.lanes.push([X0, Y0, X1, Y0 + LANE], [X0, Y1 - LANE, X1, Y1]);
+  out.backdrop = backdrop(brief.size, zones, rnd);
   for (const b of out.buildings) out.cover.push(...b.walls);
+  dressTown(out, zones, brief, seeded((brief.seed ?? 1) * 17 + 3));
   return { zones, ...out };
+}
+
+/**
+ * The town goes on past the edge of the map: closed houses (no way in, not solid, roofs on) behind the top lane
+ * and at both ends, with gaps where the streets run on. Nothing in front (the camera's side). [x0, y0, x1, y1, height].
+ */
+export function backdrop([X0, Y0, X1, Y1], zones, rnd) {
+  const out = [];
+  const gaps = zones.slice(1).map((z) => [z.x0 - CROSS, z.x0 + CROSS]);
+  const row = (a, b, y0, y1) => {
+    for (const [p, q] of cuts(a, b, 6, 11, rnd)) {
+      if (q - p < 3 || gaps.some(([g0, g1]) => q > g0 && p < g1)) continue;
+      out.push([p + INSET, y0, q - INSET, y1, rnd() < 0.25 ? 3 : 6].map(round2));
+    }
+  };
+  row(X0 - 6, X1 + 6, Y1 + 0.6, Y1 + 8);
+  for (const [x0, x1, sy] of [[X0 - 6, X0 - 0.6, zones[0].sy], [X1 + 0.6, X1 + 6, zones.at(-1).sy]]) {
+    for (const [y0, y1] of [[Y0 + LANE, sy - STREET], [sy + STREET, Y1 - LANE]]) if (y1 - y0 > 3) out.push([x0, y0 + INSET, x1, y1 - INSET, 6].map(round2));
+  }
+  return out;
 }

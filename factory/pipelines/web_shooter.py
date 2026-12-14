@@ -12,7 +12,7 @@ from factory.pipelines import web_td
 
 GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds", "chars")
 MAP = ("theme", "size", "cell", "roads", "ruins", "woods", "cover", "flat", "town")
-COVER_KINDS = ("low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter")  # kits/web/shooter/map.js KINDS
+COVER_KINDS = ("low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire")  # kits/web/shooter/map.js KINDS
 UNIT = ("name", "hp", "speed", "weapon", "weapons", "weapon2", "grenades", "skill", "react", "armor", "patience",
         "vehicle", "radius", "height", "turn", "keep", "lock", "model", "sight", "char")
 WEAPON = ("name", "damage", "rate", "spread", "bloom", "recover", "range", "speed", "mag", "ammo", "reload", "pellets",

@@ -18,7 +18,7 @@ export function mapOf(brief, town) {
     flat: true,
     roads: {},
     cover: town.cover,
-    town: { streets: town.streets, lanes: town.lanes, plazas: town.plazas, yards: town.yards, rounds: town.rounds, buildings: town.buildings.map(({ walls, ...b }) => b), zones: town.zones.map((z) => [r1(z.x0), r1(z.x1), z.sy, z.type]) },
+    town: { streets: town.streets, lanes: town.lanes, plazas: town.plazas, yards: town.yards, empty: town.empty, backdrop: town.backdrop, rounds: town.rounds, props: town.props, buildings: town.buildings.map(({ walls, ...b }) => b), zones: town.zones.map((z) => [r1(z.x0), r1(z.x1), z.sy, z.type]) },
   };
 }
 
@@ -50,8 +50,11 @@ function enemiesOf(z, ctx) {
     }
     const picked = spread(facingWest(spots, a, b), count, rnd, taken);
     for (const s of picked) taken.push(s);
-    // short of cover, stand in the east part of the street
-    while (picked.length < count) picked.push({ x: z.x1 - 4 - picked.length * 2, y: z.sy + (picked.length % 2 ? 2 : -2) });
+    // short of cover, stand in the east part of the street, somewhere one can walk to
+    for (let k = 0; picked.length < count && k < 40; k++) {
+      const [x, y] = ctx.free(z.x1 - 4 - k * 1.5, z.sy + (k % 2 ? 2 : -2));
+      if (ctx.walkable(x, y) && [...taken, ...picked].every((o) => Math.hypot(o.x - x, o.y - y) >= APART)) picked.push({ x, y });
+    }
     groups.push(...picked.map((s) => ({ unit, at: [r1(s.x), r1(s.y)] })));
   }
   // one walks the street, one looks away (east or along the street): a chance to creep up
@@ -80,11 +83,12 @@ export function placeFights(brief, town, units) {
   for (const z of town.zones) {
     if (z.pickup) pickups.push({ at: free(z.x0 + 4, z.sy + ROAD - 0.8).map(r1), weapon: z.pickup });
     if (!z.fight) continue;
-    const groups = enemiesOf(z, { rnd, spots, units, taken });
+    const groups = enemiesOf(z, { rnd, spots, units, taken, free, walkable });
     const fight = { name: z.name ?? z.type[0].toUpperCase() + z.type.slice(1), zone: [r1(z.x0), Y0, r1(z.x1), Y1], groups };
     if (z.later) fight.later = [{ after: z.later.after ?? 18, from: [r1(z.x1 - 2), r1(Y1 - LANE / 2)], groups: [{ unit: z.later.unit ?? "trooper", count: z.later.count ?? 2, at: [r1(z.x1 - 3), r1(Y1 - LANE / 2)] }] }];
     fights.push(fight);
     supplies.push(free(Math.max(X0 + 3, z.x0 - 5), z.sy - ROAD + 0.8).map(r1));
+    if (z.supply) supplies.push(free(z.x0 + (z.x1 - z.x0) * 0.4, z.sy - ROAD + 0.8).map(r1)); // a second one in the thick of it
   }
   return {
     map,

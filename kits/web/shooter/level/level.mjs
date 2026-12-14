@@ -1,6 +1,7 @@
 // gf level-make and gf level-check run this with node in the project:
 //   node src/shooter/level/level.mjs make  PROJECT        level.json -> the map and fights of game.json
 //   node src/shooter/level/level.mjs check PROJECT OUT    report (last line, JSON) and OUT/plan.svg
+//   node src/shooter/level/level.mjs seeds PROJECT N      level.json with seeds 1..N: which pass
 import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { makeTown } from "./town.js";
@@ -27,7 +28,20 @@ if (cmd === "make") {
   writeFileSync(join(out, "plan.svg"), planSvg(game, report));
   const fights = report.fights.map(({ ways, entry, ...f }) => f);
   console.log(JSON.stringify({ ...report, fights, plan: join(out, "plan.svg") }));
+} else if (cmd === "seeds") {
+  // the same brief with seeds 1..N: which pass the check, and why the others do not
+  const brief = read("level.json");
+  const n = Number(out ?? 20);
+  const results = [];
+  for (let seed = 1; seed <= n; seed++) {
+    const b = { ...brief, seed };
+    const { nav, ...made } = placeFights(b, makeTown(b), game.units);
+    const r = scoreMap({ ...game, ...made });
+    results.push({ seed, ok: r.ok, problems: r.problems });
+  }
+  const passed = results.filter((r) => r.ok).map((r) => r.seed);
+  console.log(JSON.stringify({ ok: passed.length === n, passed, failed: results.filter((r) => !r.ok) }));
 } else {
-  console.error("usage: level.mjs make PROJECT | check PROJECT OUT");
+  console.error("usage: level.mjs make PROJECT | check PROJECT OUT | seeds PROJECT N");
   process.exit(2);
 }

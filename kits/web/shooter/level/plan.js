@@ -3,7 +3,8 @@
 import { TALL } from "../map.js";
 
 const PX = 8; // pixels per metre
-const COLOR = { wall: "#3b342e", high: "#4a3f36", sill: "#8a7a68", ruin: "#9b8b77", low: "#a9a39a", car: "#4d6a8a", sandbag: "#a08a5a", planter: "#6c8a4a" };
+const COLOR = { wall: "#3b342e", high: "#4a3f36", sill: "#8a7a68", ruin: "#9b8b77", low: "#a9a39a", car: "#4d6a8a", sandbag: "#a08a5a", planter: "#6c8a4a", rubble: "#9a8f80", crate: "#5d6a40", wire: "#c03050" };
+const PROP = { crater: ["#4a4038", 0.6], scorch: ["#222", 0.5], pole: ["#5b4a3a", 0.25], lamp: ["#3d4044", 0.2], barrel: ["#8a4a2a", 0.35], debris: ["#9a8f80", 0.15], tree: ["#4f7a3a", 1.2] };
 const ROUTE = ["#2fbf71", "#e0b030", "#c060d0"];
 
 export function planSvg(game, report) {
@@ -20,8 +21,12 @@ export function planSvg(game, report) {
   for (const r of t.streets ?? []) out.push(rect(r, "#77736c"));
   for (const b of t.buildings ?? []) out.push(rect(b.foot, b.state === "ruin" ? "#c4b29a" : b.state === "breached" ? "#d9c7ab" : "#e6d6bb"));
   for (const [x, y, r] of t.rounds ?? []) out.push(`<circle cx="${X(x)}" cy="${Y(y)}" r="${r * PX}" fill="#6b655c"/>`);
+  for (const p of t.props ?? []) {
+    const [color, r] = PROP[p.kind] ?? [];
+    if (color) out.push(`<circle cx="${X(p.at[0])}" cy="${Y(p.at[1])}" r="${((p.size ?? 1) * r * PX).toFixed(1)}" fill="${color}"/>`);
+  }
   for (const [ax, ay, bx, by, kind = "low"] of game.map.cover) {
-    const width = (TALL.has(kind) ? 0.55 : kind === "car" ? 1.8 : 0.5) * PX;
+    const width = (TALL.has(kind) ? 0.55 : kind === "car" ? 1.8 : kind === "rubble" ? 1.1 : kind === "crate" ? 0.8 : 0.5) * PX;
     out.push(`<line x1="${X(ax)}" y1="${Y(ay)}" x2="${X(bx)}" y2="${Y(by)}" stroke="${COLOR[kind] ?? "#999"}" stroke-width="${width}" stroke-linecap="butt"/>`);
   }
   for (const [i, f] of (report?.fights ?? []).entries()) {

@@ -271,4 +271,20 @@ def level_check(project: Path):
         raise SystemExit(1)
 
 
-COMMANDS = [web_new, web_char, web_build, web_check, web_serve, web_shot, td_waves, td_enemies, level_make, level_check]
+
+@click.command("level-seeds")
+@click.argument("project", type=DIR)
+@click.option("--count", default=20, show_default=True, help="Try seeds 1 to COUNT")
+def level_seeds(project: Path, count: int):
+    """Try PROJECT/level.json with many seeds: after changing the generator every one must pass (guide 20)."""
+    project = project.resolve()
+    try:
+        report = _level(project, ["seeds", str(project), str(count)])
+    except USER_ERRORS as exc:
+        raise click.ClickException(str(exc)) from exc
+    _show(report)
+    if not report["ok"]:
+        raise SystemExit(1)
+
+
+COMMANDS = [web_new, web_char, web_build, web_check, web_serve, web_shot, td_waves, td_enemies, level_make, level_check, level_seeds]

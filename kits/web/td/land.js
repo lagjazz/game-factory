@@ -118,7 +118,7 @@ export function shapeLand(map, n) {
     const open = smooth(2.5, 6, lineDistance(roads, x, y)) * smooth(RIVER_HALF + 1, RIVER_HALF + 5, w); // roads and the river run through gorges
     const front = y < y0 ? 0.3 : 1; // the edge towards the camera stays low, so the field is seen
     const out = outside(x, y) + (fbm(n, x * 0.2 + 11, y * 0.2) - 0.5) * 2.4;
-    const cliff = smooth(0.8, 3.2, out) * open * front * terrace(2.4 + fbm(n, x * 0.09 + 5, y * 0.09) * 5.5 + smooth(3, 9, out) * 2, 1.7);
+    const cliff = (map.flat ? 0 : 1) * smooth(0.8, 3.2, out) * open * front * terrace(2.4 + fbm(n, x * 0.09 + 5, y * 0.09) * 5.5 + smooth(3, 9, out) * 2, 1.7);
     const rolling = ((fbm(n, x * 0.07 + 30, y * 0.07) - 0.5) * 1.8 + (fbm(n, x * 0.16 + 3, y * 0.16) - 0.5) * 0.5) * smooth(3, 8, w) * (map.flat ? smooth(0, 6, outside(x, y)) : 1); // swells and dips, even in the field (a town is flat)
     const ragged = w + (fbm(n, x * 0.18 + 7, y * 0.18) - 0.5) * 2.2; // banks are not ruler-straight
     const cut = BED * smooth(RIVER_HALF + BANK, RIVER_HALF - 0.5, ragged);

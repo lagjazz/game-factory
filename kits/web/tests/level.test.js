@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeNav, solidsOf } from "../shooter/map.js";
+import { blockedAt, coverSpots, makeNav, segDistance, solidsOf } from "../shooter/map.js";
 import { building, cuts, makeTown, openings, sideWalls } from "../shooter/level/town.js";
 import { placeFights } from "../shooter/level/fights.js";
 import { countRoutes, scoreMap } from "../shooter/level/score.js";
@@ -87,5 +87,39 @@ describe("the check", () => {
     const here = makeNav(solids).region(-5, 0);
     expect(here(-5, 5)).toBe(true);
     expect(here(5, 0)).toBe(false);
+  });
+});
+
+describe("dressing", () => {
+  const town = makeTown(brief);
+  it("gives every prop a reason", () => {
+    expect(town.props.length).toBeGreaterThan(20);
+    for (const p of town.props) expect(typeof p.why).toBe("string");
+  });
+  it("keeps doorways clear", () => {
+    const doors = town.buildings.flatMap((b) => b.doors);
+    const loose = town.cover.filter(([, , , , k]) => !["wall", "sill", "ruin"].includes(k));
+    for (const [x, y] of doors) for (const [ax, ay, bx, by] of loose) expect(segDistance(ax, ay, bx, by, x, y).d).toBeGreaterThan(1.1);
+  });
+  it("puts rubble where walls came down and wire in front of each gun pit", () => {
+    const why = new Set(town.props.map((p) => p.why));
+    expect(why.has("fell out of the breach") || why.has("the roof and floors fell in")).toBe(true);
+    expect(town.props.filter((p) => p.kind === "wire")).toHaveLength(town.pits.length);
+  });
+  it("wire stops feet, not bullets, and is no cover", () => {
+    const solids = solidsOf({ size: [-10, -10, 10, 10], cover: [[0, -3, 0, 3, "wire"]] });
+    expect(blockedAt(solids, -3, 0, 0.5, 3, 0, 0.5)).toBe(null);
+    expect(makeNav(solids).region(-5, 0)(5, 0)).toBe(true); // round its ends
+    expect(coverSpots(solids)).toHaveLength(0);
+  });
+  it("the square is paved, not a road, with its monument", () => {
+    const sq = town.zones.find((z) => z.type === "square");
+    expect(town.streets.some(([x0, y0, x1, y1]) => x0 === sq.x0 && x1 === sq.x1 && y1 - y0 === 10)).toBe(false);
+    expect(town.rounds.some((r) => r[3] === "monument")).toBe(true);
+  });
+  it("the backdrop stands outside the map", () => {
+    const [x0, y0, x1, y1] = brief.size;
+    expect(town.backdrop.length).toBeGreaterThan(5);
+    for (const [a, b, c, d] of town.backdrop) expect(a >= x1 || c <= x0 || b >= y1 || d <= y0).toBe(true);
   });
 });

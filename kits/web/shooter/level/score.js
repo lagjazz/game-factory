@@ -1,13 +1,13 @@
 // Is a shooter map any good to fight in? Numbers and plain problems, for gf level-check (and any hand-made
 // map too): can one walk everywhere that matters, does each fight give both sides cover facing the right way,
 // is the open ground between them neither a corridor nor a killing field, and is there more than one way in.
-import { coverSpots, makeNav, pushOut, solidsOf } from "../map.js";
+import { coverSpots, makeNav, pushOut, segDistance, solidsOf } from "../map.js";
 
 const R = 0.45;
 export const RULES = {
   playerCover: 3, // cover spots facing the enemy on the way into a fight
   inCover: 0.6, // share of the enemies on foot standing in cover that faces the player's way
-  gap: [5, 25], // metres from the player's nearest cover to the nearest enemy
+  gap: [4, 25], // metres from the player's nearest cover to the nearest enemy (4: across a room or a street)
   routes: 2, // separate ways from the edge of a fight to its enemies
   apart: 20, // metres between the enemies of two fights
 };
@@ -52,7 +52,8 @@ function fightReport(game, f, solids, spots, units) {
   const inCover = foot.length ? foot.filter((p) => spots.some((s) => s.nx > 0.5 && Math.hypot(s.x - p[0], s.y - p[1]) < 0.8)).length / foot.length : 1;
   const mine = spots.filter((s) => s.nx < -0.5 && s.x > x0 - 10 && s.x < firstX - 4 && all.some((p) => Math.hypot(s.x - p[0], s.y - p[1]) < 25));
   const gap = mine.length ? Math.min(...mine.map((s) => Math.min(...all.map((p) => Math.hypot(s.x - p[0], s.y - p[1]))))) : Infinity;
-  const entry = pushOut(solids, x0 + 1, f.street ?? game.player.at[1], R + 0.2);
+  // the ways in are counted from 12 m back up the street: how one can come at the fight, not the last steps
+  const entry = pushOut(solids, Math.max(game.map.size[0] + 1, x0 - 12), f.before ?? f.street ?? game.player.at[1], R + 0.2);
   const mid = all.reduce((s, p) => [s[0] + p[0] / all.length, s[1] + p[1] / all.length], [0, 0]);
   const target = all.reduce((best, p) => (dist(p, mid) < dist(best, mid) ? p : best), all[0]);
   const ways = [];
@@ -76,8 +77,9 @@ export function scoreMap(game) {
   for (const [i, s] of (game.supplies ?? []).entries()) reach(s, `supplies[${i}]`);
   for (const [i, a] of (game.pickups ?? []).entries()) reach(a.at, `pickups[${i}] (${a.weapon})`);
   const fights = game.fights.map((f, i) => {
-    const street = game.map.town?.zones?.find(([a, b]) => f.zone[0] >= a - 0.5 && f.zone[0] < b)?.[2];
-    const r = fightReport(game, { ...f, street }, solids, spots, units);
+    const zones = game.map.town?.zones ?? [];
+    const at = zones.findIndex(([a, b]) => f.zone[0] >= a - 0.5 && f.zone[0] < b);
+    const r = fightReport(game, { ...f, street: zones[at]?.[2], before: zones[at - 1]?.[2] }, solids, spots, units);
     const where = `fights[${i}] "${f.name}"`;
     for (const g of f.groups) if (!units[g.unit]?.vehicle) reach(g.at, `${where}: ${g.unit}`);
     if (r.playerCover < RULES.playerCover) problems.push(`${where}: only ${r.playerCover} cover spots facing the enemy on the way in (want ${RULES.playerCover}+): add low cover or a house west of the enemy`);
@@ -97,14 +99,22 @@ export function scoreMap(game) {
   let sealed = 0;
   for (const [i, b] of houses.entries()) {
     const [x0, y0, x1, y1] = b.foot;
-    const rooms = y1 - y0 >= 8 ? [[(x0 + x1) / 2, y0 + (y1 - y0) / 4], [(x0 + x1) / 2, y1 - (y1 - y0) / 4]] : [[(x0 + x1) / 2, (y0 + y1) / 2]];
-    for (const p of rooms) {
-      if (!nav.isOpen(p[0], p[1])) continue; // too small to stand in: nothing to reach
-      if (!walkable(p[0], p[1])) {
-        sealed++;
-        problems.push(`map.town.buildings[${i}]: a room at [${p.map((v) => Math.round(v))}] has no way in`);
-      }
+    const rooms = y1 - y0 >= 8 ? [[y0, (y0 + y1) / 2], [(y0 + y1) / 2, y1]] : [[y0, y1]];
+    for (const [ry0, ry1] of rooms) {
+      // a room is reached when any spot in it one can stand on is reached (rubble may wall off a corner)
+      const cells = [];
+      for (let y = ry0 + 0.75; y < ry1 - 0.5; y += 0.5) for (let x = x0 + 0.75; x < x1 - 0.5; x += 0.5) if (nav.isOpen(x, y)) cells.push([x, y]);
+      if (!cells.length || cells.some(([x, y]) => walkable(x, y))) continue;
+      sealed++;
+      problems.push(`map.town.buildings[${i}]: a room at [${Math.round((x0 + x1) / 2)},${Math.round((ry0 + ry1) / 2)}] has no way in`);
     }
   }
+  // nothing stands in a doorway (houses' own walls are its jambs)
+  for (const [i, b] of houses.entries())
+    for (const [x, y, side] of b.doors ?? [])
+      for (const [ax, ay, bx, by, kind = "low"] of game.map.cover) {
+        if (kind === "wall" || kind === "sill" || kind === "ruin") continue;
+        if (segDistance(ax, ay, bx, by, x, y).d < 1.1) problems.push(`map.town.buildings[${i}]: a ${kind} blocks its doorway on the ${side} side at [${Math.round(x)}, ${Math.round(y)}]`);
+      }
   return { ok: problems.length === 0, problems, fights, buildings: houses.length, sealed, cover: game.map.cover.length, spots: spots.length };
 }

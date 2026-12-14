@@ -37,7 +37,7 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
   {"type": "street", "length": 26},
   {"type": "square", "length": 44, "fight": {"trooper": 4, "heavy": 1}, "later": {"count": 2}, "pickup": "sniper"},
   {"type": "street", "length": 22, "pickup": "launcher"},
-  {"type": "yard", "length": 44, "fight": {"tank": 1, "trooper": 2}}]}
+  {"type": "yard", "length": 44, "fight": {"tank": 1, "trooper": 2}, "cars": 3, "supply": true}]}
 ```
 
 **`size`**：地图范围，单位米。
@@ -55,7 +55,7 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 |---|---|---|
 | `street` | 两边是成排的房子，路边停着车 | 过渡、小冲突 |
 | `checkpoint` | 路中间两道错开的路障，人行道上两个开口朝东的沙袋机枪位 | 第一场仗 |
-| `square` | 浅进深的房子围着广场，中间有纪念碑，四个花坛，几辆车 | 大场面 |
+| `square` | 路到这里就断了，整片铺石；浅进深的房子围着广场，中间有纪念碑，四个种着树的花坛，几辆被打坏、歪着的车 | 大场面 |
 | `yard` | 一侧是带围墙的仓库院子（临街大门、后门、仓库、油罐），另一侧是房子 | 坦克战、最后一场 |
 
 **每段可以写的键**：
@@ -66,7 +66,8 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 - `later`：开打以后从后巷来的增援，例如 `{"count": 2, "after": 18, "unit": "trooper"}`。
 - `pickup`：在这段的入口放一个武器箱，值是武器名。
 - `damage`：0–1，房子破损的比例，默认 0.3–0.5。
-- `cars`：这段停几辆车。
+- `cars`：这段停几辆车。车是矮掩体，门禁说太难时先加车。
+- `supply`：写 `true` 就在这段中间再放一个补给箱。坦克战和人多的仗用。
 - `name`：交战的名字，显示在屏幕上方。默认用类型名。
 - `street`：主街的南北位置，单位米。不写就随机。
 
@@ -93,7 +94,44 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 | 值 | 是什么 |
 |---|---|
 | `wall`、`high` | 挡住一切 |
-| `sill`、`ruin`、`car`、`sandbag`、`planter`、`low` | 只挡 1.05 米以下的子弹 |
+| `sill`、`ruin`、`car`、`sandbag`、`planter`、`rubble`、`crate`、`low` | 只挡 1.05 米以下的子弹 |
+| `wire` | 铁丝网：挡人走路，不挡子弹，也不算掩体 |
+
+## 摆放规则：每样东西都有理由
+
+`gf level-make` 生成房子以后，按下面的规则摆道具（`kits/web/shooter/level/dress.js`）。每件道具都在 `map.town.props` 里，`why` 写着它为什么在那儿。
+
+| 道具 | 放在哪 | 理由（`why`） |
+|---|---|---|
+| 瓦砾堆 `rubble`（矮掩体） | 炸开的墙洞**外面的一侧**，不堵洞口 | fell out of the breach |
+| 瓦砾堆 | 废墟房子里面，两堆 | the roof and floors fell in |
+| 瓦砾堆 | 空地块的两边，中间留一条通后巷的路 | a house came down here |
+| 碎块 `debris`（不挡） | 以上三处的周围 | 同上 |
+| 电线杆 `pole` 和电线 | 北边人行道，每 26 米一根（广场没有） | power line along the street |
+| 路灯 `lamp` | 南边人行道，每 18 米一根，破损重的街区有的倒在地上 | street lighting |
+| 弹坑 `crater`、焦痕 `scorch` | 每辆被打坏的车下面；广场两个；破损重的街上几个 | the car was hit / shelling |
+| 铁丝网 `wire` | 每个沙袋机枪位**前面**（西边，敌人来的方向）3 米 | wire in front of the gun pit |
+| 弹药箱 `crate` | 每个沙袋机枪位**后面** | ammunition for the gun pit |
+| 货箱 `crate` | 仓库门的**两边**，不堵门 | stores by the warehouse door |
+| 油桶 `barrel` | 油罐旁边 | fuel drums by the tanks |
+| 树 `tree` | 广场的花坛里 | a tree in the planter |
+
+**所有道具都要遵守**：
+- 离门洞中心 1.6 米以内不放东西；
+- 横街上不放东西；
+- 出了地图的不要。
+
+`gf level-check` 会再查一遍：门口有挡路的东西就报错。
+
+**加新规则**：在 `dress.js` 里写一个函数，从城里已有的东西（门、破口、车、机枪位、仓库）推出位置，用 `k.solid(...)`（挡路的）或 `k.put(...)`（不挡的）放下，`why` 写清楚理由，然后在 `dressTown` 里调用。不要在随便的空地上撒东西。
+
+## 镜头和外围
+
+- **墙会自动变矮**：玩家和镜头之间（玩家南边 0–8 米、左右各约 4 米）的墙会平滑地降到 1 米，人不会被房子挡住看不见。代码是 `townview.js` 的 `cutaway`，房子的墙和院墙（`high`）都有这个效果。
+- **地图外面还是城**：顶上的后巷外面和东西两头，各有一排关着门、盖着屋顶的房子（`map.town.backdrop`，进不去，也不挡子弹），街道和横街的位置留着空。镜头那一边（南边）不放。
+- 写了 `flat: true` 的地图（生成的地图都有），外围也是平地，不起悬崖。
+- **地面铺装**：街道是沥青，人行道是 0.6 米地砖、比路面高 14 厘米（路缘），广场是 0.9 米地砖，屋里是木地板，后巷和院子是碎石。纹理是 `townview.js` 的 `paving()` 着色器按世界坐标画的，不用贴图。铺装不要套 `weathered()`：那个着色器把物体自身的 y 当离地高度，合并后的平板会被整片涂成泥色。
+- 广场纪念碑画成分层底座加一根柱子（`rounds` 里 kind 为 `monument` 的那项）。
 
 ## gf level-check 查什么（门禁：退出码不为 0 就是没过）
 
@@ -117,6 +155,8 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 | 文件 | 内容 |
 |---|---|
 | `kits/web/shooter/level/town.js` | 街区、地块、房子；新的区域类型加在 `ZONES` 里 |
+| `kits/web/shooter/level/dress.js` | 摆放规则 |
+| `kits/web/shooter/level/sizes.js` | 街宽、巷宽等尺寸 |
 | `kits/web/shooter/level/fights.js` | 敌人、出生点、补给 |
 | `kits/web/shooter/level/score.js` | 检查和阈值（`RULES`） |
 | `kits/web/shooter/level/plan.js` | 俯视图 |
@@ -124,5 +164,8 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 | `kits/web/shooter/map.js` | `KINDS` 和 `TALL` 是掩体种类。改了这里，要同步改 `factory/pipelines/web_shooter.py` 的 `COVER_KINDS`（有测试盯着） |
 
 - 测试：`kits/web/tests/level.test.js`。
+- 改了生成器以后，跑 `gf level-seeds $P`（seed 1–20 全试一遍，不改 game.json），必须全部通过。只试一个 seed 不算数。
+- 写关卡的人也可以用它：挑一个通过的 seed 写进 level.json。
+- 寻路格子：一个格子里只要有一处站得下人，就算能走，这样 2 米的门洞不会被漏掉。
 - 寻路格子只查附近 4 米内的墙（`map.js` 的 `buckets`），所以 180 米的大图也只要零点几秒。
 - 地图写了 `flat: true` 时，场内地面是平的（`td/land.js`）。
