@@ -110,7 +110,7 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 - **窗、百叶窗、门框**是 Blender 做的模型（`factory/workers/townkit_blender.py`），有倒角，放进墙洞里：窗有混凝土窗台、木窗框、碎了一部分的玻璃；完好房子的临街窗一半左右有打开的百叶窗；门有混凝土门套、台阶、钢门框。窗洞和门洞上面补上墙（2.13 米到 2.8 米）。
 - 外墙脚有一圈混凝土勒脚，屋里是灰色石砖地面。
 - **颜色是冷色调**：抹灰用灰色的 `plaster_grey_04`，每栋房子从冷白、浅灰、蓝灰、绿灰里挑一种漆（`townkit.js` 的 `PAINTS`）；露出来的砖压暗、去掉一半饱和度。要改颜色就改 `PAINTS`，不要用暖黄、米色（用户不喜欢木头色的墙）。
-- 镜头那边的墙降低时，窗框、门套和门洞上面的墙整个沉到地下，不会被压扁挡在门口。楼上那一层更高，降低的范围更大（玩家南边 0–15 米）。`townview.js` 的 `cutaway(材质, 模式)` 有三种模式：`squash`（压到 1 米）、`hide`（沉下去）、`upper`（楼上，范围更大）。
+- 一栋房子切开时，窗框、门套和门洞上面的墙整个沉到地下，不会被压扁挡在门口；楼上那一层整层不见。`townview.js` 的 `cutaway(材质, 模式)` 有三种模式：`squash`（墙压到 1 米，切口画成深色，像平面图上的墙）、`hide`（沉下去）、`upper`（楼上）。每个顶点带一个 `cut` 属性（属于第几栋楼、地面高度），切多少从一张小纹理读（`setCuts`），所以一栋楼总是整栋一起动。
 - 院墙是抹灰矮墙加混凝土压顶，一半上面有铁栏杆（栏杆不挡子弹）。
 - 材质和构件在 `gf web-build` 时自动生成，放在项目的 `public/assets/town/`（`factory/workers/town_kit.py`；配方没变就不重做）。换材质：改 `town_kit.py` 的 `SURFACES`（Poly Haven 的 id，用 `gf polyhaven search textures 关键词` 找）。
 - 加新构件：在 `townkit_blender.py` 里写一个函数，零件用 `box()`，材质槽只用 `paint`、`wood`、`glass`、`concrete`、`metal`，最后 `finish("名字", parts)`。原点在洞口中心的地面上，宽度沿 +X，外面朝 -Y。然后在 `townkit.js` 的 `houseParts` 里放进去。改完先 `gf look public/assets/town/kit.glb 输出.png` 看一眼。
@@ -145,7 +145,14 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 
 ## 镜头和外围
 
-- **墙会自动变矮**：玩家和镜头之间（玩家南边 0–8 米、左右各约 4 米）的墙会平滑地降到 1 米，人不会被房子挡住看不见。代码是 `townview.js` 的 `cutaway`，房子的墙和院墙（`high`）都有这个效果。
+- **房子整栋切开**（`cutplan.js` 决定，0.1 秒切开，原因消失后再等 0.6 秒才合上，沿着墙走不会闪）：
+  - 玩家走进的房子：墙切到 1 米、楼上不显示，就是室内视角，所有房间一眼看清；
+  - 挡住玩家的房子（镜头到玩家脚、胸、头的连线穿过它）；
+  - 24 米内有敌人在里面、或挡住这个敌人的房子；
+  - 离玩家 12 米内的房子：楼上不显示。
+  - 单独的高墙（`high`）也按同样的规则切。
+- **看得见、打得到的地方是亮的**（`fog.js`、`sight.js`）：从玩家枪口的高度（在掩体后蹲着就按探身开枪的高度）往四周打 360 条线，和子弹用同一个判断（`map.js` 的 `blockedAt`）；线到不了的地方变暗变灰。站着时矮掩体挡不住，后面是亮的。
+- **敌人脚下的圈**：枪的射程内，红圈 = 现在开枪打得到他，灰圈 = 中间有墙（`sim.canHit`）。
 - **地图外面还是城**：顶上的后巷外面和东西两头，各有一排关着门、盖着屋顶的房子（`map.town.backdrop`，进不去，也不挡子弹），街道和横街的位置留着空。镜头那一边（南边）不放。
 - 写了 `flat: true` 的地图（生成的地图都有），外围也是平地，不起悬崖。
 - **地面铺装**：街道是沥青，人行道是 0.6 米地砖、比路面高 14 厘米（路缘），广场是 0.9 米地砖，屋里是木地板，后巷和院子是碎石。纹理是 `townview.js` 的 `paving()` 着色器按世界坐标画的，不用贴图。铺装不要套 `weathered()`：那个着色器把物体自身的 y 当离地高度，合并后的平板会被整片涂成泥色。
@@ -178,7 +185,9 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 | `kits/web/shooter/level/fights.js` | 敌人、出生点、补给 |
 | `kits/web/shooter/level/score.js` | 检查和阈值（`RULES`） |
 | `kits/web/shooter/level/plan.js` | 俯视图 |
-| `kits/web/shooter/townview.js` | 街道、铺装、车、道具、远景（同一种外观的合并成一个网格）；墙降低的着色器 `cutaway` |
+| `kits/web/shooter/townview.js` | 街道、铺装、车、道具、远景（同一种外观的合并成一个网格）；墙切开的着色器 `cutaway` |
+| `kits/web/shooter/cutplan.js` | 哪栋房子切开、切多少 |
+| `kits/web/shooter/sight.js`、`fog.js` | 玩家看得见、打得到的范围，和画面上的明暗 |
 | `kits/web/shooter/townkit.js` | 房子：扫描材质的墙、塌下来的墙顶、放 Blender 构件 |
 | `factory/workers/town_kit.py`、`townkit_blender.py` | 下载材质、生成构件（`gf web-build` 调用） |
 | `kits/web/shooter/map.js` | `KINDS` 和 `TALL` 是掩体种类。改了这里，要同步改 `factory/pipelines/web_shooter.py` 的 `COVER_KINDS`（有测试盯着） |

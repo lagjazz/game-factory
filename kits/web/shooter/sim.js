@@ -136,6 +136,14 @@ export class Shooter {
     return !hit;
   }
 
+  /** Would a shot from u's gun reach o's chest, nothing solid in the way? (Crouched in cover u fires over it.) */
+  canHit(u, o) {
+    const st = this.stance(u);
+    const inCover = st !== "stand" && u.cover;
+    const z = st === "crouch" && u.cover ? MUZZLE.peek : MUZZLE[st];
+    return !blockedAt(this.solids, u.x, u.y, z, o.x, o.y, this.chest(o), inCover ? u.cover : null);
+  }
+
   /** Where a laser from u's gun ends: [x, y, z] and what it touches. */
   laser(u) {
     const w = this.weaponOf(u);

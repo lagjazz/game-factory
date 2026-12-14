@@ -15,7 +15,9 @@ import { makeGunFx } from "./gunfx.js";
 import { FUSE, MUZZLE } from "./sim.js";
 import { makeSoldiers } from "./soldiers.js";
 import { loadTroops, makeTroop } from "./troops.js";
-import { buildTown, cutAt, cutaway } from "./townview.js";
+import { buildTown, cutaway, cutDepth, occludersOf, setCuts, tagCut } from "./townview.js";
+import { CutPlan } from "./cutplan.js";
+import { SightShade } from "./fog.js";
 import { loadTownKit } from "./townkit.js";
 
 const PITCH = THREE.MathUtils.degToRad(58);
@@ -73,12 +75,17 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const brick = cutaway(weathered(new THREE.MeshStandardMaterial({ color: 0x8a7462, roughness: 0.95 }), { camo: false }));
   const kit = game.map.town ? await loadTownKit("./assets/town/") : null;
   buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }), kit);
+  // what can hide the player: whole buildings and lone high walls, cut open by cutplan.js
+  const occluders = occludersOf(game.map);
+  const cuts = new CutPlan(occluders.list);
   for (const w of sim.solids.walls) {
     if (w.kind !== "low" && w.kind !== "high") continue; // a town's walls, sills, cars: townview.js
     const len = Math.hypot(w.bx - w.ax, w.by - w.ay);
-    const mesh = new THREE.Mesh(w.low ? barrier(len) : new THREE.BoxGeometry(len, HIGH, THICK, Math.ceil(len / 0.75)), w.low ? concrete : brick);
     const [mx, my] = [(w.ax + w.bx) / 2, (w.ay + w.by) / 2];
-    mesh.position.set(mx, Math.min(lift(w.ax, w.ay), lift(w.bx, w.by), lift(mx, my)) - 0.05 + (w.low ? 0 : HIGH / 2), -my);
+    const base = Math.min(lift(w.ax, w.ay), lift(w.bx, w.by), lift(mx, my)) - 0.05;
+    const mesh = new THREE.Mesh(w.low ? barrier(len) : tagCut(new THREE.BoxGeometry(len, HIGH, THICK), occluders.at(mx, my), base), w.low ? concrete : brick);
+    if (!w.low) mesh.customDepthMaterial = cutDepth("squash");
+    mesh.position.set(mx, base + (w.low ? 0 : HIGH / 2), -my);
     mesh.rotation.y = Math.atan2(w.by - w.ay, w.bx - w.ax);
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
@@ -120,6 +127,12 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     m.count = 0;
     scene.add(m);
   }
+  // under each foe in reach: red if a shot from our gun would reach him, grey if a wall stands between
+  const marks = new THREE.InstancedMesh(new THREE.RingGeometry(0.42, 0.56, 40).rotateX(-Math.PI / 2), glow(new THREE.Color(1, 1, 1), 0.9), 48);
+  const MARK = { open: new THREE.Color(3.2, 0.25, 0.12), shut: new THREE.Color(0.9, 0.95, 1.05) };
+  marks.frustumCulled = false;
+  marks.count = 0;
+  scene.add(marks);
   // a shout: a red ring spreading from the one who found us
   const calls = [];
   const shouts = new THREE.InstancedMesh(new THREE.RingGeometry(0.985, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }), 16);
@@ -140,12 +153,13 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     scene.add(m);
   }
 
+  const sight = new SightShade(); // what the player cannot see or shoot lies darker (fog.js)
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
   const ao = new N8AOPostPass(scene, camera);
   Object.assign(ao.configuration, { aoRadius: 1.2, distanceFalloff: 1, intensity: 2.2, halfRes: true, gammaCorrection: false });
   composer.addPass(ao);
-  composer.addPass(new EffectPass(camera, new BloomEffect({ intensity: 0.9, luminanceThreshold: 1.0, luminanceSmoothing: 0.2, mipmapBlur: true }), new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), mood.grade, new HueSaturationEffect({ saturation: -0.06 }), new BrightnessContrastEffect({ contrast: 0.1 }), new VignetteEffect({ darkness: 0.55, offset: 0.26 }), new SMAAEffect()));
+  composer.addPass(new EffectPass(camera, sight, new BloomEffect({ intensity: 0.9, luminanceThreshold: 1.0, luminanceSmoothing: 0.2, mipmapBlur: true }), new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), mood.grade, new HueSaturationEffect({ saturation: -0.06 }), new BrightnessContrastEffect({ contrast: 0.1 }), new VignetteEffect({ darkness: 0.55, offset: 0.26 }), new SMAAEffect()));
 
   // ---- camera: above and behind the player, a little towards where he aims ----
   const look = { x: sim.player.x, y: sim.player.y, far: 26 };
@@ -310,7 +324,21 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       const back = Math.exp(-dt * 12);
       [punch.x, punch.y] = [punch.x * back, punch.y * back];
       aim();
-      cutAt.value.set(p.x, lift(p.x, p.y), -p.y);
+      // buildings that hide the player, or a foe near him, or that he stands in: cut open whole (cutplan.js)
+      const foes = sim.foesOf(p);
+      const groundY = lift(p.x, p.y);
+      cuts.step(dt, { camera: { x: camera.position.x, y: -camera.position.z, z: camera.position.y - groundY }, player: p, foes });
+      setCuts(cuts.levels);
+      sight.follow(sim, camera, dt);
+      let nm = 0;
+      const range = (sim.weaponOf(p)?.range ?? 30) + 4;
+      for (const o of foes) {
+        if (!p.alive || nm >= 48 || Math.hypot(o.x - p.x, o.y - p.y) > range) continue;
+        const r = o.def.vehicle ? (o.def.radius ?? 2) + 0.4 : 1;
+        marks.setMatrixAt(nm, m4.compose(v.set(o.x, lift(o.x, o.y) + 0.22, -o.y), q.identity(), v2.set(r, 1, r)));
+        marks.setColorAt(nm++, sim.canHit(p, o) ? MARK.open : MARK.shut);
+      }
+      marks.count = nm;
 
       soldiers.draw(sim, dt, lift);
       units.begin();
@@ -389,7 +417,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
         blast.position.set(ex, lift(ex, ey) + 0.07, -ey);
         blast.scale.set(r, 1, r);
       }
-      for (const m of [lasers, dots, traces, nades, blinks, arc, danger, shouts]) {
+      for (const m of [lasers, dots, traces, nades, blinks, arc, danger, shouts, marks]) {
         m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
       }

@@ -88,40 +88,113 @@ function slab([x0, y0, x1, y1], top, thick, lift) {
   return g;
 }
 
-// ---- cut-away: walls between the camera and the player sink to CUT, so he is never lost behind a house ----
+// ---- cut-away: a whole building at once (cutplan.js decides which): its walls sink to CUT and show a dark cut
+// face, like a plan, so one sees into its rooms and which walls stand; above doors and windows and the upper
+// storey go out of sight. Each vertex knows its building: attribute cut = (building + 1, its ground height).
 const CUT = 1.0;
-export const cutAt = { value: new THREE.Vector3(0, 0, 1e6) }; // the player, in scene coordinates (z = -y)
+const POCHE = "vec3(0.045, 0.05, 0.06)"; // the cut face of a wall
+export const CUTS = 256; // buildings a map may have
+const cutPixels = new Uint8Array(CUTS * 4);
+const cutTexture = new THREE.DataTexture(cutPixels, CUTS, 1, THREE.RGBAFormat);
+cutTexture.needsUpdate = true;
+export const cutMap = { value: cutTexture };
 
-/** Make a wall material sink near the camera side of the player (see cutAt). Its walls need lengthwise segments. */
+/** levels: [ground, upper] per building (cutplan.js), 0-1. */
+export function setCuts(levels) {
+  for (let i = 0; i * 2 < levels.length && i + 1 < CUTS; i++) {
+    cutPixels[(i + 1) * 4] = Math.round(levels[i * 2] * 255);
+    cutPixels[(i + 1) * 4 + 1] = Math.round(levels[i * 2 + 1] * 255);
+  }
+  cutTexture.needsUpdate = true;
+}
+
+const CUT_GLSL = {
+  squash: `if (up > ${CUT.toFixed(2)}) { transformed.y -= lv.r * (min(up, ${HIGH.toFixed(2)}) - ${CUT.toFixed(2)}); vCap = lv.r * step(0.5, objectNormal.y); }`,
+  hide: "if (up > 1.05) transformed.y -= lv.r * (up + 3.0); // sinks out of sight",
+  upper: "transformed.y -= lv.g * (up + 3.0);",
+};
+
+function cutVertex(shader, mode) {
+  shader.uniforms.cutMap = cutMap;
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nuniform sampler2D cutMap; attribute vec2 cut; varying float vCap;")
+    .replace(
+      "#include <begin_vertex>",
+      `#include <begin_vertex>
+      {
+        vec2 lv = texelFetch(cutMap, ivec2(int(cut.x + 0.5), 0), 0).rg; // how far this building is cut
+        float up = (modelMatrix * vec4(transformed, 1.0)).y - cut.y;
+        vCap = 0.0;
+        ${CUT_GLSL[mode]}
+      }`,
+    );
+}
+
+/** Make a wall material cut away with its building (see setCuts). mode: squash (walls), hide (what is over the
+ *  openings, window and door pieces), upper (the upper storey). Its geometry needs the cut attribute (tagCut). */
 export function cutaway(material, mode = "squash") {
-  const before = material.onBeforeCompile; // weathered() has its own: keep it
+  const before = material.onBeforeCompile; // weathered() and the kit's walls have their own: keep them
   const key = material.customProgramCacheKey.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     before?.call(material, shader, renderer);
-    shader.uniforms.cutAt = cutAt;
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 cutAt;")
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-        {
-          vec4 w = modelMatrix * vec4(transformed, 1.0);
-          float south = w.z - cutAt.z; // metres towards the camera from the player
-          float side = abs(w.x - cutAt.x);
-          float f = smoothstep(-0.8, 0.2, south) * (1.0 - smoothstep(6.0, 8.0, south)) * (1.0 - smoothstep(3.5 + south * 0.45, 5.0 + south * 0.45, side));
-          float up = w.y - cutAt.y;
-          ${{
-            squash: `if (up > 0.5) transformed.y -= f * max(0.0, min(up, ${HIGH.toFixed(2)}) - ${CUT.toFixed(2)});`,
-            hide: "if (up > 1.05) transformed.y -= f * (up + 3.0); // sinks out of sight",
-            // an upper storey is tall: it goes in a wider band
-            upper: `float g = smoothstep(-0.8, 0.2, south) * (1.0 - smoothstep(12.0, 15.0, south)) * (1.0 - smoothstep(5.0 + south * 0.5, 6.5 + south * 0.5, side));
-              if (up > 1.05) transformed.y -= max(f, g) * (up + 3.0);`,
-          }[mode]}
-        }`,
-      );
+    cutVertex(shader, mode);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vCap;")
+      .replace("#include <roughnessmap_fragment>", `diffuseColor.rgb = mix(diffuseColor.rgb, ${POCHE}, vCap);\n#include <roughnessmap_fragment>`);
   };
-  material.customProgramCacheKey = () => `${key()}|cutaway-${mode}`;
+  material.customProgramCacheKey = () => `${key()}|cut-${mode}`;
+  material.userData.cut = mode;
   return material;
+}
+
+/** The shadow a cut-away mesh casts: cut the same way, so a wall that is down casts no tall shadow. */
+const depths = {};
+export function cutDepth(mode) {
+  if (depths[mode]) return depths[mode];
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (shader) => {
+    cutVertex(shader, mode);
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvec3 objectNormal = vec3(0.0, 1.0, 0.0);");
+  };
+  m.customProgramCacheKey = () => `cut-depth-${mode}`;
+  return (depths[mode] = m);
+}
+
+/** Give a geometry its building (index into the occluders, or -1 for none) and ground height. */
+export function tagCut(g, which, ground) {
+  const n = g.attributes.position.count;
+  const a = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) [a[i * 2], a[i * 2 + 1]] = [which + 1, ground];
+  g.setAttribute("cut", new THREE.BufferAttribute(a, 2));
+  return g;
+}
+
+/**
+ * What can hide the player, for cutplan.js: every building (its footprint, wall height and upper storey top)
+ * then every lone high wall, map coordinates. at(x, y): the one standing at a place, or -1.
+ */
+export function occludersOf(map) {
+  const houses = (map.town?.buildings ?? []).map((b) => ({ box: b.foot, low: HIGH, high: b.storeys > 1 ? HIGH + 3.1 : null }));
+  const walls = (map.cover ?? []).filter(([, , , , kind]) => kind === "high" || (!map.town && kind === "wall")).map(([ax, ay, bx, by]) => ({ box: [Math.min(ax, bx) - THICK, Math.min(ay, by) - THICK, Math.max(ax, bx) + THICK, Math.max(ay, by) + THICK], low: HIGH, high: null, seg: [ax, ay, bx, by] }));
+  const list = [...houses, ...walls];
+  const at = (x, y) => {
+    const h = houses.findIndex(({ box: [x0, y0, x1, y1] }) => x > x0 - 0.35 && x < x1 + 0.35 && y > y0 - 0.35 && y < y1 + 0.35);
+    if (h >= 0) return h;
+    const w = walls.findIndex(({ box: [x0, y0, x1, y1] }) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+    return w >= 0 ? houses.length + w : -1;
+  };
+  return { list, at };
+}
+
+/** Tag every geometry of a list by where its middle stands. */
+function tagAll(list, map, lift, occ) {
+  const box = new THREE.Box3();
+  const mid = new THREE.Vector3();
+  for (const g of list) {
+    box.setFromBufferAttribute(g.attributes.position).getCenter(mid);
+    const [x, y] = [mid.x, -mid.z];
+    tagCut(g, occ.at(x, y), lift(x, y));
+  }
 }
 
 function bar(ax, ay, bx, by, height, width, lift, base = 0) {
@@ -137,6 +210,7 @@ function bar(ax, ay, bx, by, height, width, lift, base = 0) {
 export function buildTown(scene, map, lift, dress = (m) => m, kit = null) {
   const t = map.town;
   if (!t) return [];
+  const occ = occludersOf(map);
   const parts = Object.fromEntries(Object.keys(LOOK).map((k) => [k, []]));
   const rnd = seeded(7);
   for (const r of t.lanes ?? []) parts.lane.push(slab(r, 0.03, 0.1, lift));
@@ -198,7 +272,10 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null) {
     const mats = kitMaterials(kit, cutaway);
     for (const [k, list] of Object.entries(houseParts(map.cover, t, lift, kit, rnd))) {
       if (!list.length) continue;
-      const mesh = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), mats[k]);
+      const flat = list.map((g) => (g.index ? g.toNonIndexed() : g));
+      tagAll(flat, map, lift, occ);
+      const mesh = new THREE.Mesh(mergeGeometries(flat), mats[k]);
+      if (mats[k].userData.cut) mesh.customDepthMaterial = cutDepth(mats[k].userData.cut);
       mesh.castShadow = k !== "floor" && k !== "glass";
       mesh.receiveShadow = true;
       mesh.name = `house-${k}`;
@@ -212,7 +289,10 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null) {
     const plain = new THREE.MeshStandardMaterial({ color, roughness, metalness: k === "car" ? 0.3 : 0 });
     const material = PATTERN[k] ? paving(plain, PATTERN[k]) : dress(plain); // weathered() would paint flat ground mud-brown
     if (k === "wall" || k === "top") cutaway(material, "squash");
-    const mesh = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), material);
+    const flat = list.map((g) => (g.index ? g.toNonIndexed() : g));
+    if (material.userData.cut) tagAll(flat, map, lift, occ);
+    const mesh = new THREE.Mesh(mergeGeometries(flat), material);
+    if (material.userData.cut) mesh.customDepthMaterial = cutDepth("squash");
     mesh.castShadow = !["street", "pavement", "lane", "plaza", "yard", "garden", "floor", "crater"].includes(k);
     mesh.receiveShadow = true;
     mesh.name = `town-${k}`;
