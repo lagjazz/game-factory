@@ -158,6 +158,20 @@ gf assets add $S/shooter_chars/新人.glb --kind char --name scifi_新名字 --l
 - 动作名固定（`idle` 放松端枪、`aim` 举枪、`walk*`、`run*`、`crouch*`、`fire`、`reload`、`grenade`、`hurt`、`death*`、`roll`），游戏按状态自己挑：没发现你时是 `idle`（枪口朝下），发现了是 `aim`。
 - 长度：步枪 0.9，冲锋枪 0.75，霰弹枪 1.0，狙击枪 1.25，机枪 1.05，火箭筒 1.1 米。
 
+### 脚不打滑
+
+做法来自 Daniel Holden 的 Motion-Matching 演示（github.com/orangeduck/Motion-Matching，MIT）。只用了它脚和过渡的部分，没用动作匹配本身：那要几百 MB 的动作捕捉库，演示用的数据（LaFAN1）还不许商用。都在 `kits/web/shooter/` 里，自动生效，game.json 不用写什么：
+
+| 文件 | 做什么 |
+|---|---|
+| `gait.js` | 加载人物时量每个 `walk*`、`run*`、`crouch_*` 动作：哪几帧哪只脚踩地、一秒走多远、从哪帧开始迈左脚。播放速度按量出来的算，不再靠猜（以前猜的后退跑 3.4 米/秒，实际只有 1.55） |
+| `inertia.js` | 换动作不交叉淡入，当帧就换，两个姿势的差用弹簧慢慢消掉（inertialization），不会把两个步子混成滑步。走和跑之间换时接着同一步 |
+| `footlock.js` | 动作里踩地的脚钉在世界里，腿用两骨 IK 去够；脚抬起或身体离开超过 25 厘米就放开，弹回动作里的位置 |
+| `moves.js` 的 `warp` | 斜着走：用最近的一个方向的动作，髋和腿再转过去最多 45°，上身转回来，枪还对着瞄准方向（orientation warping） |
+| `spring.js` | 上面用到的弹簧，任何帧率都准、不会冲过头 |
+
+`gf web-check` 会量每个人物往各方向走、跑时踩地的脚平均滑多快（输出的 `feet`，厘米/秒），超过 25 就报问题。换了人物或动作，看这一项：接近 0 才对。后退跑最大（约 20），因为那段动作本身走得慢，得 2 倍多速度播。
+
 ## 声音
 
 枪声、子弹飞过、打中身体和墙、爆炸、喊叫、痛叫都是真实录音，来自买来的虚幻音效包，用 `gf sfx-carve` 切成 wav 放进音效库，`gf web-build` 自动带上。换音效包时：

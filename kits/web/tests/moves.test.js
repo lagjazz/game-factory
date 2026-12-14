@@ -28,7 +28,7 @@ describe("which clip a soldier plays", () => {
     const slow = pick({ moving: true, speed: 2.4 }).rate;
     const fast = pick({ moving: true, speed: 3.6 }).rate;
     expect(slow).toBeLessThan(fast);
-    expect(pick({ moving: true, speed: 30 }).rate).toBeLessThanOrEqual(1.6);
+    expect(pick({ moving: true, speed: 30 }).rate).toBeLessThanOrEqual(2.5); // never a blur, even when far too fast
   });
   it("a roll, a throw, a reload, a hit and a death come before the rest", () => {
     expect(pick({ rolling: true, moving: true, speed: 6 }).clip).toBe("roll");
@@ -41,5 +41,19 @@ describe("which clip a soldier plays", () => {
     expect(pick({ alive: false, crouching: true }).clip).toBe("death_crouch");
     expect(pick({ alive: false }).loop).toBe(false);
     expect(pick({}).loop).toBe(true);
+  });
+  it("plays the legs as fast as the clip really covers the ground, when it has been measured", () => {
+    const back = pick({ moving: true, speed: 1.4, moveYaw: Math.PI, natural: { walk_back: 0.7 } });
+    expect(back.clip).toBe("walk_back");
+    expect(back.rate).toBeCloseTo(2, 5);
+  });
+  it("walks a diagonal on the nearest clip with its legs turned the rest of the way", () => {
+    const m = pick({ moving: true, speed: 1.5, moveYaw: Math.PI / 5, natural: { walk: 1.5 } });
+    expect(m.clip).toBe("walk");
+    expect(m.warp).toBeCloseTo(Math.PI / 5, 5);
+    expect(m.rate).toBeCloseTo(1, 5);
+    const r = pick({ moving: true, speed: 1.5, moveYaw: -Math.PI / 2 - 0.3 });
+    expect(r.clip).toBe("walk_right");
+    expect(r.warp).toBeCloseTo(-0.3, 5);
   });
 });

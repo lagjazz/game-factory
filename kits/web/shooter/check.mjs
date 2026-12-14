@@ -1,5 +1,6 @@
 // Gate for a squad shooter: node check.mjs PROJECT SHOTS_DIR [quick] -> JSON on the last line.
 // 1. the computer plays it many times (fair? where does one die?)  2. real Chrome: hands, pictures, speed.
+// 3. the soldiers' feet do not skate (feet.mjs).
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -160,7 +161,22 @@ async function playInBrowser(longest) {
   return out;
 }
 
+// 3. feet: planted feet must stay put (gait.js, inertia.js, footlock.js); a skating soldier looks fake
+const SKATE = 25; // cm/s a planted foot may drift on average
+async function checkFeet() {
+  const { footSlide } = await load("feet.mjs");
+  const out = {};
+  for (const char of new Set(Object.values(game.units).map((u) => u.char).filter(Boolean))) {
+    const slide = await footSlide(join(project, "public/assets/chars", `${char}.glb`));
+    out[char] = slide;
+    const bad = Object.entries(slide).filter(([, v]) => v > SKATE);
+    if (bad.length) problems.push(`${char}'s feet skate (cm/s): ${bad.map(([k, v]) => `${k} ${v}`).join(", ")}; needs ${SKATE} at most. Check its clips with gf web-char: each walk and run must plant its feet`);
+  }
+  return out;
+}
+
+const feet = await checkFeet();
 const headless = await playHeadless();
 const longest = Math.max(...headless.good.map((r) => r.seconds));
 const browser = quick ? {} : await playInBrowser(longest);
-console.log(JSON.stringify({ wins: headless.wins, novice_wins: headless.novice_wins, fights: headless.fights, games: headless.good.map(({ result, seconds, kills, lowest_hp, accuracy, grenades, stopped_at }) => ({ result, seconds, kills, lowest_hp, accuracy, grenades, ...(stopped_at && { stopped_at }) })), ...browser, shots, notes, problems, ok: problems.length === 0 }));
+console.log(JSON.stringify({ wins: headless.wins, novice_wins: headless.novice_wins, fights: headless.fights, games: headless.good.map(({ result, seconds, kills, lowest_hp, accuracy, grenades, stopped_at }) => ({ result, seconds, kills, lowest_hp, accuracy, grenades, ...(stopped_at && { stopped_at }) })), ...browser, feet, shots, notes, problems, ok: problems.length === 0 }));
