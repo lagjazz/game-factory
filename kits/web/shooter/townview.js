@@ -7,6 +7,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { seeded } from "../core/sim.js";
 import { HIGH, LOW, THICK } from "./map.js";
 import { houseParts, kitMaterials } from "./townkit.js";
+import { alongSegment, overBox, standing } from "./props.js";
 
 const LOOK = {
   street: [0x45433f, 0.95],
@@ -207,7 +208,7 @@ function bar(ax, ay, bx, by, height, width, lift, base = 0) {
 }
 
 /** Add the town to the scene; returns the meshes (one per look). */
-export function buildTown(scene, map, lift, dress = (m) => m, kit = null) {
+export function buildTown(scene, map, lift, dress = (m) => m, kit = null, models = null) {
   const t = map.town;
   if (!t) return [];
   const occ = occludersOf(map);
@@ -236,6 +237,7 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null) {
   }
   for (const [ax, ay, bx, by, kind = "low"] of map.cover) {
     if (kind === "low" || kind === "high" || HOUSE.has(kind)) continue; // view.js draws barriers and yard walls
+    if (models && fitted(models, kind, ax, ay, bx, by, lift, rnd)) continue; // a detailed model over it
     if (kind === "car") {
       const [mx, my] = [(ax + bx) / 2, (ay + by) / 2];
       const turn = Math.atan2(by - ay, bx - ax);
@@ -256,8 +258,14 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null) {
     parts[kind].push(bar(ax, ay, bx, by, height, kind === "sandbag" ? 0.7 : THICK, lift));
     if (kind === "wall") parts.top.push(bar(ax, ay, bx, by, 0.04, THICK + 0.01, lift, height)); // the cut: dark, so walls read from above
   }
-  props(parts, t.props ?? [], lift, rnd);
+  props(parts, t.props ?? [], lift, rnd, models);
   for (const [x, y, r, kind] of t.rounds ?? []) {
+    if (models?.has(kind)) {
+      const m = models.pick(kind, x * 7 + y);
+      const k = (r * 2) / Math.max(m.size[0], m.size[2]); // as wide as its round
+      models.put(m, [{ x, y, yaw: rnd() * Math.PI * 2, sx: k, sy: k, sz: k }], lift);
+      continue;
+    }
     if (kind === "monument") {
       // a stepped plinth and a column
       for (const [rr, h, base] of [[r, 0.5, 0], [r * 0.8, 0.6, 0.5], [r * 0.55, 1.0, 1.1], [r * 0.22, 3.2, 2.1]]) parts.round.push(new THREE.CylinderGeometry(rr, rr, h, 24).translate(x, lift(x, y) + base + h / 2, -y));
@@ -302,6 +310,20 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null) {
   return out;
 }
 
+// cover drawn as a model: kind -> [model kind, how it is fitted, height, depth]
+const FIT = { car: ["car", "keep", 1.45, 1.9], rubble: ["rubble", "box", 1.0, 1.5], planter: ["planter", "keep", 0.75, 1.0], crate: ["crate", "keep", 0.8, 0.9], sandbag: ["sandbag", "run", 0.9, 0.7], wire: ["wire", "run", 0.9, 0.9] };
+
+/** Puts a model over a piece of cover when there is one for its kind; false leaves it to the simple shapes. */
+function fitted(models, kind, ax, ay, bx, by, lift, rnd) {
+  const [model, how, height, depth] = FIT[kind] ?? [];
+  if (!model || !models.has(model)) return false;
+  const m = models.pick(model, rnd() * 97);
+  const flip = rnd() < 0.5 ? [bx, by, ax, ay] : [ax, ay, bx, by]; // either way round: no two cars face alike
+  const places = how === "run" ? alongSegment(model, ax, ay, bx, by, m.size, height, depth) : [overBox(...flip, m.size, height, depth, how === "keep")];
+  models.put(m, places, lift);
+  return true;
+}
+
 /** A heap of broken masonry along a segment: lumps, biggest in the middle. */
 function heap(list, ax, ay, bx, by, lift, rnd) {
   for (let i = 0; i < 9; i++) {
@@ -334,10 +356,16 @@ const upright = (list, geo, x, y, lift, base = 0) => {
 };
 
 /** What map.town.props asks for: poles with their cables, lamps, drums, craters, scorch and loose debris. */
-function props(parts, list, lift, rnd) {
+function props(parts, list, lift, rnd, models) {
   const poles = [];
   for (const p of list) {
     const [x, y] = p.at;
+    const tall = { tree: 6.2 * (p.size ?? 1), barrel: 0.9 }[p.kind];
+    if (tall && models?.has(p.kind)) {
+      const m = models.pick(p.kind, x * 13 + y * 7);
+      models.put(m, [standing(x, y, rnd() * Math.PI * 2, m.size, tall)], lift);
+      continue;
+    }
     if (p.kind === "pole") {
       upright(parts.pole, new THREE.CylinderGeometry(0.1, 0.14, 7.5, 8).translate(0, 3.75, 0), x, y, lift);
       upright(parts.pole, new THREE.BoxGeometry(1.4, 0.1, 0.1), x, y, lift, 7.1);

@@ -5,7 +5,8 @@
 | 物体 | 方法 | 不要用 |
 |---|---|---|
 | 建筑、墙、门、屋顶 | 图生 3D（正在打磨，见下面“图生 3D 道具”），或模块化套件（04） | |
-| 树、草、岩石、灯、家具 | `gf polyhaven`（扫描实物），或图生 3D | |
+| 树 | `gf tree`（在 Blender 里长出来，几秒一棵，不用 GPU） | 图生 3D（树冠成片，长不出叶子） |
+| 草、岩石、灯、家具 | `gf polyhaven`（扫描实物），或图生 3D | |
 | 武器 | 图生 3D → `gf weapon-prep` | 手调角度 |
 | 怪物、雕像、奇特道具 | 图生 3D → 质检 | |
 | 人形角色 | 图生 3D → `gf rig`，或直接用 UE 的 Manny | |
@@ -54,6 +55,17 @@ gf look walker.glb walker_look.png                               # 正面、右�
 gf uv-prep 原始高模.glb 低模.glb --faces 60000
 gf normal-bake 原始高模.glb 低模.glb 成品.glb
 ```
+
+## 树：`gf tree`
+
+图生 3D 做不出树冠（上千片叶子中间有空隙，没有“表面”），所以树是长出来的：吸引点撒在树冠形状里，树枝朝它们长（空间殖民算法），树皮是管子，叶子是带透明边的卡片，三种绿色。
+
+```bash
+gf tree 树.glb --preset street --seed 3 --preview 树.png      # 预设：street 行道树 / park 大树 / scrub 废墟里的歪树 / pine 松树
+gf tree 树.glb --preset park --set '{"height_m": 12, "density": 1}'   # 改参数，名字见 factory/workers/tree_worker.py 的 NAMES
+```
+
+换 `--seed` 是同一种树的另一棵。叶子要茂盛就让 `density` 在 0.9 以上。看过 `--preview` 的图再 `gf assets add --kind prop`。
 
 ## 武器
 

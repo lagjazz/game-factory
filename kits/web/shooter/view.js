@@ -15,6 +15,7 @@ import { makeGunFx } from "./gunfx.js";
 import { FUSE, MUZZLE } from "./sim.js";
 import { makeSoldiers } from "./soldiers.js";
 import { loadTroops, makeTroop } from "./troops.js";
+import { loadProps, alongSegment } from "./props.js";
 import { buildTown, cutaway, cutDepth, occludersOf, setCuts, tagCut } from "./townview.js";
 import { CutPlan } from "./cutplan.js";
 import { SightShade } from "./fog.js";
@@ -75,7 +76,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const concrete = weathered(new THREE.MeshStandardMaterial({ color: 0xa9a39a, roughness: 0.92 }), { camo: false });
   const brick = cutaway(weathered(new THREE.MeshStandardMaterial({ color: 0x8a7462, roughness: 0.95 }), { camo: false }));
   const kit = game.map.town ? await loadTownKit("./assets/town/") : null;
-  buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }), kit);
+  const models = await loadProps("./assets/props/"); // detailed models where there are some (shooter_props.json)
+  buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }), kit, models);
   // what can hide the player: whole buildings and lone high walls, cut open by cutplan.js
   const occluders = occludersOf(game.map);
   const cuts = new CutPlan(occluders.list);
@@ -84,6 +86,11 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     const len = Math.hypot(w.bx - w.ax, w.by - w.ay);
     const [mx, my] = [(w.ax + w.bx) / 2, (w.ay + w.by) / 2];
     const base = Math.min(lift(w.ax, w.ay), lift(w.bx, w.by), lift(mx, my)) - 0.05;
+    if (w.low && models?.has("barrier")) {
+      const m = models.pick("barrier", mx * 3 + my);
+      models.put(m, alongSegment("barrier", w.ax, w.ay, w.bx, w.by, m.size, LOW, THICK), (x, y) => Math.min(lift(x, y), base + 0.05) - 0.05);
+      continue;
+    }
     const mesh = new THREE.Mesh(w.low ? barrier(len) : tagCut(new THREE.BoxGeometry(len, HIGH, THICK), occluders.at(mx, my), base), w.low ? concrete : brick);
     if (!w.low) mesh.customDepthMaterial = cutDepth("squash");
     mesh.position.set(mx, base + (w.low ? 0 : HIGH / 2), -my);
@@ -91,10 +98,12 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
   }
+  models?.build(scene);
   // supply crates and the way out
   const crates = sim.supplies.map((c) => {
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.6), weathered(new THREE.MeshStandardMaterial({ color: 0x4f5a3a, roughness: 0.8 })));
-    box.position.set(c.x, lift(c.x, c.y) + 0.3, -c.y);
+    const box = models?.has("supply") ? models.copy("supply", 1.0) : new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.6).translate(0, 0.3, 0), weathered(new THREE.MeshStandardMaterial({ color: 0x4f5a3a, roughness: 0.8 })));
+    box.position.set(c.x, lift(c.x, c.y), -c.y);
+    box.rotation.y = c.x * 1.7 + c.y;
     box.castShadow = true;
     const tag = new THREE.Mesh(new THREE.RingGeometry(0.75, 0.9, 32).rotateX(-Math.PI / 2), glow(new THREE.Color(0.3, 2.2, 0.8)));
     tag.position.set(c.x, lift(c.x, c.y) + 0.05, -c.y);
@@ -103,8 +112,9 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   });
   // guns lying on the way: a long case with a yellow ring
   const cases = sim.arms.map((a) => {
-    const box = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.35, 0.45), weathered(new THREE.MeshStandardMaterial({ color: 0x3b3f36, roughness: 0.7, metalness: 0.2 })));
-    box.position.set(a.x, lift(a.x, a.y) + 0.18, -a.y);
+    const box = models?.has("case") ? models.copy("case", 1.3) : new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.35, 0.45).translate(0, 0.18, 0), weathered(new THREE.MeshStandardMaterial({ color: 0x3b3f36, roughness: 0.7, metalness: 0.2 })));
+    box.position.set(a.x, lift(a.x, a.y), -a.y);
+    box.rotation.y = a.x * 1.3 + a.y;
     box.castShadow = true;
     const tag = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.0, 32).rotateX(-Math.PI / 2), glow(new THREE.Color(2.6, 1.9, 0.3)));
     tag.position.set(a.x, lift(a.x, a.y) + 0.05, -a.y);

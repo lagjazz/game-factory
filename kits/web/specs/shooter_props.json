@@ -1,0 +1,15 @@
+{
+ "barrier": ["lib:props/jersey_barrier_1.glb"],
+ "car": ["lib:props/wrecked_car_1.glb", "lib:props/wrecked_car_2.glb"],
+ "sandbag": ["lib:props/sandbag_wall_1.glb"],
+ "rubble": ["lib:props/rubble_heap_1.glb", "lib:props/rubble_heap_2.glb"],
+ "wire": ["lib:props/wire_barricade_1.glb"],
+ "crate": ["lib:props/crate_stack_1.glb"],
+ "planter": ["lib:props/concrete_planter_1.glb"],
+ "monument": ["lib:props/monument_1.glb"],
+ "barrel": ["lib:props/oil_drum_1.glb"],
+ "tank": ["lib:props/storage_tank_1.glb"],
+ "tree": ["lib:props/tree_street_1.glb", "lib:props/tree_street_2.glb", "lib:props/tree_park_1.glb"],
+ "supply": ["lib:props/supply_crate_1.glb"],
+ "case": ["lib:props/weapon_case_1.glb"]
+}

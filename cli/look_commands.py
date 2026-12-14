@@ -8,6 +8,7 @@ import click
 
 from factory.workers.image2d_worker import generate_2d_asset
 from factory.workers.look_worker import look, sheet
+from factory.workers import tree_worker
 
 FILE = click.Path(exists=True, dir_okay=False, path_type=Path)
 OUT = click.Path(dir_okay=False, path_type=Path)
@@ -99,4 +100,19 @@ def views_cmd(ref: Path, out_dir: Path, views: tuple[str, ...], elevation: str, 
     click.echo(str(sheet([out_dir / "reference.png", *map(Path, made.values())], out_dir / "sheet.png", columns=len(made) + 1)))
 
 
-COMMANDS = [look_cmd, sheet_cmd, concepts_cmd, views_cmd]
+@click.command("tree")
+@click.argument("out", type=click.Path(dir_okay=False, path_type=Path))
+@click.option("--preset", type=click.Choice(list(tree_worker.PRESETS)), default="street", show_default=True)
+@click.option("--set", "changes", default="{}", help='JSON of parameters to change, e.g. \'{"height_m": 9, "density": 1}\'')
+@click.option("--seed", type=int, default=1, show_default=True, help="Another seed = another tree of the same kind")
+@click.option("--preview", type=click.Path(dir_okay=False, path_type=Path), help="A front picture of it")
+def tree_cmd(out: Path, preset: str, changes: str, seed: int, preview: Path | None):
+    """Grow a tree in Blender (no GPU, seconds): bark and full leaf crowns, GLB. Image-to-3D cannot make trees."""
+    try:
+        stats = tree_worker.grow(tree_worker.params(preset, json.loads(changes)), seed, out, preview)
+    except (ValueError, RuntimeError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps({"out": str(out), **stats}))
+
+
+COMMANDS = [look_cmd, tree_cmd, sheet_cmd, concepts_cmd, views_cmd]

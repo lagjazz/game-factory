@@ -187,6 +187,7 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 | `kits/web/shooter/level/plan.js` | 俯视图 |
 | `kits/web/shooter/townview.js` | 街道、铺装、车、道具、远景（同一种外观的合并成一个网格）；墙切开的着色器 `cutaway` |
 | `kits/web/shooter/cutplan.js` | 哪栋房子切开、切多少 |
+| `kits/web/shooter/props.js` | 精细道具模型（`assets/props`，表在 `kits/web/specs/shooter_props.json`）套在掩体和道具上；没有模型的种类照旧画简单形状（见 18） |
 | `kits/web/shooter/sight.js`、`fog.js` | 玩家看得见、打得到的范围，和画面上的明暗 |
 | `kits/web/shooter/townkit.js` | 房子：扫描材质的墙、塌下来的墙顶、放 Blender 构件 |
 | `factory/workers/town_kit.py`、`townkit_blender.py` | 下载材质、生成构件（`gf web-build` 调用） |

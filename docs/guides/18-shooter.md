@@ -119,6 +119,21 @@ WASD 走，鼠标瞄准，左键开火，右键按住瞄准手雷、松开扔出
 - 对付坦克的火箭筒（`pierce`）放在坦克视野外（离坦克 20 米以上），坦克前面放一个补给箱。
 - 每段交战之前给一把适合它的枪：近距离巷战给霰弹枪，空旷的广场给狙击枪。
 
+## 精细道具：车、路障、沙袋、瓦砾、铁丝网、箱子、花坛、纪念碑、油桶、水塔、树、补给箱、武器箱
+
+`kits/web/specs/shooter_props.json` 给每种东西写一个或几个资产库里的模型（`lib:props/...`）。构建时 `gf web-build` 把有的打包进 `assets/props/`，游戏里每块掩体、每个道具套上那种模型（`shooter/props.js`：落地、居中、长边对着掩体那条线；路障、沙袋、铁丝网按长度一节一节排，车和箱子保持比例只按长度缩放，瓦砾撑满掩体的盒子；同种的所有拷贝合成一次绘制）。**挡子弹、挡人的还是 map.cover，模型只是画在上面。** 资产库里还没有的种类，构建报告里列在 `props_not_made_yet`，游戏里照旧画简单形状。
+
+做一种新模型（一次一个，GPU0）：
+
+```bash
+gf concepts 清单.txt 概念图/ --seeds 11,23 --prefix "isolated game asset, plain light grey background, even light,"
+gf gen3d 概念图/wrecked_car_23.png 车.glb --kind static_prop
+gf look 车.glb 车_look.png            # 缺块？贴图在？
+gf assets add 车.glb --kind prop --name wrecked_car_1 --license ai-made --source "gf concepts + gf gen3d" --tag car --tag wreck
+```
+
+树用 `gf tree` 长（见 03），不用图生 3D。
+
 ## 单位 `units` 和武器 `weapons`
 
 照抄例子，只改数字。常用的：
