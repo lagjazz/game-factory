@@ -15,6 +15,7 @@ import { makeGunFx } from "./gunfx.js";
 import { FUSE, MUZZLE } from "./sim.js";
 import { makeSoldiers } from "./soldiers.js";
 import { loadTroops, makeTroop } from "./troops.js";
+import { buildTown } from "./townview.js";
 
 const PITCH = THREE.MathUtils.degToRad(58);
 const FOV = 38;
@@ -69,7 +70,9 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   // ---- cover: concrete barriers (low) and walls (high), one box each ----
   const concrete = weathered(new THREE.MeshStandardMaterial({ color: 0xa9a39a, roughness: 0.92 }), { camo: false });
   const brick = weathered(new THREE.MeshStandardMaterial({ color: 0x8a7462, roughness: 0.95 }), { camo: false });
+  buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }));
   for (const w of sim.solids.walls) {
+    if (w.kind !== "low" && w.kind !== "high") continue; // a town's walls, sills, cars: townview.js
     const len = Math.hypot(w.bx - w.ax, w.by - w.ay);
     const mesh = new THREE.Mesh(w.low ? barrier(len) : new THREE.BoxGeometry(len, HIGH, THICK), w.low ? concrete : brick);
     const [mx, my] = [(w.ax + w.bx) / 2, (w.ay + w.by) / 2];

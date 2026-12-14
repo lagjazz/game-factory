@@ -7,6 +7,10 @@ export const HIGH = 2.8;
 export const THICK = 0.55; // cover is this thick
 export const RUIN_FILL = 0.8; // a ruin stops what is inside this share of its circle
 const GRID = 0.5;
+// kinds of cover (the fifth value of a map.cover segment). Tall ones stop everything; the rest stop what passes
+// below LOW: a sill is the wall under a window, a ruin a wall knocked down to knee height.
+export const TALL = new Set(["high", "wall"]);
+export const KINDS = ["low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter"];
 
 /** Distance from (px, py) to the segment a-b, and where along it (0..1). */
 export function segDistance(ax, ay, bx, by, px, py) {
@@ -58,8 +62,9 @@ export function circleAt(px, py, qx, qy, cx, cy, r) {
 
 /** Everything solid on the map, from game.map. */
 export function solidsOf(map) {
-  const walls = (map.cover ?? []).map(([ax, ay, bx, by, kind = "low"], i) => ({ id: i, ax, ay, bx, by, top: kind === "high" ? HIGH : LOW, low: kind !== "high" }));
+  const walls = (map.cover ?? []).map(([ax, ay, bx, by, kind = "low"], i) => ({ id: i, ax, ay, bx, by, kind, top: TALL.has(kind) ? HIGH : LOW, low: !TALL.has(kind) }));
   const rounds = [
+    ...(map.town?.rounds ?? []).map(([x, y, r]) => ({ x, y, r })),
     ...(map.ruins ?? []).map(([x, y, r]) => ({ x, y, r: r * RUIN_FILL })),
     ...(map.woods ?? []).map(([x, y, r]) => ({ x, y, r: r * 0.75 })),
     ...(map.rocks ?? []).map(([x, y, r]) => ({ x, y, r })),
@@ -146,15 +151,32 @@ export function coverSpots(solids, r = 0.45) {
   return out.filter((s) => s.x > x0 + r && s.x < x1 - r && s.y > y0 + r && s.y < y1 - r && pushOut(solids, s.x, s.y, r).every((v, i) => Math.abs(v - [s.x, s.y][i]) < 0.05));
 }
 
+const BUCKET = 4;
+/** Only what is near (x, y): solids sorted into 4 m squares, so a big map is quick to test cell by cell. */
+function buckets(solids, r) {
+  const [x0, y0, x1, y1] = solids.size;
+  const [w, h] = [Math.ceil((x1 - x0) / BUCKET) + 1, Math.ceil((y1 - y0) / BUCKET) + 1];
+  const cells = Array.from({ length: w * h }, () => ({ walls: [], rounds: [], size: solids.size }));
+  const put = (a, b, c, d, list, item) => {
+    for (let j = Math.max(0, Math.floor((b - y0) / BUCKET)); j <= Math.min(h - 1, Math.floor((d - y0) / BUCKET)); j++)
+      for (let i = Math.max(0, Math.floor((a - x0) / BUCKET)); i <= Math.min(w - 1, Math.floor((c - x0) / BUCKET)); i++) cells[j * w + i][list].push(item);
+  };
+  const m = r + THICK;
+  for (const wl of solids.walls) put(Math.min(wl.ax, wl.bx) - m, Math.min(wl.ay, wl.by) - m, Math.max(wl.ax, wl.bx) + m, Math.max(wl.ay, wl.by) + m, "walls", wl);
+  for (const c of solids.rounds) put(c.x - c.r - r, c.y - c.r - r, c.x + c.r + r, c.y + c.r + r, "rounds", c);
+  return (x, y) => cells[Math.max(0, Math.min(h - 1, Math.floor((y - y0) / BUCKET))) * w + Math.max(0, Math.min(w - 1, Math.floor((x - x0) / BUCKET)))];
+}
+
 /** A grid for walking round things: A* on half metres, then straightened. */
 export function makeNav(solids, r = 0.45) {
   const [x0, y0, x1, y1] = solids.size;
   const [w, h] = [Math.ceil((x1 - x0) / GRID), Math.ceil((y1 - y0) / GRID)];
   const open = new Uint8Array(w * h);
+  const near = buckets(solids, r + 0.05);
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const [x, y] = [x0 + (i + 0.5) * GRID, y0 + (j + 0.5) * GRID];
-      const [px, py] = pushOut(solids, x, y, r + 0.05);
+      const [px, py] = pushOut(near(x, y), x, y, r + 0.05);
       open[j * w + i] = Math.hypot(px - x, py - y) < 1e-3 ? 1 : 0;
     }
   const cellOf = (x, y) => [Math.max(0, Math.min(w - 1, Math.floor((x - x0) / GRID))), Math.max(0, Math.min(h - 1, Math.floor((y - y0) / GRID)))];
@@ -252,5 +274,28 @@ export function makeNav(solids, r = 0.45) {
     }
     return out;
   }
-  return { path, open, w, h, cellOf, isOpen: (x, y) => open[cellOf(x, y)[1] * w + cellOf(x, y)[0]] === 1 };
+  /** Every cell one can walk to from (x, y): a test (px, py) => true or false. */
+  function region(x, y) {
+    const seen = new Uint8Array(w * h);
+    const s = nearestOpen(...cellOf(x, y));
+    if (s) {
+      const todo = [s[1] * w + s[0]];
+      seen[todo[0]] = 1;
+      while (todo.length) {
+        const k = todo.pop();
+        const [i, j] = [k % w, Math.floor(k / w)];
+        for (const [a, b] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) {
+          const kk = b * w + a;
+          if (a < 0 || b < 0 || a >= w || b >= h || seen[kk] || !open[kk]) continue;
+          seen[kk] = 1;
+          todo.push(kk);
+        }
+      }
+    }
+    return (px, py) => {
+      const [i, j] = cellOf(px, py);
+      return seen[j * w + i] === 1;
+    };
+  }
+  return { path, region, open, w, h, cellOf, isOpen: (x, y) => open[cellOf(x, y)[1] * w + cellOf(x, y)[0]] === 1 };
 }

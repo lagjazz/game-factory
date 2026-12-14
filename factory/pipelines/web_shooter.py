@@ -11,7 +11,8 @@ from typing import Any
 from factory.pipelines import web_td
 
 GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds", "chars")
-MAP = ("theme", "size", "cell", "roads", "ruins", "woods", "cover")
+MAP = ("theme", "size", "cell", "roads", "ruins", "woods", "cover", "flat", "town")
+COVER_KINDS = ("low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter")  # kits/web/shooter/map.js KINDS
 UNIT = ("name", "hp", "speed", "weapon", "weapons", "weapon2", "grenades", "skill", "react", "armor", "patience",
         "vehicle", "radius", "height", "turn", "keep", "lock", "model", "sight", "char")
 WEAPON = ("name", "damage", "rate", "spread", "bloom", "recover", "range", "speed", "mag", "ammo", "reload", "pellets",
@@ -98,8 +99,8 @@ def _check_map(m: Any) -> None:
         where = f"map.cover[{i}]"
         if not (isinstance(c, list) and len(c) in (4, 5) and all(isinstance(v, (int, float)) for v in c[:4])):
             raise ShooterSpecError(f"{where} must be [x0, y0, x1, y1] (low cover) or [x0, y0, x1, y1, \"high\"] (a wall)")
-        if len(c) == 5 and c[4] not in ("low", "high"):
-            raise ShooterSpecError(f"{where}: the fifth value is \"low\" or \"high\", not {c[4]!r}")
+        if len(c) == 5 and c[4] not in COVER_KINDS:
+            raise ShooterSpecError(f"{where}: the fifth value is one of {', '.join(COVER_KINDS)}, not {c[4]!r}")
         length = math.hypot(c[2] - c[0], c[3] - c[1])
         _number(f"{where} length", round(length, 2), 1, 12)
         _point(f"{where} start", c[:2], size, 0.3)

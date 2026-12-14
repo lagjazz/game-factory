@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import { makeNav, solidsOf } from "../shooter/map.js";
+import { building, cuts, makeTown, openings, sideWalls } from "../shooter/level/town.js";
+import { placeFights } from "../shooter/level/fights.js";
+import { countRoutes, scoreMap } from "../shooter/level/score.js";
+import { seeded } from "../core/sim.js";
+import brief from "../specs/level.json";
+import example from "../specs/shooter.json";
+
+describe("town parts", () => {
+  it("cuts a run into pieces that cover it end to end", () => {
+    const p = cuts(0, 50, 6, 11, seeded(3));
+    expect(p[0][0]).toBe(0);
+    expect(p.at(-1)[1]).toBe(50);
+    for (let i = 1; i < p.length; i++) expect(p[i][0]).toBeCloseTo(p[i - 1][1]);
+    for (const [a, b] of p) expect(b - a).toBeGreaterThanOrEqual(6 - 1e-9);
+  });
+  it("keeps doors and windows off the corners and apart", () => {
+    const holes = openings(10, { door: 1, windows: 0.5 }, seeded(5));
+    expect(holes.filter((h) => h[2] === "door")).toHaveLength(1);
+    for (const [a, b] of holes) expect(a >= 1 && b <= 9).toBe(true);
+    for (let i = 1; i < holes.length; i++) expect(holes[i][0] - holes[i - 1][1]).toBeGreaterThanOrEqual(1 - 1e-9);
+  });
+  it("leaves a doorway open and a sill under a window", () => {
+    const walls = sideWalls(0, 0, 10, 0, [[2, 4, "door"], [6, 7.5, "window"]]);
+    expect(walls.map((w) => w[4])).toEqual(["wall", "wall", "sill", "wall"]);
+    expect(walls[0][2]).toBe(2);
+    expect(walls[1][0]).toBe(4);
+  });
+  it("a ruin keeps one corner standing, the rest knee-high", () => {
+    const b = building([0, 0, 8, 6], "s", "ruin", seeded(2));
+    const kinds = new Set(b.walls.map((w) => w[4]));
+    expect(kinds.has("ruin")).toBe(true);
+    expect(kinds.has("wall")).toBe(true);
+  });
+});
+
+describe("a town from the example brief", () => {
+  const town = makeTown(brief);
+  const units = example.units;
+  const made = placeFights(brief, town, units);
+  const game = { ...example, ...made };
+  it("is the same town for the same seed", () => {
+    expect(makeTown(brief).cover).toEqual(town.cover);
+  });
+  it("fills the zones with houses whose walls stay inside the map", () => {
+    expect(town.buildings.length).toBeGreaterThan(10);
+    const [x0, y0, x1, y1] = brief.size;
+    for (const [ax, ay, bx, by] of town.cover) for (const [x, y] of [[ax, ay], [bx, by]]) expect(x > x0 && x < x1 && y > y0 && y < y1).toBe(true);
+  });
+  it("has a fight for every zone that asks for one", () => {
+    expect(made.fights.map((f) => f.name)).toEqual(brief.zones.filter((z) => z.fight).map((z) => z.name ?? z.type[0].toUpperCase() + z.type.slice(1)));
+  });
+  it("passes its own check", () => {
+    const report = scoreMap(game);
+    expect(report.problems).toEqual([]);
+    expect(report.sealed).toBe(0);
+    for (const f of report.fights) expect(f.routes).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("the check", () => {
+  const base = (cover, extra = {}) => ({
+    map: { size: [-30, -10, 30, 10], roads: {}, cover },
+    player: { unit: "p", at: [-25, 0] },
+    exit: [25, 0, 2],
+    units: { p: {}, foe: {} },
+    fights: [{ name: "F", zone: [-10, -10, 30, 10], groups: [{ unit: "foe", at: [10, 0] }] }],
+    ...extra,
+  });
+  it("counts one way down a corridor and two round a block", () => {
+    const corridor = solidsOf({ size: [-30, -10, 30, 10], cover: [[-30, 2, 30, 2, "high"], [-30, -2, 30, -2, "high"]] });
+    expect(countRoutes(corridor, [-25, 0], [25, 0])).toBe(1);
+    const block = solidsOf({ size: [-30, -10, 30, 10], cover: [[-10, -4, 10, -4, "high"], [-10, 4, 10, 4, "high"], [-10, -4, -10, 4, "high"], [10, -4, 10, 4, "high"]] });
+    expect(countRoutes(block, [-25, 0], [25, 0])).toBeGreaterThanOrEqual(2);
+  });
+  it("says when the exit is walled off", () => {
+    const r = scoreMap(base([[20, -10, 20, 10, "high"]].map((c) => c).flatMap(([ax, ay, bx, by, k]) => [[ax, ay, bx, 0, k], [bx, 0, bx, by, k]])));
+    expect(r.problems.some((p) => p.includes("the exit"))).toBe(true);
+  });
+  it("says when the player has no cover on the way in", () => {
+    const r = scoreMap(base([]));
+    expect(r.problems.some((p) => p.includes("cover spots facing the enemy"))).toBe(true);
+  });
+  it("finds the cells one can walk to", () => {
+    const solids = solidsOf({ size: [-10, -10, 10, 10], cover: [[0, -10, 0, 0, "high"], [0, 0, 0, 10, "high"]] });
+    const here = makeNav(solids).region(-5, 0);
+    expect(here(-5, 5)).toBe(true);
+    expect(here(5, 0)).toBe(false);
+  });
+});

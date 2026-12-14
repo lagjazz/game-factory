@@ -1,0 +1,110 @@
+// Is a shooter map any good to fight in? Numbers and plain problems, for gf level-check (and any hand-made
+// map too): can one walk everywhere that matters, does each fight give both sides cover facing the right way,
+// is the open ground between them neither a corridor nor a killing field, and is there more than one way in.
+import { coverSpots, makeNav, pushOut, solidsOf } from "../map.js";
+
+const R = 0.45;
+export const RULES = {
+  playerCover: 3, // cover spots facing the enemy on the way into a fight
+  inCover: 0.6, // share of the enemies on foot standing in cover that faces the player's way
+  gap: [5, 25], // metres from the player's nearest cover to the nearest enemy
+  routes: 2, // separate ways from the edge of a fight to its enemies
+  apart: 20, // metres between the enemies of two fights
+};
+
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** How many separate ways lead from a to b (up to 3): each found way is blocked along its middle and we look again. */
+export function countRoutes(solids, a, b, ways = []) {
+  const nav = makeNav(solids, R);
+  let blocked = solids;
+  let n = 0;
+  let current = nav;
+  for (; n < 3; n++) {
+    const path = current.path(a[0], a[1], b[0], b[1]);
+    if (!path.length || dist(path.at(-1), b) > 1) break;
+    const pts = [a, ...path];
+    ways.push(pts);
+    const plugs = [];
+    let run = 0;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const len = dist(pts[i], pts[i + 1]);
+      for (let t = 0; t < len; t += 2.5, run += 2.5) {
+        const p = [pts[i][0] + ((pts[i + 1][0] - pts[i][0]) * t) / len, pts[i][1] + ((pts[i + 1][1] - pts[i][1]) * t) / len];
+        if (dist(p, a) > 7 && dist(p, b) > 7) plugs.push({ x: p[0], y: p[1], r: 2.2 });
+      }
+    }
+    if (!plugs.length) {
+      n++;
+      break; // a straight short way: nothing to block, count it and stop
+    }
+    blocked = { ...blocked, rounds: [...blocked.rounds, ...plugs] };
+    current = makeNav(blocked, R);
+  }
+  return n;
+}
+
+function fightReport(game, f, solids, spots, units) {
+  const [x0] = f.zone;
+  const foot = f.groups.filter((g) => !units[g.unit]?.vehicle).map((g) => g.at);
+  const all = f.groups.map((g) => g.at);
+  const firstX = Math.min(...all.map((p) => p[0]));
+  const inCover = foot.length ? foot.filter((p) => spots.some((s) => s.nx > 0.5 && Math.hypot(s.x - p[0], s.y - p[1]) < 0.8)).length / foot.length : 1;
+  const mine = spots.filter((s) => s.nx < -0.5 && s.x > x0 - 10 && s.x < firstX - 4 && all.some((p) => Math.hypot(s.x - p[0], s.y - p[1]) < 25));
+  const gap = mine.length ? Math.min(...mine.map((s) => Math.min(...all.map((p) => Math.hypot(s.x - p[0], s.y - p[1]))))) : Infinity;
+  const entry = pushOut(solids, x0 + 1, f.street ?? game.player.at[1], R + 0.2);
+  const mid = all.reduce((s, p) => [s[0] + p[0] / all.length, s[1] + p[1] / all.length], [0, 0]);
+  const target = all.reduce((best, p) => (dist(p, mid) < dist(best, mid) ? p : best), all[0]);
+  const ways = [];
+  const routes = countRoutes(solids, entry, target, ways);
+  return { name: f.name, enemies: all.length, inCover: Math.round(inCover * 100) / 100, playerCover: mine.length, gap: Math.round(gap * 10) / 10, routes, ways, entry };
+}
+
+/** The report: {ok, problems, fights, buildings, sealed}. `ways` (the routes found) are for the plan picture. */
+export function scoreMap(game) {
+  const solids = solidsOf(game.map);
+  const spots = coverSpots(solids, R);
+  const nav = makeNav(solids, R);
+  const units = game.units ?? {};
+  const problems = [];
+  const start = game.player.at;
+  const walkable = nav.region(start[0], start[1]);
+  const reach = (p, what) => {
+    if (!walkable(p[0], p[1])) problems.push(`${what} at [${p.map((v) => Math.round(v * 10) / 10)}] cannot be reached from the player's start`);
+  };
+  reach(game.exit, "the exit");
+  for (const [i, s] of (game.supplies ?? []).entries()) reach(s, `supplies[${i}]`);
+  for (const [i, a] of (game.pickups ?? []).entries()) reach(a.at, `pickups[${i}] (${a.weapon})`);
+  const fights = game.fights.map((f, i) => {
+    const street = game.map.town?.zones?.find(([a, b]) => f.zone[0] >= a - 0.5 && f.zone[0] < b)?.[2];
+    const r = fightReport(game, { ...f, street }, solids, spots, units);
+    const where = `fights[${i}] "${f.name}"`;
+    for (const g of f.groups) if (!units[g.unit]?.vehicle) reach(g.at, `${where}: ${g.unit}`);
+    if (r.playerCover < RULES.playerCover) problems.push(`${where}: only ${r.playerCover} cover spots facing the enemy on the way in (want ${RULES.playerCover}+): add low cover or a house west of the enemy`);
+    if (r.inCover < RULES.inCover) problems.push(`${where}: only ${Math.round(r.inCover * 100)}% of the enemies stand in cover facing the player (want ${RULES.inCover * 100}%+)`);
+    if (r.gap < RULES.gap[0]) problems.push(`${where}: the player's cover is only ${r.gap} m from an enemy (want ${RULES.gap[0]}+)`);
+    if (r.gap > RULES.gap[1]) problems.push(`${where}: ${r.gap} m of open ground from the player's last cover to the enemy (want at most ${RULES.gap[1]})`);
+    if (r.routes < RULES.routes) problems.push(`${where}: only ${r.routes} way to the enemy (want ${RULES.routes}+: a back lane, an alley or a house to go through)`);
+    return r;
+  });
+  for (let i = 0; i < game.fights.length; i++)
+    for (let j = i + 1; j < game.fights.length; j++) {
+      const d = Math.min(...game.fights[i].groups.flatMap((a) => game.fights[j].groups.map((b) => dist(a.at, b.at))));
+      if (d < RULES.apart) problems.push(`fights[${i}] and fights[${j}]: enemies only ${Math.round(d)} m apart (want ${RULES.apart}+, or one fight wakes the other)`);
+    }
+  // every room of every house can be walked into
+  const houses = game.map.town?.buildings ?? [];
+  let sealed = 0;
+  for (const [i, b] of houses.entries()) {
+    const [x0, y0, x1, y1] = b.foot;
+    const rooms = y1 - y0 >= 8 ? [[(x0 + x1) / 2, y0 + (y1 - y0) / 4], [(x0 + x1) / 2, y1 - (y1 - y0) / 4]] : [[(x0 + x1) / 2, (y0 + y1) / 2]];
+    for (const p of rooms) {
+      if (!nav.isOpen(p[0], p[1])) continue; // too small to stand in: nothing to reach
+      if (!walkable(p[0], p[1])) {
+        sealed++;
+        problems.push(`map.town.buildings[${i}]: a room at [${p.map((v) => Math.round(v))}] has no way in`);
+      }
+    }
+  }
+  return { ok: problems.length === 0, problems, fights, buildings: houses.length, sealed, cover: game.map.cover.length, spots: spots.length };
+}

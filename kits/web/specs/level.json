@@ -1,0 +1,8 @@
+{"seed": 4, "size": [-90, -22, 90, 22],
+ "zones": [
+  {"type": "street", "length": 30},
+  {"type": "checkpoint", "length": 34, "fight": {"trooper": 3}, "pickup": "shotgun"},
+  {"type": "street", "length": 26},
+  {"type": "square", "length": 44, "fight": {"trooper": 4, "heavy": 1}, "later": {"count": 2}, "pickup": "sniper"},
+  {"type": "street", "length": 22, "pickup": "launcher"},
+  {"type": "yard", "length": 44, "fight": {"tank": 1, "trooper": 2}}]}

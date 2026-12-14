@@ -229,4 +229,46 @@ def td_enemies(project: Path, names: str | None, hp: float, speed: float, bounty
         click.echo(f"{name}: hp {e['hp']}  speed {e['speed']}  bounty {e['bounty']}")
 
 
-COMMANDS = [web_new, web_char, web_build, web_check, web_serve, web_shot, td_waves, td_enemies]
+def _level(project: Path, args: list[str]) -> dict:
+    """Run the shooter's level tool (kits/web/shooter/level/level.mjs) in the project, the kit freshly copied in."""
+    if json.loads((project / "game.json").read_text(encoding="utf-8")).get("kind") != "shooter":
+        raise click.ClickException("gf level-* works on shooter games (game.json kind \"shooter\")")
+    web_game.sync_kit(project)
+    return _node(project, "shooter/level/level.mjs", args, timeout=300)
+
+
+@click.command("level-make")
+@click.argument("project", type=DIR)
+def level_make(project: Path):
+    """PROJECT/level.json -> the town and the fights in PROJECT/game.json (guide 20). The first run keeps game.before-level.json."""
+    project = project.resolve()
+    if not (project / "level.json").is_file():
+        raise click.ClickException(f"no {project / 'level.json'}: copy kits/web/specs/level.json (guide 20)")
+    try:
+        report = _level(project, ["make", str(project)])
+    except USER_ERRORS as exc:
+        raise click.ClickException(str(exc)) from exc
+    _show(report)
+    if not report["ok"]:
+        raise SystemExit(1)
+
+
+@click.command("level-check")
+@click.argument("project", type=DIR)
+def level_check(project: Path):
+    """Gate for a shooter map: every place reachable, cover both ways, open ground, ways in. Draws PROJECT/shots/plan.png."""
+    project = project.resolve()
+    shots = project / "shots"
+    try:
+        report = _level(project, ["check", str(project), str(shots)])
+        svg = Path(report["plan"])
+        subprocess.run(["convert", str(svg), str(svg.with_suffix(".png"))], check=True, capture_output=True, timeout=120)
+        report["plan"] = str(svg.with_suffix(".png"))
+    except USER_ERRORS as exc:
+        raise click.ClickException(str(exc)) from exc
+    _show(report)
+    if not report["ok"]:
+        raise SystemExit(1)
+
+
+COMMANDS = [web_new, web_char, web_build, web_check, web_serve, web_shot, td_waves, td_enemies, level_make, level_check]

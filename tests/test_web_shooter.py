@@ -41,7 +41,7 @@ def test_weapons_must_exist():
 
 def test_cover_shape_and_length():
     _bad(lambda g: g["map"]["cover"].append([0, 0, 0, 0]), "length")
-    _bad(lambda g: g["map"]["cover"].append([0, 0, 3, 0, "tall"]), "low.*high")
+    _bad(lambda g: g["map"]["cover"].append([0, 0, 3, 0, "tall"]), "low, high, wall")
     _bad(lambda g: g["map"]["cover"].append([0, 0, 3]), r"\[x0, y0, x1, y1\]")
 
 
@@ -137,3 +137,18 @@ def test_guns_are_packed_for_the_browser_and_found_by_the_game(tmp_path, monkeyp
     assert len(packed) == 1  # unchanged: not packed again
     with pytest.raises(web_game.GameSpecError, match="no such file"):
         web_game.shooter_guns({"weapons": {"rifle": {"model": "/no/gun.glb"}}}, tmp_path, tmp_path / "g")
+
+
+def test_town_cover_kinds_and_keys_pass():
+    """What gf level-make writes: walls, sills under windows, ruins, cars; a flat town map."""
+    game = copy.deepcopy(EXAMPLE)
+    game["map"]["cover"] += [[0, 0, 3, 0, kind] for kind in web_shooter.COVER_KINDS]
+    game["map"].update(flat=True, town={"streets": [], "buildings": []})
+    web_shooter.validate(game)
+
+
+def test_kinds_match_the_game():
+    """The Python list of cover kinds is the game's own (kits/web/shooter/map.js)."""
+    text = (REPO_ROOT / "kits/web/shooter/map.js").read_text(encoding="utf-8")
+    line = next(t for t in text.splitlines() if t.startswith("export const KINDS"))
+    assert json.loads(line.split("=", 1)[1].strip().rstrip(";")) == list(web_shooter.COVER_KINDS)
