@@ -2,6 +2,20 @@
 import * as THREE from "three";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { gltf } from "./environment.js";
+import { FootLock, legsOf, twoBoneIK } from "../core/anim/footlock.js";
+import { gaitsOf, plantedAt } from "../core/anim/gait.js";
+import { Inertia } from "../core/anim/inertia.js";
+import { damper } from "../core/anim/spring.js";
+import { legWarp, warpLegs } from "../core/anim/warp.js";
+
+const MOST = 1.2; // radians the legs may turn from where the fighter faces (about 70°)
+const FOOT = new THREE.Vector3();
+const TARGET = new THREE.Vector3();
+const GAITS = new Map(); // a character's name -> its measured step clips, once per character
+const gaitsFor = (name, src) => {
+  if (!GAITS.has(name)) GAITS.set(name, gaitsOf(src));
+  return GAITS.get(name);
+};
 
 const DIR = "./assets/chars/";
 
@@ -101,8 +115,12 @@ export async function loadSprites(chars, renderer) {
 export async function loadModels(chars) {
   const files = {};
   await Promise.all(Object.values(chars).map(async (c) => (files[c.name] = await gltf.loadAsync(DIR + c.glb))));
-  return (f, scene) => {
-    const src = files[f.char.name];
+  return (f, scene) => makeBody(files[f.char.name], f, scene);
+}
+
+/** One fighter's skinned body from its loaded character (a glTF): {group, draw(dt), remove()}. */
+export function makeBody(src, f, scene) {
+  {
     const model = clone(src.scene);
     const mats = [];
     model.traverse((o) => {
@@ -127,31 +145,74 @@ export async function loadModels(chars) {
       a.play();
       a.setEffectiveWeight(0);
     }
-    let last = null;
-    let lastT = 0;
-    const weight = {};
+    // feet that do not skate (core/anim, after Daniel Holden's Motion-Matching demo): step clips play as far as
+    // the fighter really goes, clips change at once with the jump faded out, planted feet stay where they land
+    const gaits = gaitsFor(f.char.name, src);
+    const bones = [];
+    model.traverse((o) => o.isBone && bones.push(o));
+    const hips = bones.find((b) => /Hips$/.test(b.name));
+    const inertia = new Inertia(bones, { moved: hips ? [hips] : [] });
+    const legs = legsOf(model);
+    const locks = legs ? legs.map(() => new FootLock()) : [];
+    let shown = null;
+    let stride = 0; // seconds into the step clip, moved on by ground covered
+    let was = null; // where the body stood last frame
+    let way = { back: false, angle: 0 }; // how the run clip is played for the way the body goes
+    let turned = 0; // radians the legs are turned now, easing to way.angle
+    const spines = [/Spine$/, /Spine1$/].map((re) => bones.find((b) => re.test(b.name))); // turned back by the legs' turn
+    let planted = null; // which feet the clip has standing this frame
     return {
       group,
+      /** Which feet stand on the ground this frame, as the clip has it: [left, right], or null when not stepping. */
+      /** Which feet are stepping back under a body that left them behind: [left, right]. */
+      get steps() {
+        return locks.map((l) => l.stepping);
+      },
+      get planted() {
+        return planted && planted.map((on, k) => on && !locks[k]?.stepping); // a foot stepping back is off the ground
+      },
       draw(dt) {
-        if (f.clip !== last || f.t < lastT - 0.2) {
-          last = f.clip;
+        const name = actions[f.clip] ? f.clip : "idle";
+        if (name !== shown) {
+          if (shown) inertia.jump();
+          if (gaits[name]) stride = gaits[name].start; // set off on a footfall
+          shown = name;
         }
-        lastT = f.t;
-        const blend = 1 - Math.exp(-dt * (f.state === "hurt" ? 40 : 16));
-        for (const [name, a] of Object.entries(actions)) {
-          const to = name === f.clip ? 1 : 0;
-          weight[name] = (weight[name] ?? to) + (to - (weight[name] ?? to)) * blend;
-          if (weight[name] < 0.01) weight[name] = 0;
-          a.setEffectiveWeight(weight[name]);
-          if (name === f.clip) a.time = Math.min(f.t * f.char.clips[name].rate, a.getClip().duration - 1e-3);
-        }
+        for (const [k, a] of Object.entries(actions)) a.setEffectiveWeight(k === name ? 1 : 0);
+        const a = actions[name];
+        const gait = gaits[name];
+        const stepping = gait && f.onGround;
+        if (stepping) {
+          const covers = gait.speed * group.scale.x; // metres the clip walks in one of its seconds, at this size
+          // by the ground really covered since the last frame (walls and crowds stop a fighter its speed does not)
+          const dx = was ? group.position.x - was.x : 0;
+          const dz = was ? group.position.z - was.z : 0;
+          const moved = Math.min(Math.hypot(dx, dz), 0.5);
+          // one forward run clip: moving sideways turns the legs that way, moving away from the facing plays the
+          // clip backwards (orientation warping, core/anim/warp.js)
+          if (moved > 1e-3) way = legWarp(Math.atan2(-dz, dx) - f.yaw, MOST);
+          stride = (((stride + ((way.back ? -1 : 1) * moved) / covers) % gait.duration) + gait.duration) % gait.duration;
+          a.time = stride;
+        } else if (a) a.time = Math.min(f.t * f.char.clips[name].rate, a.getClip().duration - 1e-3);
+        was = { x: group.position.x, z: group.position.z };
         mixer.update(0);
+        inertia.apply(dt);
         group.rotation.y = f.yaw + Math.PI / 2;
+        turned = damper(turned, stepping ? way.angle : 0, 0.06, dt);
+        warpLegs(group, hips, spines, turned);
+        planted = stepping ? plantedAt(gait, stride) : null;
+        if (stepping && legs) {
+          group.updateMatrixWorld(true);
+          legs.forEach((leg, k) => {
+            const want = locks[k].step(planted[k], leg.foot.getWorldPosition(FOOT).toArray(), dt);
+            twoBoneIK(leg.hip, leg.knee, leg.foot, TARGET.fromArray(want));
+          });
+        } else locks.forEach((l) => l.reset());
         for (const m of mats) m.emissiveIntensity = f.flash > 0.05 ? 0.9 : 0;
       },
       remove() {
         scene.remove(group);
       },
     };
-  };
+  }
 }

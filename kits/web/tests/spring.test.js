@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { damper, decay, negexp, quatToVec, vecToQuat } from "../shooter/spring.js";
+import { damper, decay, negexp, quatToVec, vecToQuat } from "../core/anim/spring.js";
 
 describe("springs", () => {
   it("negexp is close to exp(-x)", () => {

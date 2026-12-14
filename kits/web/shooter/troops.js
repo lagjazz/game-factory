@@ -6,16 +6,14 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { feel } from "./feel.js";
-import { FootLock, legsOf, twoBoneIK } from "./footlock.js";
-import { gaitsOf, phaseAt, plantedAt, timeAt } from "./gait.js";
-import { Inertia } from "./inertia.js";
-import { damper } from "./spring.js";
+import { FootLock, legsOf, twoBoneIK } from "../core/anim/footlock.js";
+import { gaitsOf, phaseAt, plantedAt, timeAt } from "../core/anim/gait.js";
+import { Inertia } from "../core/anim/inertia.js";
+import { damper } from "../core/anim/spring.js";
+import { warpLegs } from "../core/anim/warp.js";
 import { pickMove } from "./moves.js";
 
-const THROWING = 0.6;
-const UP = new THREE.Vector3(0, 1, 0);
-const WARP = new THREE.Quaternion();
-const PARENT = new THREE.Quaternion(); // seconds of the throw clip after a grenade leaves the hand
+const THROWING = 0.6; // seconds of the throw clip after a grenade leaves the hand
 
 /** The characters and gun models the game names: {kits: {char: gltf}, guns: {weapon: scene}}. */
 export async function loadTroops(game, base = "./assets/") {
@@ -120,27 +118,16 @@ export function makeTroop(scene, kit, guns, u) {
     now = a;
   }
 
-  /** Turn the legs by `angle` about the world's up (the hips), and the body above back (the spine). */
-  function warpLegs(angle) {
-    if (!hipsBone || !spineBone || Math.abs(angle) < 1e-4) return;
-    g.updateMatrixWorld(true);
-    const turn = WARP.setFromAxisAngle(UP, angle);
-    for (const [bone, q] of [[hipsBone, turn], [spineBone, turn.clone().invert()]]) {
-      bone.parent.getWorldQuaternion(PARENT);
-      // q in the world, as seen from the bone's parent: parent^-1 * q * parent
-      bone.quaternion.premultiply(PARENT.clone().invert().multiply(q).multiply(PARENT));
-      bone.updateMatrixWorld(true);
-    }
-  }
-
   /** Pin planted feet where they landed and bend the legs to reach them. */
+  let planted = null; // which feet the clip has standing this frame (null: not stepping)
   function plant(dt, on) {
     const gait = on && now && gaits[now.getClip().name];
     if (!gait || !legs) {
       locks.forEach((l) => l.reset());
+      planted = null;
       return;
     }
-    const planted = plantedAt(gait, now.time);
+    planted = plantedAt(gait, now.time);
     g.updateMatrixWorld(true);
     legs.forEach((leg, k) => {
       leg.foot.getWorldPosition(FOOT);
@@ -167,6 +154,14 @@ export function makeTroop(scene, kit, guns, u) {
       holder.updateWorldMatrix(true, false);
       return holder.localToWorld(out.copy(tipOf(gun)));
     },
+    /** Which feet stand on the ground this frame, as the clip has it: [left, right], or null when not stepping. */
+    /** Which feet are stepping back under a body that left them behind: [left, right]. */
+    get steps() {
+      return locks.map((l) => l.stepping);
+    },
+    get planted() {
+      return planted && planted.map((on, k) => on && !locks[k]?.stepping); // a foot stepping back is off the ground
+    },
     draw(sim, dt, lift) {
       const st = sim.stance(u);
       const speed = Math.hypot(u.vx, u.vy);
@@ -185,7 +180,7 @@ export function makeTroop(scene, kit, guns, u) {
       // the body must face where it will be drawn before the legs turn in the world
       g.rotation.y = facing + Math.PI / 2;
       warp = damper(warp, move.warp ?? 0, 0.06, dt);
-      warpLegs(warp);
+      warpLegs(g, hipsBone, [spineBone], warp);
       inertia.apply(dt);
       g.position.set(u.x, lift(u.x, u.y), -u.y);
       g.rotation.y = facing + Math.PI / 2; // the model looks down +Z; the game's yaw 0 is +x

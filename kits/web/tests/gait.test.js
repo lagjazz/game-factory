@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { analyseGait, phaseAt, plantedAt, timeAt, trackClip } from "../shooter/gait.js";
+import { analyseGait, phaseAt, plantedAt, timeAt, trackClip } from "../core/anim/gait.js";
 
 // An in-place walk along +z at `speed`: each foot is planted half the cycle, sliding back under the still hips,
 // then lifts and swings forward. The left foot plants at `start` of the cycle.
@@ -47,6 +47,18 @@ describe("gait from a clip", () => {
     expect(timeAt(g, phaseAt(g, 0.6))).toBeCloseTo(0.6, 5);
     expect(plantedAt(g, g.start + 0.1)[0]).toBe(true);
     expect(plantedAt(g, g.start + 0.7)[0]).toBe(false);
+  });
+});
+
+describe("a foot dragged low along the ground", () => {
+  it("is swinging, not planted, while it moves forward with the body", () => {
+    // like a limping walk: the left foot stays within a few cm of the ground for its whole swing
+    const t = walkTracks(1.4);
+    t.feet[0] = t.feet[0].map(([x, y, z]) => [x, 0.08 + (y - 0.08) * 0.1, z]);
+    const g = analyseGait(t);
+    const share = g.contacts[0].filter(Boolean).length / g.contacts[0].length;
+    expect(share).toBeLessThan(0.6);
+    expect(g.speed).toBeCloseTo(1.4, 1);
   });
 });
 

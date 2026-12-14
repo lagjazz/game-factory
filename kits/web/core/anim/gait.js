@@ -32,27 +32,31 @@ export function boneOf(root, name) {
 export function analyseGait(tracks) {
   const { dt, hips, feet } = tracks;
   const n = hips.length;
-  const contacts = feet.map((f) => {
+  let contacts = feet.map((f) => {
     const low = Math.min(...f.map((p) => p[1]));
     return f.map((p) => p[1] < low + BAND);
   });
-  // ground velocity of the body while a foot is planted: the hips' motion less the planted foot's (an in-place
-  // clip slides the planted foot back; a root-motion clip moves the hips on): either way, hips minus foot
-  const vs = [];
-  for (let i = 0; i < n; i += 1) {
-    const j = (i + 1) % n;
-    feet.forEach((f, k) => {
-      if (!contacts[k][i] || !contacts[k][j]) return;
-      const hx = hips[j][0] - hips[i][0];
-      const hz = hips[j][2] - hips[i][2];
-      if (j === 0) return; // the wrap from the last frame to the first may jump
-      vs.push([(hx - (f[j][0] - f[i][0])) / dt, (hz - (f[j][2] - f[i][2])) / dt]);
-    });
+  let way = travel(hips, feet, contacts, dt);
+  // a foot can stay low and still be swinging (a limp drags it): planted means low AND still on the ground,
+  // where its motion against the hips is the body's motion over the ground, backwards
+  if (way.speed > 0) {
+    const most = Math.max(0.35, 0.4 * way.speed); // m/s a planted foot may seem to move over the ground
+    const ground = (f, i) => {
+      const j = (i + 1) % n;
+      const a = j === 0 ? i - 1 : i; // the wrap may jump: use the frame before instead
+      const b = a + 1;
+      return Math.hypot(
+        (f[b][0] - f[a][0] - (hips[b][0] - hips[a][0])) / dt + way.speed * way.dir[0],
+        (f[b][2] - f[a][2] - (hips[b][2] - hips[a][2])) / dt + way.speed * way.dir[1],
+      );
+    };
+    const still = contacts.map((c, k) => c.map((on, i) => on && ground(feet[k], i) < most));
+    if (still.every((c) => c.some(Boolean))) {
+      contacts = still;
+      way = travel(hips, feet, contacts, dt);
+    }
   }
-  const speed = median(vs.map(([x, z]) => Math.hypot(x, z)));
-  const sx = vs.reduce((a, v) => a + v[0], 0);
-  const sz = vs.reduce((a, v) => a + v[1], 0);
-  const len = Math.hypot(sx, sz) || 1;
+  const { speed, dir } = way;
   const first = contacts[0];
   let start = 0;
   for (let i = 0; i < n; i += 1) {
@@ -61,7 +65,25 @@ export function analyseGait(tracks) {
       break;
     }
   }
-  return { contacts, speed, dir: [sx / len, sz / len], start, duration: n * dt };
+  return { contacts, speed, dir, start, duration: n * dt };
+}
+
+// How fast and which way the body goes over the ground while feet are planted: the hips' motion less the planted
+// foot's (an in-place clip slides the planted foot back; a root-motion clip moves the hips on)
+function travel(hips, feet, contacts, dt) {
+  const n = hips.length;
+  const vs = [];
+  for (let i = 0; i + 1 < n; i += 1) {
+    const j = i + 1;
+    feet.forEach((f, k) => {
+      if (!contacts[k][i] || !contacts[k][j]) return;
+      vs.push([(hips[j][0] - hips[i][0] - (f[j][0] - f[i][0])) / dt, (hips[j][2] - hips[i][2] - (f[j][2] - f[i][2])) / dt]);
+    });
+  }
+  const sx = vs.reduce((a, v) => a + v[0], 0);
+  const sz = vs.reduce((a, v) => a + v[1], 0);
+  const len = Math.hypot(sx, sz) || 1;
+  return { speed: median(vs.map(([x, z]) => Math.hypot(x, z))), dir: [sx / len, sz / len] };
 }
 
 /** Whether each foot is planted at time t of a clip with this gait. */

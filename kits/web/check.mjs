@@ -1,4 +1,5 @@
-// Gate for one built game: node check.mjs PROJECT SHOTS_DIR -> JSON on the last line.
+// Gate for one built game: node check.mjs PROJECT SHOTS_DIR -> JSON on the last line. Checks: 1. the bot can win,
+// 2. it runs in Chrome and on a phone, 3. (3D) the fighters' feet do not skate (three/feet.mjs).
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -116,6 +117,20 @@ async function playInBrowser(seed) {
   return out;
 }
 
+// ---- 3. do the fighters' feet stay put? (3D only: core/anim through three/fighters.js) ----
+const SKATE = 25; // cm/s a standing foot may drift on average
+async function checkFeet() {
+  if (readJson("public/assets/game.json").kind !== "3d") return undefined;
+  const { footSlide } = await load("src/three/feet.mjs");
+  const feet = await footSlide(project);
+  for (const [kind, { slide }] of Object.entries(feet)) {
+    if (slide === null) problems.push(`${kind} runs but its feet were never seen standing: its character needs Mixamo-named legs and a "run" clip that steps`);
+    else if (slide > SKATE) problems.push(`${kind}'s feet skate (${slide} cm/s while standing; needs ${SKATE} at most): check its run clip with gf web-char`);
+  }
+  return feet;
+}
+
 const games = await playHeadless();
+const feet = await checkFeet();
 const browser = await playInBrowser(games.find((g) => g.result === "win")?.seed ?? 1);
-console.log(JSON.stringify({ games, browser, shots, problems: [...new Set(problems)], ok: problems.length === 0 }));
+console.log(JSON.stringify({ games, browser, feet, shots, problems: [...new Set(problems)], ok: problems.length === 0 }));

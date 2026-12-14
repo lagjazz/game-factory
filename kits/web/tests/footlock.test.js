@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { FootLock, legsOf, twoBoneIK } from "../shooter/footlock.js";
+import { FootLock, legsOf, twoBoneIK } from "../core/anim/footlock.js";
 
 function leg() {
   const root = new THREE.Group();
@@ -70,5 +70,40 @@ describe("foot lock", () => {
     lock.step(true, [0, 0, 0], 1 / 60);
     lock.step(true, [0, 0, -0.5], 1 / 60);
     expect(lock.locked).toBe(false);
+  });
+
+  it("steps rather than skates back when the body has gone too far from it", () => {
+    const lock = new FootLock();
+    lock.step(true, [0, 0, 0], 1 / 60);
+    lock.step(true, [0, 0, -0.4], 1 / 60); // let go here
+    let top = 0;
+    let p = null;
+    for (let i = 0; i < 40; i += 1) {
+      p = lock.step(true, [0, 0, -0.4], 1 / 60);
+      if (i < 10) expect(lock.stepping).toBe(true);
+      top = Math.max(top, p[1]);
+    }
+    expect(top).toBeGreaterThan(0.04); // the foot lifts off the ground on its way
+    expect(p[1]).toBeCloseTo(0, 2); // and comes down where the clip has it
+    expect(p[2]).toBeCloseTo(-0.4, 2);
+    expect(lock.stepping).toBe(false);
+  });
+
+  it("does not grab the foot again until it has lifted and come down", () => {
+    // a lock let go for distance must not re-lock on the next frame and stutter along every other frame
+    const lock = new FootLock();
+    lock.step(true, [0, 0, 0], 1 / 60);
+    let z = -0.5;
+    lock.step(true, [0, 0, z], 1 / 60);
+    let last = null;
+    for (let i = 0; i < 20; i += 1) {
+      z -= 0.02;
+      last = lock.step(true, [0, 0, z], 1 / 60);
+      expect(lock.locked).toBe(false);
+    }
+    expect(last[2]).toBeLessThan(-0.5);
+    lock.step(false, [0, 0.1, z], 1 / 60);
+    lock.step(true, [0, 0, z], 1 / 60);
+    expect(lock.locked).toBe(true);
   });
 });

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { Inertia } from "../shooter/inertia.js";
+import { Inertia } from "../core/anim/inertia.js";
 
 const angle = (b) => 2 * Math.acos(Math.min(1, Math.abs(b.quaternion.w)));
 

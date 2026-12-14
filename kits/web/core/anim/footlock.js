@@ -7,6 +7,8 @@ import { decayAll } from "./spring.js";
 
 const UNLOCK = 0.25; // metres a locked foot may lag the clip's before it lets go
 const HALFLIFE = 0.08; // seconds for half the gap to close after a foot lets go
+const LIFT = 0.1; // metres a foot let go while standing rises on its way back: it takes a step, not a skate
+const LANDED = 0.01; // metres from the clip's foot where that step ends
 
 const A = new THREE.Vector3();
 const B = new THREE.Vector3();
@@ -71,31 +73,46 @@ export class FootLock {
     this.off = [0, 0, 0];
     this.vel = [0, 0, 0];
     this.last = null;
+    this.spent = false; // let go while still planted: wait for the clip to lift the foot before grabbing again
+    this.stepping = false; // let go while still planted, and stepping (lifted) back under the body
+    this.span = 0; // how far that step had to go
   }
 
   /** planted: bool; clip: [x,y,z] in the world. Returns the [x,y,z] the foot should reach. */
   step(planted, clip, dt) {
     decayAll(this.off, this.vel, HALFLIFE, dt);
     const free = clip.map((x, k) => x + this.off[k]);
+    if (!planted) this.spent = false;
     if (this.locked && (!planted || Math.hypot(this.at[0] - clip[0], this.at[2] - clip[2]) > UNLOCK)) {
       // let go: from where it was, spring back to the clip's foot
       this.locked = false;
+      this.spent = planted;
       this.off = this.at.map((x, k) => x - clip[k]);
+      this.stepping = planted;
+      this.span = Math.hypot(this.off[0], this.off[2]);
       this.vel = [0, 0, 0];
       this.last = this.at;
       return this.at;
     }
-    if (!this.locked && planted) {
+    if (!this.locked && planted && !this.spent) {
       this.locked = true;
       this.at = free;
     }
-    const out = this.locked ? this.at : free;
+    let out = this.locked ? this.at : free;
+    if (this.stepping) {
+      const left = Math.hypot(this.off[0], this.off[2]);
+      if (!planted || left < LANDED) this.stepping = false;
+      // lift on an arc over the way still to go: up as it leaves, down as it lands under the clip's foot
+      else out = [out[0], out[1] + LIFT * Math.sin(Math.PI * Math.min(1, left / this.span)), out[2]];
+    }
     this.last = out;
     return out;
   }
 
   reset() {
     this.locked = false;
+    this.spent = false;
+    this.stepping = false;
     this.off = [0, 0, 0];
     this.vel = [0, 0, 0];
   }
