@@ -124,3 +124,13 @@ def test_games_find_guns_and_characters_through_lib_references(tmp_path, monkeyp
         char_worker.build_job({"name": "x", "model": "lib:../escape.glb"}, tmp_path)
     with pytest.raises(char_worker.CharSpecError, match="model"):
         char_worker.build_job({"name": "x", "model": "lib:chars/none.glb"}, tmp_path)
+
+
+def test_a_folder_of_motions_goes_in_whole_and_its_clips_are_referenced_inside_it(root, tmp_path):
+    src = tmp_path / "rifle"
+    (src / "IP").mkdir(parents=True)
+    (src / "IP/Walk_F_Loop_IP.fbx").write_bytes(b"x")
+    card = asset_lib.add(src, "anim", "rifle_mocap", license="bought", source="a mocap pack, gf ue-anim", root=root)
+    assert card["ref"] == "lib:anims/rifle_mocap" and card["files"] == 1
+    assert asset_lib.resolve("lib:anims/rifle_mocap/IP/Walk_F_Loop_IP.fbx", root=root).exists()
+    assert asset_lib.check(root) == []

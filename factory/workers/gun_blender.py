@@ -24,7 +24,9 @@ elif src.suffix.lower() in (".glb", ".gltf"):
     bpy.ops.import_scene.gltf(filepath=str(src))
 else:
     bpy.ops.wm.obj_import(filepath=str(src))
-meshes = [o for o in bpy.data.objects if o.type == "MESH"]
+# the glTF importer adds a sphere as each bone's display shape: not part of the gun
+shapes = {b.custom_shape for a in bpy.data.objects if a.type == "ARMATURE" for b in a.pose.bones if b.custom_shape}
+meshes = [o for o in bpy.data.objects if o.type == "MESH" and o not in shapes]
 if not meshes:
     raise SystemExit("no mesh in the model")
 for o in meshes:

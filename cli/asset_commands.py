@@ -171,7 +171,13 @@ def sfx_carve(src: Path, names: Path, out_dir: Path | None):
 @click.option("--match", "-m", multiple=True, help='Only paths like this (shell pattern, e.g. "*Assault_Rifle_1/*"); repeat for more')
 @click.option("--list", "show", is_flag=True, help="Only print what is inside")
 def unity_extract(pkg: Path, out_dir: Path | None, match: tuple[str, ...], show: bool):
-    """Files out of a bought .unitypackage under their real names (models, textures). Safe with untrusted packs."""
+    """Files out of a bought .unitypackage under their real names (models, textures). Safe with untrusted packs.
+
+    Also writes OUT_DIR/unity_meta.json: each material's textures and each prefab's visible parts and materials
+    (gf unity-model reads it)."""
+    import json
+
+    from factory.workers.unity_meta import unity_meta
     from factory.workers.unitypackage import UnityPackageError, extract, listing
 
     try:
@@ -180,9 +186,97 @@ def unity_extract(pkg: Path, out_dir: Path | None, match: tuple[str, ...], show:
                 click.echo(p)
             return
         got = extract(pkg, out_dir, list(match) or None)
+        meta = unity_meta(pkg)
     except (UnityPackageError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
-    click.echo(f"{len(got)} files in {out_dir}")
+    (out_dir / "unity_meta.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
+    click.echo(f"{len(got)} files in {out_dir}; {len(meta['materials'])} materials, {len(meta['prefabs'])} prefabs in unity_meta.json")
+
+
+@click.command("unity-model")
+@click.argument("src", type=FILE)
+@click.argument("dst", type=OUT)
+@click.option("--prefab", help="Show what this prefab shows, with its materials: its path as unity_meta.json lists it")
+@click.option("--part", "parts", multiple=True, help="Keep only this part (mesh name); repeat")
+@click.option("--drop", multiple=True, help="Leave out this part of the prefab (a badge, a decal); repeat")
+@click.option("--skin", default=1, show_default=True, help="Colour variant for slots the prefab leaves open (Boots_skin2...)")
+@click.option("--height", type=float, help="Scale to this real height in metres (soldier ~1.8)")
+@click.option("--scale", type=float, help="Multiply the size: for a pack made at the wrong size, the same for all its models")
+@click.option("--texture", default=1024, show_default=True, help="Largest texture side in pixels")
+def unity_model(src: Path, dst: Path, prefab: str | None, parts: tuple[str, ...], drop: tuple[str, ...], skin: int, height: float | None,
+                scale: float | None, texture: int):
+    """A model from a pack extracted with gf unity-extract -> GLB with its textures on, in metres, on the ground.
+    Rigged models keep their skeleton. Look at it after (gf look)."""
+    import json
+
+    from factory.workers.unity_model import UnityModelError
+    from factory.workers.unity_model import unity_model as make
+
+    try:
+        click.echo(json.dumps(make(src, dst, prefab, parts, skin, height, texture, drop=drop, scale=scale), indent=2))
+    except (UnityModelError, FileNotFoundError, RuntimeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+@click.command("ue-mixamo")
+@click.argument("src", type=FILE)
+@click.argument("dst", type=OUT)
+def ue_mixamo(src: Path, dst: Path):
+    """A character on the Unreal Mannequin skeleton (UE4/UE5, GLB or FBX) -> GLB with Mixamo bone names and a T-pose
+    rest, ready for gf web-char. Look at it after (gf look): arms level, nothing torn."""
+    import json
+
+    from factory.workers.ue_mixamo import convert
+    from factory.workers.ue_names import NotUnrealSkeleton
+
+    try:
+        report = convert(src, dst)
+    except (NotUnrealSkeleton, FileNotFoundError, RuntimeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    report.pop("bones", None)
+    click.echo(json.dumps(report, indent=2))
+
+
+@click.command("ue-export")
+@click.argument("src", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.argument("out_dir", type=OUT)
+@click.option("--under", default="", help="Folder under /Game the pack's assets expect (only when they would not find each other)")
+@click.option("--match", default="*", show_default=True, help='Only assets named like this, case ignored (e.g. "*inplace*")')
+@click.option("--meshes", is_flag=True, help="Export skeletal meshes too, not just animations")
+def ue_export_cmd(src: Path, out_dir: Path, under: str, match: str, meshes: bool):
+    """An Unreal pack of .uasset files (unzipped) -> FBX through UE 5.9, headless. Animations by default.
+    Then: gf ue-anim for Mannequin motions, gf ue-mixamo for characters."""
+    import json
+
+    from factory.workers.ue_export import export
+
+    try:
+        report = export(src, out_dir, under, match, meshes)
+    except (FileNotFoundError, RuntimeError, MemoryError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(report, indent=2))
+    if not report["exported"]:
+        raise click.ClickException("nothing exported: see the log")
+
+
+@click.command("ue-anim")
+@click.argument("src", type=click.Path(exists=True, path_type=Path))
+@click.argument("out_dir", type=OUT)
+@click.option("--match", default="*", show_default=True, help='Only files named like this, case ignored (e.g. "*_ip.fbx": in-place clips)')
+def ue_anim(src: Path, out_dir: Path, match: str):
+    """Motions on the Unreal Mannequin skeleton (one FBX or a folder of them) -> FBX on Mixamo bone names with a T-pose
+    rest, same names and folders, for gf web-char. Check one with web-char sprites before using the set."""
+    import json
+
+    from factory.workers.ue_anim import convert
+
+    try:
+        report = convert(src, out_dir, match)
+    except (FileNotFoundError, RuntimeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(report, indent=2))
+    if report["failed"]:
+        raise click.ClickException(f"{len(report['failed'])} clips failed (listed above)")
 
 
 @click.command("rigify-mixamo")
@@ -239,4 +333,4 @@ def motion(prompt: str, out_dir: Path, seconds: float, samples: int, seed: int):
         raise click.ClickException(str(exc)) from exc
 
 
-COMMANDS = (motion, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set, sfx_find, sfx_carve, unity_extract, rigify_mixamo, gun_prep)
+COMMANDS = (motion, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set, sfx_find, sfx_carve, unity_extract, unity_model, ue_mixamo, ue_export_cmd, ue_anim, rigify_mixamo, gun_prep)

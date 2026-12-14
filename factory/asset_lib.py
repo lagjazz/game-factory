@@ -20,7 +20,8 @@ from factory.config import PATHS
 PREFIX = "lib:"
 CATALOG = "catalog.json"
 KINDS = {"char": "chars", "gun": "guns", "weapon": "weapons", "prop": "props", "vehicle": "vehicles",
-         "building": "buildings", "sound": "sounds", "texture": "textures", "effect": "effects"}
+         "building": "buildings", "sound": "sounds", "texture": "textures", "effect": "effects",
+         "anim": "anims"}
 LICENSES = {
     "bought": "a bought pack: personal use; never commit, upload or publish the files",
     "cc0": "public domain: anything goes",

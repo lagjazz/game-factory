@@ -42,7 +42,7 @@ gf assets check                                         # 门禁：卡片和文�
 ```
 
 - `--name` 小写字母、数字、下划线；重名会拒绝，真要换加 `--force`。
-- 一个文件夹（一套声音）也能放：`--kind sound`。
+- 一个文件夹（一套声音、一套动作）也能放：`--kind sound` / `--kind anim`；用里面的文件写 `lib:anims/包名/子目录/某个.fbx`。
 - **许可必须如实写**（可以写多个 `--license`）：
 
 | 许可 | 意思 |
@@ -55,6 +55,51 @@ gf assets check                                         # 门禁：卡片和文�
 | `own` | 我们自己用代码或手工做的 |
 
 - 含 Sonniss 录音的加 `--no-ai`：**这些文件不许交给任何 AI 模型**（听、分析、生成都不行）。
+
+## 买来的 Unity 包（.unitypackage）→ 库
+
+```bash
+gf unity-extract 包.unitypackage --list | less                   # 1. 先看包里有什么
+# 包里如果有 www.xxx.com 之类的网站说明文件（不是作者写的），说明来路不正：停下，问用户
+gf unity-extract 包.unitypackage /mnt/ai/apps/asset-library/military/包名   # 2. 解开；同时写 unity_meta.json
+gf unity-model 解开的/某个.fbx /tmp/a.glb --prefab "路径/某个.prefab"     # 3. 一个预设 → 带贴图的 GLB（米、站在地面上）
+gf look /tmp/a.glb /tmp/a.png                                      # 4. 看：有贴图、没有多余部件、身高对
+gf assets add /tmp/a.glb --kind char --name 名字 --license bought --source "包名 via gf unity-extract + gf unity-model" ...
+```
+
+- `--prefab` 写 `unity_meta.json` 里 `prefabs` 下的路径（找：`python3 -c "import json;print('\n'.join(json.load(open('unity_meta.json'))['prefabs']))"`）。
+  只做出 prefab 里**显示**的、且来自这个 FBX 的部件，材质按 prefab 配。
+- 不写 `--prefab`：保留全部部件，材质仍从包里显示这个模型的 prefab 取；`--part 名字` 只留这些部件；
+  `--drop 名字` 去掉 prefab 里的某个部件（臂章、真实机构的标志）；`--skin 2` 选第二套颜色。
+- 包做得太大或太小：整包用同一个 `--scale`（比如 0.7），别一件一件猜；单个人物用 `--height 1.8`。
+- 人物是虚幻骨架（pelvis、spine_01……）：进游戏前 `gf ue-mixamo`（见 18）。
+- 报告里 `slots_textured` 小于 `slots`：有部件没配上贴图，`gf look` 会看到白色，查 `unity_meta.json` 的 `materials`。
+- 枪：先 `gf unity-model`，再 `gf gun-prep 那个.glb 枪.glb --length 米`（定方向和握把）。
+- `binary_prefabs` 里的是 Unity 4/5 老格式，读不了，只能 `--part`。
+
+## 买来的虚幻（UE）动作包 → 库
+
+先查来路：解开前 `unzip -l 包.zip | less`。里面有 `免责声明.txt`、`www.xxx.com` 之类转载站的文件，就是盗版：**停下，告诉用户，不入库。**
+
+```bash
+# A. 包里已经有 FBX（比如 MoCap Online 的 Source/FBX）：直接转
+unzip -q 包.zip -d /mnt/ai/apps/asset-library/mocap/包名                          # 自己的新目录
+gf ue-anim /mnt/ai/apps/asset-library/mocap/包名/某个FBX目录 /tmp/anims --match "*_ip.fbx"   # 只要原地（IP）动作
+
+# B. 包里只有 .uasset：先用 UE 5.9 导出 FBX（无界面，不占 GPU），再转
+gf ue-export /mnt/ai/apps/asset-library/mocap/包名/顶层目录 /tmp/fbx               # 报告里 skeletons 是骨架
+gf ue-anim /tmp/fbx /tmp/anims
+
+# 然后：挑几个放到士兵上看（gf web-char 加 "sprites"，见 18），没问题再整套入库
+gf assets add /tmp/anims --kind anim --name 名字 --license bought --source "包名 via gf ue-anim"
+```
+
+- `gf ue-anim`：虚幻小白人骨架（UE4 或 UE5）的动作 → Mixamo 骨骼名、T 姿势；文件名和子目录不变，人物 JSON 的 `clips` 里直接写。
+- 报告里 `failed` 不为空就是没完成：看错误（"not an Unreal Mannequin skeleton" = 不是小白人骨架，转不了）。
+- `gf ue-export` 的 `skeletons` 不是 `SK_Mannequin` / `UE4_Mannequin_Skeleton`：是包自己的骨架，`gf ue-anim` 可能转不了，先拿一个试。
+- 资产互相找不到（报告 `exported` 很少、日志里 "Failed to load"）：加 `--under 目录名`，即包原来在 /Game 下的目录。
+- 用 Root Motion 的动作人会走出原地；我们的游戏用原地（In Place / IP）版本。
+- UE5 自带的死亡动作只有开头，后面靠布娃娃：游戏里用包里完整倒地的那种。
 
 ## 禁令
 
