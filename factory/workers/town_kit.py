@@ -20,10 +20,11 @@ TILE = 1024
 MAPS = ("diff", "nor", "arm")  # colour; normal; ambient occlusion, roughness, metal (r, g, b)
 # slot -> Poly Haven id. The plaster is the face of a house; where it has fallen off, the brick shows.
 SURFACES = {
-    "plaster": "rough_plasterbrick_05",
+    "plaster": "plaster_grey_04",  # cool grey: the houses are painted in cool tints over it
     "brick": "red_brick_03",
     "concrete": "concrete_wall_008",
     "wood": "wood_floor_worn",
+    "tiles": "floor_tiles_02",  # the floors inside: grey stone tiles
 }
 _SCRIPT = Path(__file__).with_name("townkit_blender.py")
 

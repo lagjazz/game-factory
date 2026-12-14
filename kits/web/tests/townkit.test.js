@@ -56,4 +56,48 @@ describe("town kit", () => {
     expect(parts.head.length).toBe(windows + doors);
     expect(parts.floor.length).toBe(town.buildings.length);
   });
+
+  it("builds wings onto houses, open on the side they share, with a door of their own", () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const town = makeTown({ ...brief, seed });
+      for (const w of town.buildings.filter((b) => b.kind === "wing")) {
+        const shared = w.front === "n" ? w.foot[1] : w.foot[3];
+        expect(w.walls.some((s) => Math.abs(s[1] - shared) < 0.01 && Math.abs(s[3] - shared) < 0.01)).toBe(false);
+        expect(w.doors.length).toBeGreaterThan(0); // a door, or a breach where the door was
+      }
+    }
+  });
+
+  it("opens a garden wall where the path to the front door is", () => {
+    let gardens = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const town = makeTown({ ...brief, seed });
+      gardens += town.gardens.length;
+      const fences = town.cover.filter((c) => c[4] === "fence");
+      for (const b of town.buildings) {
+        const door = b.doors.find((d) => d[2] === b.front && d[3] === "door");
+        if (!door) continue;
+        // walking straight out of the front door meets no garden wall
+        const blocked = fences.some(([ax, ay, bx, by]) => Math.abs(ay - by) < 0.01 && door[0] > Math.min(ax, bx) - 0.5 && door[0] < Math.max(ax, bx) + 0.5 && Math.abs(ay - door[1]) < 4);
+        expect(blocked).toBe(false);
+      }
+    }
+    expect(gardens).toBeGreaterThan(0);
+  });
+
+  it("never knocks a breach into the gap by a neighbour", () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const town = makeTown({ ...brief, seed });
+      for (const b of town.buildings)
+        for (const [x, y, side, kind] of b.doors) {
+          if (kind !== "breach") continue;
+          const dx = side === "w" ? -1 : side === "e" ? 1 : 0;
+          const dy = side === "s" ? -1 : side === "n" ? 1 : 0;
+          const [px, py] = [x + dx * 1.2, y + dy * 1.2];
+          // a house knocked through into its own wing is fine: that wall is inside now
+          const into = town.buildings.filter((o) => o !== b && !(o.kind === "wing" && b.kind !== "wing")).map((o) => o.foot);
+          expect(into.some(([x0, y0, x1, y1]) => px > x0 && px < x1 && py > y0 && py < y1)).toBe(false);
+        }
+    }
+  });
 });

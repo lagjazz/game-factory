@@ -18,7 +18,7 @@ export function mapOf(brief, town) {
     flat: true,
     roads: {},
     cover: town.cover,
-    town: { streets: town.streets, lanes: town.lanes, plazas: town.plazas, yards: town.yards, empty: town.empty, backdrop: town.backdrop, rounds: town.rounds, props: town.props, buildings: town.buildings.map(({ walls, ...b }) => b), zones: town.zones.map((z) => [r1(z.x0), r1(z.x1), z.sy, z.type]) },
+    town: { streets: town.streets, lanes: town.lanes, plazas: town.plazas, yards: town.yards, gardens: town.gardens, empty: town.empty, backdrop: town.backdrop, rounds: town.rounds, props: town.props, buildings: town.buildings.map(({ walls, ...b }) => b), zones: town.zones.map((z) => [r1(z.x0), r1(z.x1), z.sy, z.type]) },
   };
 }
 

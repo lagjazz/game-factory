@@ -14,6 +14,8 @@ const LOOK = {
   lane: [0x6f6a60, 0.95],
   plaza: [0xa59c8c, 0.9],
   yard: [0x75705f, 0.95],
+  garden: [0x5d5a40, 0.97],
+  fence: [0xb8ad9a, 0.92],
   floor: [0x7a5f44, 0.8],
   wall: [0xb8ad9a, 0.92],
   top: [0x3a332d, 0.95],
@@ -36,7 +38,7 @@ const LOOK = {
   roof: [0x4b3f37, 0.9],
 };
 // how tall each kind of cover is drawn (what stops bullets is map.js: tall kinds HIGH, the rest LOW)
-const TALL_AS = { wall: HIGH, high: HIGH, sill: 0.95, ruin: 0.85, car: 1.45, sandbag: 0.9, planter: 0.75, crate: 0.8 };
+const TALL_AS = { wall: HIGH, high: HIGH, sill: 0.95, ruin: 0.85, fence: 1.0, car: 1.45, sandbag: 0.9, planter: 0.75, crate: 0.8 };
 const CAR = [4.2, 1.8];
 
 // ---- paving: patterns from the world position, so slabs of any size tile without seams ----
@@ -47,6 +49,7 @@ const PATTERN = {
   floor: "boards",
   lane: "gravel",
   yard: "gravel",
+  garden: "gravel",
 };
 const PAVING_GLSL = `
   float ph(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -90,7 +93,7 @@ const CUT = 1.0;
 export const cutAt = { value: new THREE.Vector3(0, 0, 1e6) }; // the player, in scene coordinates (z = -y)
 
 /** Make a wall material sink near the camera side of the player (see cutAt). Its walls need lengthwise segments. */
-export function cutaway(material, hide = false) {
+export function cutaway(material, mode = "squash") {
   const before = material.onBeforeCompile; // weathered() has its own: keep it
   const key = material.customProgramCacheKey.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
@@ -107,11 +110,17 @@ export function cutaway(material, hide = false) {
           float side = abs(w.x - cutAt.x);
           float f = smoothstep(-0.8, 0.2, south) * (1.0 - smoothstep(6.0, 8.0, south)) * (1.0 - smoothstep(3.5 + south * 0.45, 5.0 + south * 0.45, side));
           float up = w.y - cutAt.y;
-          ${hide ? "if (up > 1.05) transformed.y -= f * (up + 3.0); // sinks out of sight" : `if (up > 0.5) transformed.y -= f * max(0.0, min(up, ${HIGH.toFixed(2)}) - ${CUT.toFixed(2)});`}
+          ${{
+            squash: `if (up > 0.5) transformed.y -= f * max(0.0, min(up, ${HIGH.toFixed(2)}) - ${CUT.toFixed(2)});`,
+            hide: "if (up > 1.05) transformed.y -= f * (up + 3.0); // sinks out of sight",
+            // an upper storey is tall: it goes in a wider band
+            upper: `float g = smoothstep(-0.8, 0.2, south) * (1.0 - smoothstep(12.0, 15.0, south)) * (1.0 - smoothstep(5.0 + south * 0.5, 6.5 + south * 0.5, side));
+              if (up > 1.05) transformed.y -= max(f, g) * (up + 3.0);`,
+          }[mode]}
         }`,
       );
   };
-  material.customProgramCacheKey = () => `${key()}|cutaway${hide ? "-hide" : ""}`;
+  material.customProgramCacheKey = () => `${key()}|cutaway-${mode}`;
   return material;
 }
 
@@ -132,6 +141,7 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null) {
   const rnd = seeded(7);
   for (const r of t.lanes ?? []) parts.lane.push(slab(r, 0.03, 0.1, lift));
   for (const r of t.yards ?? []) parts.yard.push(slab(r, 0.035, 0.1, lift));
+  for (const r of t.gardens ?? []) parts.garden.push(slab(r, 0.04, 0.1, lift));
   for (const r of t.plazas ?? []) parts.plaza.push(slab(r, 0.06, 0.1, lift));
   // a street: the road, and a pavement each side standing a kerb (14 cm) above it
   for (const [x0, y0, x1, y1] of t.streets ?? []) {
@@ -144,7 +154,7 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null) {
     for (const s of sides) parts.pavement.push(slab(s, 0.14, 0.2, lift));
   }
   if (!kit) for (const b of t.buildings ?? []) parts.floor.push(slab(b.foot, 0.12, 0.2, lift));
-  const HOUSE = new Set(kit ? ["wall", "sill", "ruin"] : []); // with the kit, townkit.js draws the houses
+  const HOUSE = new Set(kit ? ["wall", "sill", "ruin", "fence"] : []); // with the kit, townkit.js draws the houses
   // the town past the edge of the map: closed houses with their roofs on
   for (const [x0, y0, x1, y1, height] of t.backdrop ?? []) {
     parts.backdrop.push(slab([x0, y0, x1, y1], height, height + 0.5, lift));
@@ -201,9 +211,9 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null) {
     const [color, roughness] = LOOK[k];
     const plain = new THREE.MeshStandardMaterial({ color, roughness, metalness: k === "car" ? 0.3 : 0 });
     const material = PATTERN[k] ? paving(plain, PATTERN[k]) : dress(plain); // weathered() would paint flat ground mud-brown
-    if (k === "wall" || k === "top") cutaway(material);
+    if (k === "wall" || k === "top") cutaway(material, "squash");
     const mesh = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), material);
-    mesh.castShadow = !["street", "pavement", "lane", "plaza", "yard", "floor", "crater"].includes(k);
+    mesh.castShadow = !["street", "pavement", "lane", "plaza", "yard", "garden", "floor", "crater"].includes(k);
     mesh.receiveShadow = true;
     mesh.name = `town-${k}`;
     scene.add(mesh);

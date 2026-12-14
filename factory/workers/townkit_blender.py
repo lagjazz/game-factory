@@ -189,10 +189,36 @@ def door(w=2.0):
     return finish(f"door_{round(w * 100)}", parts)
 
 
+def balcony(w):
+    """An upper-floor balcony: a concrete slab out from the wall's outside face, a steel railing, a broken corner.
+
+    Its origin is on the upper floor (2.8 m up the house), like the window above it.
+    """
+    face = -T / 2
+    out = 1.0
+    parts = [box(-w / 2 - 0.3, face - out, -0.02, w / 2 + 0.3, face + 0.02, 0.14, "concrete", 0.012)]
+    parts.append(box(-w / 2 - 0.3, face - out, -0.16, w / 2 + 0.3, face - out + 0.06, -0.02, "concrete", 0.008))  # the drip edge
+    rail = 0.95
+    x0, x1 = -w / 2 - 0.25, w / 2 + 0.25
+    y = face - out + 0.06
+    parts += [box(x0, y - 0.02, rail, x1, y + 0.02, rail + 0.04, "metal", 0.004)]
+    for xs, ya, yb in ((x0, y, face), (x1, y, face)):
+        parts.append(box(xs - 0.02, ya - 0.02, rail, xs + 0.02, yb, rail + 0.04, "metal", 0.004))
+    x = x0
+    bent = rnd.uniform(x0 + 0.4, x1 - 0.4)
+    while x <= x1 + 1e-6:  # bars; a few near one spot bent out by a blast
+        lean = 0.12 if abs(x - bent) < 0.25 else 0.0
+        parts.append(box(x - 0.012, y - 0.012 - lean, 0.14, x + 0.012, y + 0.012 - lean, rail, "metal", 0.0))
+        x += 0.13
+    for xs in (x0, x1):
+        parts.append(box(xs - 0.012, y - 0.012, 0.14, xs + 0.012, face, 0.17, "metal", 0.0))
+    return finish(f"balcony_{round(w * 100)}", parts)
+
+
 def main():
     global MATS
     MATS = reset()
-    made = [window(w) for w in WIDTHS] + [shutters(w) for w in WIDTHS] + [door(2.0)]
+    made = [window(w) for w in WIDTHS] + [shutters(w) for w in WIDTHS] + [balcony(w) for w in WIDTHS] + [door(2.0)]
     info = {}
     for root in made:
         tris = sum(sum(len(p.vertices) - 2 for p in ch.data.polygons) for ch in root.children)

@@ -14,6 +14,7 @@ const WINDOW = [1.2, 2];
 const PIER = 1; // wall left between openings and next to a corner
 const PIECE = 12; // longest single wall segment (game.json allows 1-12 m)
 const INSET = 0.35; // a building stands this far inside its lot, so neighbours' walls never overlap
+const GATE = 2.2; // the gap in a garden wall, wider than a doorway
 
 /** Zones laid end to end along x; their lengths are scaled to fill the map. */
 export function zonesOf(brief) {
@@ -109,15 +110,18 @@ export function building(foot, front, state, rnd, closed = {}) {
   const want = { [front]: { door: 1, windows: 0.5 }, [back]: { door: 1, windows: 0.25 }, w: { windows: closed.w ? 0 : 0.3 }, e: { windows: closed.e ? 0 : 0.3 } };
   const holes = {};
   for (const s of ["s", "n", "w", "e"]) holes[s] = openings(sides[s][2], want[s], rnd);
-  if (state === "breached") {
-    const s = ["w", "e", back][Math.floor(rnd() * 3)];
+  if (closed.open) holes[closed.open] = []; // a wing: that side is open to the house it is built onto
+  // a breach goes into a wall with open ground outside: not into the gap by a neighbour, not where a wing joins
+  const blastable = ["w", "e", back, ...(closed.open ? [front] : [])].filter((k) => !closed[k] && k !== closed.open);
+  if (state === "breached" && blastable.length) {
+    const s = blastable[Math.floor(rnd() * blastable.length)];
     const len = sides[s][2];
     const gap = Math.min(len - 2 * PIER, 2.2 + rnd());
     const a = PIER + rnd() * (len - 2 * PIER - gap);
     holes[s] = [...holes[s].filter(([c, e]) => e < a || c > a + gap), [a, a + gap, "breach"]].sort((p, q) => p[0] - q[0]);
   }
   let walls = [];
-  for (const s of ["s", "n", "w", "e"]) walls.push(...sideWalls(...sides[s][0], ...sides[s][1], holes[s]));
+  for (const s of ["s", "n", "w", "e"]) if (s !== closed.open) walls.push(...sideWalls(...sides[s][0], ...sides[s][1], holes[s]));
   // a big house has two rooms: a wall across the middle, parallel to the street, with a doorway
   if (d >= 8 && w >= 6) {
     const my = (y0 + y1) / 2;
@@ -127,7 +131,8 @@ export function building(foot, front, state, rnd, closed = {}) {
     const keep = Object.values(corner)[Math.floor(rnd() * 4)];
     walls = walls.map((s) => (s[4] === "wall" && !touches(s, keep) ? [...s.slice(0, 4), "ruin"] : s));
   }
-  return { foot, front, state, storeys: state === "whole" ? 1 + Math.floor(rnd() * 2) : 1, walls, doors: doorsOf(sides, holes) };
+  const storeys = closed.open || state === "ruin" ? 1 : state === "whole" ? 1 + Math.floor(rnd() * 2) : rnd() < 0.4 ? 2 : 1;
+  return { foot, front, state, storeys, walls, doors: doorsOf(sides, holes) };
 }
 
 const touches = (s, [x, y]) => Math.hypot(s[0] - x, s[1] - y) < 0.01 || Math.hypot(s[2] - x, s[3] - y) < 0.01;
@@ -161,9 +166,40 @@ function terrace(block, front, rnd, damage, out) {
       out.empty.push([a, fy0, b, fy1].map(round2)); // an empty lot: a house that came down, a way through to the back
       return;
     }
-    const foot = [a + INSET, fy0 + (front === "s" ? INSET : 0), b - INSET, fy1 - (front === "n" ? INSET : 0)].map((v) => Math.round(v * 100) / 100);
-    out.buildings.push(building(foot, front === "s" ? "s" : "n", pickState(rnd, damage), rnd, { w: i > 0, e: i < lots.length - 1 }));
+    // some houses stand back behind a front yard; what is left of the block behind may take a wing
+    const back = y1 - y0 - depth - LANE * 0.5; // room behind the row, before the back lane
+    const setback = rnd() < 0.35 && back > 2.5 ? round2(1.8 + rnd() * Math.min(1.2, back - 2.5)) : 0;
+    const dir = front === "s" ? 1 : -1;
+    const near = front === "s" ? fy0 + INSET + setback : fy1 - INSET - setback; // the house's front wall
+    const far = near + dir * (depth - INSET);
+    const foot = [a + INSET, Math.min(near, far), b - INSET, Math.max(near, far)].map(round2);
+    const state = pickState(rnd, damage);
+    const house = building(foot, front === "s" ? "s" : "n", state, rnd, { w: i > 0, e: i < lots.length - 1 });
+    out.buildings.push(house);
+    if (setback) frontYard(a, b, front === "s" ? fy0 : fy1, near, house, out);
+    const room = back - setback;
+    const width = b - a - 2 * INSET;
+    if (state !== "ruin" && room > 4.5 && width >= 7 && rnd() < 0.5) {
+      const ww = round2(4.2 + rnd() * Math.min(1.3, width - 6)); // room for a 2 m door between 1 m piers
+      const wd = round2(3 + rnd() * Math.min(1.5, room - 4.5));
+      const wx = rnd() < 0.5 ? foot[0] : foot[2] - ww;
+      const wfoot = (dir > 0 ? [wx, foot[3], wx + ww, foot[3] + wd] : [wx, foot[1] - wd, wx + ww, foot[1]]).map(round2);
+      out.buildings.push({ ...building(wfoot, dir > 0 ? "n" : "s", state, rnd, { open: dir > 0 ? "s" : "n", w: true, e: true }), kind: "wing" }); // blank sides: wings stand close
+    }
   });
+}
+
+/** A low garden wall along the street edge of a lot, with a 2 m gate in front of the house's door, and its sides. */
+function frontYard(a, b, edge, near, house, out) {
+  const y = round2(edge + (near > edge ? 0.3 : -0.3));
+  const door = house.doors.find((d) => d[2] === house.front && d[3] === "door");
+  const gx = door ? door[0] : (a + b) / 2;
+  const [g0, g1] = [gx - GATE / 2, gx + GATE / 2];
+  const [l, r] = [a + 0.3, b - 0.3];
+  if (g0 - l >= 1) out.cover.push([round2(l), y, round2(g0), y, "fence"]);
+  if (r - g1 >= 1) out.cover.push([round2(g1), y, round2(r), y, "fence"]);
+  for (const x of [l, r]) if (Math.abs(near - y) >= 1.2) out.cover.push([round2(x), y, round2(x), round2(near + (near > y ? -0.3 : 0.3)), "fence"]);
+  out.gardens.push([round2(a + 0.3), Math.min(y, near), round2(b - 0.3), Math.max(y, near)]);
 }
 
 /** Cars parked along the kerb of the street from x0 to x1, at most `n`; a few left as wrecks at an angle. */
@@ -264,7 +300,7 @@ export function makeTown(brief) {
   const [X0, Y0, X1, Y1] = brief.size;
   const zones = zonesOf(brief);
   const room = Math.max(0, Math.min(5, (Y1 - Y0) / 2 - STREET - LANE - 9)); // keep 9 m of block each side
-  const out = { cover: [], rounds: [], buildings: [], cars: [], plazas: [], yards: [], streets: [], lanes: [], empty: [], pits: [], props: [] };
+  const out = { cover: [], rounds: [], buildings: [], cars: [], plazas: [], yards: [], gardens: [], streets: [], lanes: [], empty: [], pits: [], props: [] };
   for (const z of zones) {
     z.sy = round2(z.street ?? (rnd() - 0.5) * 2 * room);
     const west = z.index === 0 ? z.x0 + 1 : z.x0 + CROSS; // the end blocks keep off the edge of the map

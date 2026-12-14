@@ -10,8 +10,8 @@ import { HIGH, THICK } from "./map.js";
 const HEAD = 2.13; // top of a window or door opening (townkit_blender.py)
 const SILL = 0.95;
 const MAPS = ["diff", "nor", "arm"];
-// faded house paints the plaster is tinted with, one per house
-const PAINTS = [0xf1e6d0, 0xe8d6b0, 0xd9d4c8, 0xe9cfbf, 0xd5dcd0, 0xf4efe4, 0xdcc49a];
+// faded house paints the plaster is tinted with, one per house: cool whites, greys, blue- and green-greys
+const PAINTS = [0xe8ecef, 0xd2d9df, 0xc3cacf, 0xcbd5cf, 0xdfe4ea, 0xb7c1ca, 0xe2e3e0];
 
 /** town.json, the surfaces and kit.glb from dir; null when this game has no town kit. */
 export async function loadTownKit(dir) {
@@ -69,13 +69,14 @@ function wallMaterial(s) {
       .replace(
         "#include <map_fragment>",
         `vec2 uvP = vMetre / pSize, uvB = vMetre / bSize;
-        float n = kn(vMetre * 0.8) * 0.6 + kn(vMetre * 2.7 + 3.0) * 0.3 + kn(vMetre * 9.0) * 0.1;
+        float n = kn(vMetre * 1.5) * 0.45 + kn(vMetre * 4.1 + 3.0) * 0.33 + kn(vMetre * 11.0) * 0.14 + kn(vMetre * 27.0) * 0.08; // ragged patches
         float damp = smoothstep(0.55, 0.0, vUp) * 0.35; // rising damp eats the plaster near the ground
         float lost = clamp(vWear * 0.9 + 0.1 + damp, 0.0, 1.0);
         brickMix = smoothstep(n - 0.025, n + 0.025, lost);
         float edge = 1.0 - smoothstep(0.0, 0.07, n - lost); // 1 where the plaster breaks off: dirty, shadowed
-        vec3 plaster = texture2D(map, uvP).rgb * 1.35 * vTint * mix(1.0, 0.55, edge);
+        vec3 plaster = texture2D(map, uvP).rgb * 1.2 * vTint * mix(1.0, 0.55, edge);
         vec3 brick = texture2D(bMap, uvB).rgb;
+        brick = mix(brick, vec3(dot(brick, vec3(0.3, 0.55, 0.15))), 0.5) * 0.85; // old brick, greyed by soot and dust
         vec3 col = mix(plaster, brick, brickMix);
         col *= mix(0.62, 1.0, smoothstep(0.0, 0.9, vUp)); // grime at the foot
         diffuseColor.rgb *= col;`,
@@ -94,17 +95,28 @@ function surfaceMaterial(s, color = 0xffffff, extra = {}) {
 /** The materials of the kit, by slot; `cut(m, hide)` is townview's cut-away. */
 export function kitMaterials(kit, cut) {
   const s = kit.surfaces;
-  return {
-    wall: cut(wallMaterial(s), false),
-    head: cut(wallMaterial(s), true), // above windows and doors: gone (not squashed) where the walls sink
-    paint: cut(surfaceMaterial(s.wood, 0xcfc8b8), true),
-    wood: cut(surfaceMaterial(s.wood, 0x7d9890), true),
-    concrete: cut(surfaceMaterial(s.concrete, 0xd8d2c6), true),
-    plinth: surfaceMaterial(s.concrete, 0x9c958a),
-    metal: cut(new THREE.MeshStandardMaterial({ color: 0x34302c, roughness: 0.55, metalness: 0.7 }), true),
-    glass: cut(new THREE.MeshStandardMaterial({ color: 0x1d2a2e, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }), true),
-    floor: surfaceMaterial(s.wood, 0xf0e2cc),
+  const slots = {
+    paint: () => surfaceMaterial(s.wood, 0xc4ccd0),
+    wood: () => surfaceMaterial(s.wood, 0x7d9890),
+    concrete: () => surfaceMaterial(s.concrete, 0xc8ccce),
+    metal: () => new THREE.MeshStandardMaterial({ color: 0x34302c, roughness: 0.55, metalness: 0.7 }),
+    glass: () => new THREE.MeshStandardMaterial({ color: 0x1d2a2e, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false }),
   };
+  const out = {
+    wall: cut(wallMaterial(s), "squash"),
+    head: cut(wallMaterial(s), "hide"), // above windows and doors: gone (not squashed) where the walls sink
+    upper: cut(wallMaterial(s), "upper"), // the upper storey: gone in a wider band, it is tall
+    fence: wallMaterial(s),
+    coping: surfaceMaterial(s.concrete, 0xaeb3b6),
+    plinth: surfaceMaterial(s.concrete, 0x8f9498),
+    floor: surfaceMaterial(s.tiles, 0xc4cacf),
+    rail: slots.metal(),
+  };
+  for (const [k, make] of Object.entries(slots)) {
+    out[k] = cut(make(), "hide");
+    out[`up_${k}`] = cut(make(), "upper");
+  }
+  return out;
 }
 
 // ---- geometry ----
@@ -129,6 +141,8 @@ export function metreUVs(g) {
   return g;
 }
 
+const inside = ([x0, y0, x1, y1], x, y) => x > x0 && x < x1 && y > y0 && y < y1;
+
 /** The house a wall segment belongs to, and the way out of it (map coordinates) when it is an outside wall. */
 export function houseOf(seg, buildings) {
   const [ax, ay, bx, by] = seg;
@@ -137,7 +151,9 @@ export function houseOf(seg, buildings) {
     const [x0, y0, x1, y1] = b.foot;
     if (mx < x0 - 0.05 || mx > x1 + 0.05 || my < y0 - 0.05 || my > y1 + 0.05) continue;
     const along = Math.abs(by - ay) < 0.01;
-    const out = along ? (Math.abs(my - y0) < 0.05 ? [0, -1] : Math.abs(my - y1) < 0.05 ? [0, 1] : null) : Math.abs(mx - x0) < 0.05 ? [-1, 0] : Math.abs(mx - x1) < 0.05 ? [1, 0] : null;
+    let out = along ? (Math.abs(my - y0) < 0.05 ? [0, -1] : Math.abs(my - y1) < 0.05 ? [0, 1] : null) : Math.abs(mx - x0) < 0.05 ? [-1, 0] : Math.abs(mx - x1) < 0.05 ? [1, 0] : null;
+    // a wall a wing is built onto is inside now
+    if (out && buildings.some((o) => o !== b && inside(o.foot, mx + out[0] * 0.6, my + out[1] * 0.6))) out = null;
     return { house: b, out };
   }
   return { house: null, out: null };
@@ -148,10 +164,10 @@ export function houseOf(seg, buildings) {
  * top(x, y, t) (map position, 0-1 along) and each vertex worn by wear(x, y, up). Corners close: the box runs
  * THICK/2 past both ends.
  */
-export function wallBox([ax, ay, bx, by], height, lift, { top = () => height, wear = () => 0, tint = [1, 1, 1], step = 0.4, base = 0 } = {}) {
+export function wallBox([ax, ay, bx, by], height, lift, { top = () => height, wear = () => 0, tint = [1, 1, 1], step = 0.4, base = 0, thick = THICK } = {}) {
   const len = Math.hypot(bx - ax, by - ay);
-  const full = len + THICK;
-  const g = new THREE.BoxGeometry(full, height, THICK, Math.max(1, Math.ceil(full / step)), 1, 1);
+  const full = len + thick;
+  const g = new THREE.BoxGeometry(full, height, thick, Math.max(1, Math.ceil(full / step)), 1, 1);
   g.translate(0, height / 2, 0);
   const pos = g.attributes.position;
   const [ux, uy] = [(bx - ax) / len, (by - ay) / len];
@@ -186,7 +202,7 @@ const rgb = (hex) => {
 };
 
 /** A kit piece put into an opening from (ax, ay) to (bx, by), its outside towards `out`, stretched to fit. */
-function place(piece, nominal, [ax, ay, bx, by], out, ground) {
+function place(piece, nominal, [ax, ay, bx, by], out, ground, prefix = "") {
   const len = Math.hypot(bx - ax, by - ay);
   let turn = Math.atan2(by - ay, bx - ax);
   // the piece's outside is glTF +z; after turning by `turn` that faces map (sin, -cos)
@@ -195,7 +211,7 @@ function place(piece, nominal, [ax, ay, bx, by], out, ground) {
     .makeTranslation((ax + bx) / 2, ground, -(ay + by) / 2)
     .multiply(new THREE.Matrix4().makeRotationY(turn))
     .multiply(new THREE.Matrix4().makeScale(len / nominal, 1, 1));
-  return piece.map(({ slot, geometry }) => ({ slot, geometry: geometry.clone().applyMatrix4(m) }));
+  return piece.map(({ slot, geometry }) => ({ slot: prefix + slot, geometry: geometry.clone().applyMatrix4(m) }));
 }
 
 /**
@@ -203,7 +219,8 @@ function place(piece, nominal, [ax, ay, bx, by], out, ground) {
  * name (see kitMaterials). cover = map.cover, t = map.town.
  */
 export function houseParts(cover, t, lift, kit, rnd) {
-  const parts = { wall: [], head: [], plinth: [], floor: [], paint: [], wood: [], glass: [], concrete: [], metal: [] };
+  const parts = { wall: [], head: [], upper: [], fence: [], coping: [], rail: [], plinth: [], floor: [] };
+  for (const k of ["paint", "wood", "glass", "concrete", "metal"]) [parts[k], parts[`up_${k}`]] = [[], []];
   const buildings = t.buildings ?? [];
   const paint = new Map(buildings.map((b, i) => [b, rgb(PAINTS[Math.floor(hash(i + 0.37) * PAINTS.length)])]));
   const breaches = buildings.flatMap((b) => b.doors.filter((d) => d[3] === "breach"));
@@ -216,8 +233,23 @@ export function houseParts(cover, t, lift, kit, rnd) {
     g.translate((b.foot[0] + b.foot[2]) / 2, ground(...b.foot) + 0.02, -(b.foot[1] + b.foot[3]) / 2);
     parts.floor.push(metreUVs(g));
   }
+  const index = new Map(buildings.map((b, i) => [b, i]));
+  // how much of a two-storey house's upper floor still stands above (x, y): whole stretches and gaps
+  const upperTop = (house, x, y) => {
+    const k = index.get(house) * 7.31;
+    const along = x + y; // house walls run along x or y
+    let n = vnoise(along * 0.21 + k) - (house.state === "breached" ? 0.14 : 0);
+    let h = UPPER * smoothstep(0.3, 0.46, n) - vnoise(along * 1.3 + k * 2) * 0.55;
+    const d = nearBreach(x, y);
+    if (d < 3) h *= Math.max(0, d / 3);
+    return h > 0.25 ? h : 0;
+  };
   for (const seg of cover) {
     const kind = seg[4];
+    if (kind === "fence") {
+      gardenWall(seg, lift, parts, rnd);
+      continue;
+    }
     if (kind !== "wall" && kind !== "sill" && kind !== "ruin") continue;
     const { house, out } = houseOf(seg, buildings);
     const tint = house ? paint.get(house) : rgb(PAINTS[0]);
@@ -248,6 +280,7 @@ export function houseParts(cover, t, lift, kit, rnd) {
       parts.wall.push(wallBox(seg, 0.85, lift, { top, tint, wear: () => 0.55 }));
     }
     if (out && kind !== "ruin") parts.plinth.push(metreUVs(plinth(seg, out, g0)));
+    if (house?.storeys > 1 && kind !== "ruin") upperFloor(seg, kind, house, out, { parts, lift, tint, g0, kit, rnd, top: (x, y) => upperTop(house, x, y) });
   }
   for (const { d, b } of doors) {
     const [x, y, side, , wide] = d;
@@ -256,8 +289,77 @@ export function houseParts(cover, t, lift, kit, rnd) {
     const out = { s: [0, -1], n: [0, 1], w: [-1, 0], e: [1, 0] }[side];
     parts.head.push(wallBox(seg, HIGH - HEAD, lift, { tint: paint.get(b), base: HEAD }));
     for (const p of place(kit.pieces.door_200 ?? [], 2.0, seg, out, ground(x, y))) parts[p.slot]?.push(p.geometry);
+    if (b.storeys > 1) parts.upper.push(wallBox(seg, UPPER, lift, { tint: paint.get(b), base: HIGH, top: (px, py) => upperTop(b, px, py), wear: () => 0.15 }));
   }
   return parts;
+}
+
+const UPPER = 3.1; // the upper storey's walls, above the ground floor's 2.8 m
+const smoothstep = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+/** Smooth 1-D value noise, 0-1. */
+function vnoise(p) {
+  const i = Math.floor(p);
+  const f = p - i;
+  return hash(i) + (hash(i + 1) - hash(i)) * f * f * (3 - 2 * f);
+}
+
+/**
+ * What stands of the upper storey over one ground-floor wall: the wall (with a window over a window),
+ * a balcony now and then on the street side, and the broken edge of the floor slab inside.
+ */
+function upperFloor(seg, kind, house, out, { parts, lift, tint, g0, kit, rnd, top }) {
+  const [mx, my] = [(seg[0] + seg[2]) / 2, (seg[1] + seg[3]) / 2];
+  const wear = (x, y, up) => 0.08 + (up > top(x, y) - 0.5 ? 0.3 : 0);
+  if (kind === "wall") {
+    parts.upper.push(wallBox(seg, UPPER, lift, { tint, base: HIGH, top, wear }));
+  } else {
+    parts.upper.push(wallBox(seg, SILL, lift, { tint, base: HIGH, top: (x, y) => Math.min(SILL, top(x, y)), wear }));
+    if (top(mx, my) > HEAD + 0.2) {
+      parts.upper.push(wallBox(seg, UPPER - HEAD, lift, { tint, base: HIGH + HEAD, top: (x, y) => Math.max(0.05, top(x, y) - HEAD), wear }));
+      const width = Math.hypot(seg[2] - seg[0], seg[3] - seg[1]);
+      const nominal = [1.2, 1.6, 2.0].reduce((a, w) => (Math.abs(w - width) < Math.abs(a - width) ? w : a));
+      const n = Math.round(nominal * 100);
+      for (const p of place(kit.pieces[`window_${n}`] ?? [], nominal, seg, out, g0 + HIGH, "up_")) parts[p.slot]?.push(p.geometry);
+      const street = out && ((house.front === "s" && out[1] < 0) || (house.front === "n" && out[1] > 0));
+      if (street && rnd() < 0.45) for (const p of place(kit.pieces[`balcony_${n}`] ?? [], nominal, seg, out, g0 + HIGH, "up_")) parts[p.slot]?.push(p.geometry);
+    }
+  }
+  if (out) parts.up_concrete.push(metreUVs(slabEdge(seg, out, g0, (x, y) => (top(x, y) > 0.3 ? 1 : 0.35))));
+}
+
+/** The floor of the upper storey broken off inside an outside wall: a concrete strip with a ragged edge. */
+function slabEdge([ax, ay, bx, by], out, ground, keep) {
+  const len = Math.hypot(bx - ax, by - ay);
+  const g = new THREE.BoxGeometry(len + THICK, 0.22, 1, Math.max(1, Math.ceil(len / 0.35)), 1, 1);
+  const pos = g.attributes.position;
+  const [ux, uy] = [(bx - ax) / len, (by - ay) / len];
+  for (let i = 0; i < pos.count; i++) {
+    const [lx, ly, lz] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const [x, y] = [(ax + bx) / 2 + ux * lx, (ay + by) / 2 + uy * lx];
+    // lz -0.5 at the wall, +0.5 at the broken edge, which reaches 0.3-1.5 m into the room
+    const reach = lz < 0 ? THICK / 2 : THICK / 2 + (0.3 + 1.2 * hash(Math.round(x * 3) * 1.7 + Math.round(y * 3) * 3.1)) * keep(x, y);
+    pos.setXYZ(i, x - out[0] * reach, ground + HIGH - 0.11 + ly, -(y - out[1] * reach));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** A garden wall: plastered, a concrete coping, on some a steel railing (which stops nothing). */
+function gardenWall(seg, lift, parts, rnd) {
+  const tint = rgb(PAINTS[Math.floor(rnd() * PAINTS.length)]);
+  parts.fence.push(wallBox(seg, 0.98, lift, { tint, thick: 0.38, wear: (x, y, up) => (up < 0.4 ? 0.3 : 0.08) }));
+  const [ax, ay, bx, by] = seg;
+  const len = Math.hypot(bx - ax, by - ay);
+  const ground = Math.min(lift(ax, ay), lift(bx, by));
+  const turn = Math.atan2(by - ay, bx - ax);
+  const at = (g, y) => g.rotateY(turn).translate((ax + bx) / 2, ground + y, -(ay + by) / 2);
+  parts.coping.push(metreUVs(at(new THREE.BoxGeometry(len + 0.5, 0.07, 0.48), 1.0)));
+  if (rnd() < 0.5) return;
+  parts.rail.push(at(new THREE.BoxGeometry(len + 0.3, 0.04, 0.04), 1.6));
+  for (let s = -len / 2; s <= len / 2 + 1e-6; s += 0.15) parts.rail.push(at(new THREE.BoxGeometry(0.025, 0.56, 0.025).translate(s, 0, 0), 1.32));
 }
 
 /** A low concrete band along the outside foot of a wall, 3 cm proud. */
