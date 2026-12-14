@@ -207,7 +207,7 @@ export class Shooter {
       d.taken = true;
       const got = Math.min(d.rounds, g.w.ammo - g.spare);
       g.spare += got;
-      this.events.push({ type: "ammo", at: [d.x, d.y], rounds: got, gun: g.name });
+      this.events.push({ type: "ammo", at: [d.x, d.y], rounds: got, gun: g.name, got: [`${g.w.name ?? g.name} +${got} rounds`] });
     }
     for (const c of this.supplies) {
       if (c.taken) continue;
@@ -217,9 +217,18 @@ export class Shooter {
       const short = p.grenades < (p.def.grenades ?? 0) || p.guns.some((g) => g.w.ammo !== undefined && g.spare + g.mag < g.w.ammo + (g.w.mag ?? 0));
       if (!short) continue;
       c.taken = true;
+      // what it gave, in words for the screen: "+2 grenades", "Rifle +50 rounds"
+      const got = [];
+      const nades = (p.def.grenades ?? 0) - p.grenades;
+      if (nades > 0) got.push(`+${nades} grenade${nades > 1 ? "s" : ""}`);
       p.grenades = p.def.grenades ?? 0;
-      for (const g of p.guns) if (g.w.ammo !== undefined) [g.mag, g.spare] = [g.w.mag ?? 0, g.w.ammo];
-      this.events.push({ type: "supply", at: [c.x, c.y] });
+      for (const g of p.guns) {
+        if (g.w.ammo === undefined) continue;
+        const more = g.w.ammo + (g.w.mag ?? 0) - g.mag - g.spare;
+        [g.mag, g.spare] = [g.w.mag ?? 0, g.w.ammo];
+        if (more > 0) got.push(`${g.w.name ?? g.name} +${more} ${g.w.splash ? (more > 1 ? "rockets" : "rocket") : "rounds"}`);
+      }
+      this.events.push({ type: "supply", at: [c.x, c.y], got });
     }
   }
 

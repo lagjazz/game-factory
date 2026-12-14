@@ -18,6 +18,7 @@ import { loadTroops, makeTroop } from "./troops.js";
 import { buildTown, cutaway, cutDepth, occludersOf, setCuts, tagCut } from "./townview.js";
 import { CutPlan } from "./cutplan.js";
 import { SightShade } from "./fog.js";
+import { Reveal } from "./reveal.js";
 import { loadTownKit } from "./townkit.js";
 
 const PITCH = THREE.MathUtils.degToRad(58);
@@ -154,6 +155,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   }
 
   const sight = new SightShade(); // what the player cannot see or shoot lies darker (fog.js)
+  const reveal = new Reveal(); // foes out of his sight are not drawn (reveal.js)
+  const shown = (u) => reveal.shown(u);
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
   const ao = new N8AOPostPass(scene, camera);
@@ -274,7 +277,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     event(e) {
       const p = sim.player;
       const close = (at) => Math.max(0, 1 - Math.hypot(at[0] - p.x, at[1] - p.y) / 25);
-      if (e.type === "shot") {
+      if (e.type === "shot" && shown(e.u)) {
         const heavy = e.weapon === "cannon" || e.weapon === "launcher";
         const handle = feel(sim.game.weapons[e.weapon] ?? {});
         fx.muzzle(e.at, e.yaw, heavy ? "shell" : "bullet");
@@ -289,7 +292,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       }
       if (e.type === "impact" && !e.weapon.splash) gunfx.impact(e.at, e.what, e.yaw);
       if (e.type === "alert" && e.call) calls.push({ x: e.u.x, y: e.u.y, t: 0 });
-      if (e.type === "hit" && e.by === p && !e.u.def.vehicle) {
+      if (e.type === "hit" && e.by === p && !e.u.def.vehicle && shown(e.u)) {
         // our hit lands: a burst at the body, a second one when it kills
         const at = [e.u.x, e.u.y, sim.chest(e.u)];
         fx.hit(at, "body");
@@ -333,24 +336,25 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       let nm = 0;
       const range = (sim.weaponOf(p)?.range ?? 30) + 4;
       for (const o of foes) {
-        if (!p.alive || nm >= 48 || Math.hypot(o.x - p.x, o.y - p.y) > range) continue;
+        if (!p.alive || nm >= 48 || !shown(o) || Math.hypot(o.x - p.x, o.y - p.y) > range) continue;
         const r = o.def.vehicle ? (o.def.radius ?? 2) + 0.4 : 1;
         marks.setMatrixAt(nm, m4.compose(v.set(o.x, lift(o.x, o.y) + 0.22, -o.y), q.identity(), v2.set(r, 1, r)));
         marks.setColorAt(nm++, sim.canHit(p, o) ? MARK.open : MARK.shut);
       }
       marks.count = nm;
 
-      soldiers.draw(sim, dt, lift);
+      reveal.step(sim, dt);
+      soldiers.draw(sim, dt, lift, shown);
       units.begin();
-      for (const u of sim.units) if (u.def.vehicle) units.add(u.def.model ?? "tank", { x: u.x, y: u.y, z: lift(u.x, u.y), yaw: u.yaw, aim: u.aimYaw, recoil: Math.max(0, 1 - (sim.time - u.firedAt) * 4), color: u.alive ? undefined : new THREE.Color(0.2, 0.18, 0.17) });
+      for (const u of sim.units) if (u.def.vehicle && shown(u)) units.add(u.def.model ?? "tank", { x: u.x, y: u.y, z: lift(u.x, u.y), yaw: u.yaw, aim: u.aimYaw, recoil: Math.max(0, 1 - (sim.time - u.firedAt) * 4), color: u.alive ? undefined : new THREE.Color(0.2, 0.18, 0.17) });
       units.end();
-      for (const u of sim.units) if (u.def.vehicle && !u.alive && Math.random() < 0.4) fx.burn(u.x, u.y, 1.2, 1);
+      for (const u of sim.units) if (u.def.vehicle && !u.alive && shown(u) && Math.random() < 0.4) fx.burn(u.x, u.y, 1.2, 1);
 
       // our laser: a short beam out of the muzzle and a red dot where it lands
       let n = 0;
       let nd = 0;
       const pw = sim.weaponOf(p);
-      if (p.alive && pw?.laser) {
+      if (p.alive && pw?.laser && !p.sprinting) { // sprinting the gun is down and cannot fire: no laser
         const l = sim.laser(p);
         const b = at3(l.to);
         const a = soldiers.muzzle(p, new THREE.Vector3()) ?? at3(l.from); // out of the gun in its hands
@@ -442,6 +446,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       for (const [i, c] of cases.entries()) c.a = sim.arms[i];
     },
     muzzleHeight: (u) => MUZZLE[sim.stance(u)],
+    shown,
     hooks,
     lowTop: LOW,
   };

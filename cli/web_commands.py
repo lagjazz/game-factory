@@ -9,7 +9,7 @@ from pathlib import Path
 import click
 import httpx
 
-from factory.pipelines import web_game
+from factory.pipelines import web_game, web_shooter
 from factory.pipelines.scene_spec import SceneSpecError
 from factory.workers.char_worker import CharSpecError, bake_character
 
@@ -31,6 +31,24 @@ def web_new(project: Path, kind: str):
         click.echo(f"edit {web_game.new_game(project, kind)}, then: gf web-check {project}")
     except USER_ERRORS as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+@click.command("web-join")
+@click.argument("out", type=DIR)
+@click.argument("projects", type=DIR, nargs=-1, required=True)
+def web_join(out: Path, projects: tuple[Path, ...]):
+    """Shooter projects with the same soldiers and guns as one game: the first is level 1, the rest levels 2, 3...
+    Writes OUT/game.json; build and check it as any game."""
+    try:
+        if (out / "game.json").exists():
+            raise web_shooter.ShooterSpecError(f"{out}/game.json already exists; pick a new folder")
+        game = web_shooter.join([web_game.load_game(p.resolve()) for p in projects])
+        web_shooter.validate(game)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "game.json").write_text(json.dumps(game, ensure_ascii=False, indent=1), encoding="utf-8")
+    except USER_ERRORS as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"{out}/game.json: {1 + len(game['levels'])} levels. Next: gf web-check {out}")
 
 
 @click.command("web-char")
@@ -287,4 +305,4 @@ def level_seeds(project: Path, count: int):
         raise SystemExit(1)
 
 
-COMMANDS = [web_new, web_char, web_build, web_check, web_serve, web_shot, td_waves, td_enemies, level_make, level_check, level_seeds]
+COMMANDS = [web_new, web_join, web_char, web_build, web_check, web_serve, web_shot, td_waves, td_enemies, level_make, level_check, level_seeds]

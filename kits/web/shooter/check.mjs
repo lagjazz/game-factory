@@ -12,7 +12,11 @@ const load = (p) => import(pathToFileURL(join(project, "src/shooter", p)).href);
 mkdirSync(shots, { recursive: true });
 const problems = [];
 const notes = [];
-const game = JSON.parse(readFileSync(join(project, "public/assets/game.json"), "utf8"));
+const whole = JSON.parse(readFileSync(join(project, "public/assets/game.json"), "utf8"));
+const { levelCount, levelOf } = await import(pathToFileURL(join(project, "src/td/levels.js")).href);
+const COUNT = levelCount(whole);
+let game = levelOf(whole, 1); // the level being checked now
+let level = 1;
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const LONGEST = 900; // seconds a computer game may last
 let FUSE = 2.5; // seconds a grenade burns, read from sim.js
@@ -63,12 +67,14 @@ async function playInBrowser(longest) {
     const page = await (await browser.newContext(desktop)).newPage();
     page.on("console", (m) => m.type() === "error" && problems.push(`console: ${m.text().slice(0, 300)}`));
     page.on("response", (r) => r.status() >= 400 && problems.push(`${r.status()} ${new URL(r.url()).pathname}`));
-    await page.goto(url + query);
+    const q = new URLSearchParams(query);
+    if (COUNT > 1) q.set("level", String(level));
+    await page.goto(`${url}?${q}`);
     await page.waitForFunction(() => window.__gf?.ready || window.__gf?.errors.length, null, { timeout: 120000 }).catch(() => problems.push("the game never finished loading"));
     return page;
   };
   const errors = async (page) => problems.push(...(await page.evaluate(() => window.__gf.errors)).map((e) => `error: ${e.slice(0, 300)}`));
-  const shot = (page, name) => page.screenshot({ path: join(shots, `${name}.png`) });
+  const shot = (page, name) => page.screenshot({ path: join(shots, COUNT > 1 ? `level${level}_${name}.png` : `${name}.png`) });
   const fps = async (page, ms) => {
     const f0 = await page.evaluate(() => [__gf.frames, performance.now()]);
     await page.waitForTimeout(ms);
@@ -195,7 +201,16 @@ async function checkAim() {
 
 const feet = await checkFeet();
 const aim = await checkAim();
-const headless = await playHeadless();
-const longest = Math.max(...headless.good.map((r) => r.seconds));
-const browser = quick ? {} : await playInBrowser(longest);
-console.log(JSON.stringify({ wins: headless.wins, novice_wins: headless.novice_wins, fights: headless.fights, games: headless.good.map(({ result, seconds, kills, lowest_hp, accuracy, grenades, stopped_at }) => ({ result, seconds, kills, lowest_hp, accuracy, grenades, ...(stopped_at && { stopped_at }) })), ...browser, feet, aim, shots, notes, problems, ok: problems.length === 0 }));
+// every level: the computer plays it many times, then in Chrome; a problem names its level when there are several
+const results = [];
+for (level = 1; level <= COUNT; level++) {
+  game = levelOf(whole, level);
+  const before = problems.length;
+  const headless = await playHeadless();
+  const longest = Math.max(...headless.good.map((r) => r.seconds));
+  const browser = quick ? {} : await playInBrowser(longest);
+  if (COUNT > 1) for (let i = before; i < problems.length; i++) problems[i] = `level ${level} (${game.title}): ${problems[i]}`;
+  results.push({ ...(COUNT > 1 && { level, title: game.title }), wins: headless.wins, novice_wins: headless.novice_wins, fights: headless.fights, games: headless.good.map(({ result, seconds, kills, lowest_hp, accuracy, grenades, stopped_at }) => ({ result, seconds, kills, lowest_hp, accuracy, grenades, ...(stopped_at && { stopped_at }) })), ...browser });
+}
+const played = COUNT > 1 ? { levels: results } : results[0];
+console.log(JSON.stringify({ ...played, feet, aim, shots, notes, problems, ok: problems.length === 0 }));

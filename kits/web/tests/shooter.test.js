@@ -232,6 +232,26 @@ describe("guns found on the way", () => {
   });
 });
 
+describe("what a pickup gives, said plainly", () => {
+  it("a supply crate tells how many grenades and rounds it gave", () => {
+    const W2 = { rifle: { ...W.rifle, ammo: 60, mag: 30, name: "Rifle" } };
+    const s = new Shooter(game({ weapons: W2, supplies: [[-9, 0]] }), 1);
+    const p = s.player;
+    p.grenades = 0;
+    p.guns[0].spare = 10;
+    const e = run(s, { mx: 1 }, 0.5).find((x) => x.type === "supply");
+    expect(e.got).toEqual(["+2 grenades", "Rifle +50 rounds"]);
+  });
+  it("a magazine off a fallen foe says which gun and how many", () => {
+    const W2 = { rifle: { ...W.rifle, ammo: 60, mag: 30, name: "Rifle" } };
+    const s = new Shooter(game({ weapons: W2 }), 1);
+    s.player.guns[0].spare = 0;
+    s.drops.push({ x: -9.5, y: 0, rounds: 30, taken: false });
+    const e = run(s, { mx: 1 }, 0.3).find((x) => x.type === "ammo");
+    expect(e.got).toEqual(["Rifle +30 rounds"]);
+  });
+});
+
 describe("a foe who lost sight of you", () => {
   it("looks about where you were instead of staring at you through the wall", () => {
     const g = game({ map: { cover: [[0, -4, 0, 4, "high"]] }, fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [4, 0] }] }] });

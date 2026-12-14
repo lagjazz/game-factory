@@ -17,6 +17,21 @@ gf web-check $P                  # 4. 完整门禁，约 10 分钟。"ok": true 
 
 自己玩：`gf web-serve $P`，别的电脑上玩加 `--lan`。
 
+## 几关连成一个游戏 `levels`
+
+每一关先单独做成一个项目，各自 `gf web-check` 通过，再合并：
+
+```bash
+gf web-join $P/合集 $P/第一关 $P/第二关     # 第一个是第 1 关，后面依次是第 2、3 关……
+# 改 $P/合集/game.json 里 levels[i].intro：每关开场那段话
+gf web-check $P/合集                         # 每一关都检查一遍，问题前面写着 "level 2 (Old Town): ..."
+```
+
+- 合并要求每关的 `units`、`weapons`、`chars` 完全一样（士兵、枪、人物是整个游戏共用的）；不一样会报 `its weapons differ from game 1's`，先把它们改成一样。
+- 合并后的 game.json：最外层就是第 1 关，`levels` 里每项是后面一关，只能写 `title intro lighting map player allies exit supplies pickups grenade fights`，没写的沿用第 1 关。
+- 玩的时候：打赢一关，结束画面写 "Click for level 2: Old Town"，点一下进下一关（页面重新加载，地面、光照、城镇都换新的）。地址后加 `?level=2` 直接玩第 2 关。
+- 门禁截图按关分开：`shots/level1_fight_1.png`、`shots/level2_fight_1.png`……
+
 ## 禁令
 
 - 不要改 `kits/web/shooter/` 里的代码来调难度，只改 game.json。
@@ -38,7 +53,8 @@ WASD 走，鼠标瞄准，左键开火，右键按住瞄准手雷、松开扔出
 - 敌人会找掩体、探身打一阵再蹲下，有人会绕侧面；5 秒看不到人就往前挪一个掩体；你在一个地方躲太久，他们会扔手雷。
 - 玩家和队友 4 秒没挨打就开始回血。
 - 坦克开炮前激光会锁定你 1.2 秒，这时蹲下。坦克只怕火箭筒和手雷。
-- 补给箱（`supplies`）：走过去补满手雷和火箭弹，一个箱子只能用一次。
+- 补给箱（`supplies`）：走过去补满手雷、火箭弹和枪的备弹，一个箱子只能用一次。捡到什么会在那个位置弹出一张卡片写清楚（"Supply crate / +2 grenades / Rifle +50 rounds"；什么都不缺时写 "Nothing was short"），武器箱写枪名、子弹数和切换键，弹匣写哪把枪加了多少发。卡片 3 秒后消失，同时捡到几样会叠起来。
+- **看不见的敌人不画**：玩家视线（`sim.sees`，和敌人看你用同一套墙和掩体判断，40 米内）看不到的敌人和坦克整个隐藏，地上的红/灰圈、头顶的血条和 `?`/`!` 也不显示，枪口火光和命中火花也不画（`shooter/reveal.js`）；看到过的敌人离开视线后再留 0.25 秒。爆炸仍然看得见。
 
 ## 地图 `map`
 
@@ -217,5 +233,5 @@ gf sfx-carve <解压后的包目录> kits/web/specs/shooter_carve.json
 ## 激光和曳光弹（`shooter/view.js` 顶上的常数）
 
 - 玩家激光从手里那把枪的枪口出来（`troops.js` 的 `tipOf`：枪模型沿 +Y 最远那几厘米的中点），宽 `BEAM_WIDTH`（0.9 厘米），长度看武器的 `laser`。
-- 枪管对着激光：动作只是大致把枪端平，每帧 `point.js` 绕握把把枪转到正对瞄准线的落点（最多 30°，换弹、扔雷、翻滚、冲刺、放低枪巡逻时不转）。往后走、往后跑的 Mixamo 动作单手拎枪，`troops.js` 的 `GUN_DOWN` 让它们只管腿，胸口、手臂、头用 `aim` 的姿势。`gf web-check` 量每个人物每个姿势枪管偏离瞄准线多少度（输出的 `aim`），超过 3° 报问题。
+- 枪管对着激光：动作只是大致把枪端平，每帧 `point.js` 绕握把把枪转到正对瞄准线的落点（最多 30°，换弹、扔雷、翻滚、冲刺、放低枪巡逻时不转）。冲刺时激光整条不画（冲刺不能开枪，枪也没端平）。往后走、往后跑的 Mixamo 动作单手拎枪，`troops.js` 的 `GUN_DOWN` 让它们只管腿，胸口、手臂、头用 `aim` 的姿势。`gf web-check` 量每个人物每个姿势枪管偏离瞄准线多少度（输出的 `aim`），超过 3° 报问题。
 - 曳光弹每颗是 `TRACER`（0.5 米）长的一段光；火箭弹 0.8 米。

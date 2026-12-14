@@ -10,7 +10,9 @@ from typing import Any
 
 from factory.pipelines import web_td
 
-GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds", "chars")
+GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds", "chars", "levels")
+# what a later level may change: its place and its fights; soldiers, guns and sounds are the game's
+LEVEL = ("title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights")
 MAP = ("theme", "size", "cell", "roads", "ruins", "woods", "cover", "flat", "town")
 COVER_KINDS = ("low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire", "fence")  # kits/web/shooter/map.js KINDS
 UNIT = ("name", "hp", "speed", "weapon", "weapons", "weapon2", "grenades", "skill", "react", "armor", "patience",
@@ -191,7 +193,46 @@ def _check_fights(game: dict[str, Any]) -> None:
                 _check_group(f"{lw}.groups[{k}]", g, game, size)
 
 
+def level_games(game: dict[str, Any]) -> list[dict[str, Any]]:
+    """Level 1 is the game itself; each entry of "levels" is a later level that changes only what it names."""
+    first = {k: v for k, v in game.items() if k != "levels"}
+    return [first, *({**first, **level} for level in game.get("levels", []))]
+
+
+def join(games: list[dict[str, Any]]) -> dict[str, Any]:
+    """Several shooter games with the same soldiers and guns as one: the first is level 1, the rest later levels."""
+    if len(games) < 2:
+        raise ShooterSpecError("join needs two games or more")
+    first = {k: v for k, v in games[0].items() if k != "levels"}
+    for i, g in enumerate(games[1:], 2):
+        for k in ("units", "weapons", "chars"):
+            if g.get(k) != first.get(k):
+                raise ShooterSpecError(f"game {i}: its {k} differ from game 1's; a level shares the game's soldiers, guns and characters")
+    later = [{k: g.get(k, DEFAULTS.get(k)) for k in LEVEL if k in g or k in DEFAULTS} for g in games[1:]]
+    return {**first, "levels": later}
+
+
+DEFAULTS = {"lighting": "dusk", "allies": [], "supplies": [], "pickups": [], "grenade": {}}
+
+
 def validate(game: dict[str, Any]) -> None:
+    levels = game.get("levels", [])
+    if not isinstance(levels, list):
+        raise ShooterSpecError('levels must be a list of later levels, such as [{"title": "Old Town", "map": {...}, "fights": [...]}]')
+    for i, level in enumerate(levels):
+        if not isinstance(level, dict):
+            raise ShooterSpecError(f"levels[{i}] must be an object")
+        wrong = [k for k in level if k not in LEVEL]
+        if wrong:
+            raise ShooterSpecError(f"levels[{i}] cannot change {', '.join(wrong)}; a level may change: {', '.join(LEVEL)}")
+    for i, one in enumerate(level_games(game)):
+        try:
+            _validate_one(one)
+        except ShooterSpecError as exc:
+            raise ShooterSpecError(f"levels[{i - 1}]: {exc}" if i else str(exc)) from exc
+
+
+def _validate_one(game: dict[str, Any]) -> None:
     _need("game.json", game, "kind", "title", "map", "player", "units", "weapons", "fights")
     _only("game.json", game, GAME)
     _call(web_td._one_of, "lighting", game.get("lighting", "dusk"), web_td.LIGHTING)

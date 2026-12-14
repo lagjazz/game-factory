@@ -289,9 +289,11 @@ def build_game(project: Path) -> dict[str, Any]:
         out["art"] = build_art(game.get("art", {}), project / "art", assets / "art")
     elif shooter:  # the tower defence battlefield, its vehicles, the soldiers' guns
         out["weapons"] = shooter_guns(game, project, assets / "guns")
-        build_td_env(game["map"].get("theme", "field"), game.get("lighting", "dusk"), assets / "env" / "0")
+        levels = web_shooter.level_games(game)
+        for i, level in enumerate(levels):  # each level its own ground, sky and light
+            build_td_env(level["map"].get("theme", "field"), level.get("lighting", "dusk"), assets / "env" / str(i))
         report["real_models"] = sorted(build_td_units(web_shooter.vehicle_models(game), assets / "units"))
-        if game["map"].get("town"):  # a generated town: scanned plaster and brick, Blender windows and doors
+        if any(level["map"].get("town") for level in levels):  # a generated town: scanned plaster and brick, Blender windows and doors
             report["town_kit"] = sorted(build_town_kit(assets / "town")["pieces"])
     elif tower_defence:
         for i, level in enumerate(web_td.level_games(game)):  # each level its own ground, sky and plants

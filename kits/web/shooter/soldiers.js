@@ -59,7 +59,8 @@ export function makeSoldiers(scene, troops = { kits: {}, guns: {} }) {
       s.gun.updateWorldMatrix(true, false);
       return s.gun.localToWorld(out.set(0.85, 0, 0));
     },
-    draw(sim, dt, lift) {
+    /** shown(u): is u to be seen (reveal.js)? Hidden ones still move and animate, unseen. */
+    draw(sim, dt, lift, shown = () => true) {
       const seen = new Set();
       let made = 0;
       for (const u of sim.units) {
@@ -74,12 +75,14 @@ export function makeSoldiers(scene, troops = { kits: {}, guns: {} }) {
             real.set(u.id, (t = makeTroop(scene, kit, troops.guns, u)));
           }
           t.draw(sim, dt, lift);
+          t.g.visible = shown(u);
           continue;
         }
         let s = parts.get(u.id);
         if (!s) parts.set(u.id, (s = build(u, u === sim.player)));
         const st = sim.stance(u);
         s.g.position.set(u.x, lift(u.x, u.y), -u.y);
+        s.g.visible = shown(u);
         if (!u.alive) {
           // thrown back the way the killing shot pushed, then lies still
           s.fall = Math.min(1, s.fall + dt * 3.5);

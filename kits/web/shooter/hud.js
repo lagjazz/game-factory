@@ -43,7 +43,7 @@ export class Hud {
     const layer = this.q("[data-marks]");
     const seen = new Set();
     for (const u of sim.units) {
-      if (!u.alive || u.side === sim.player.side) continue;
+      if (!u.alive || u.side === sim.player.side || !view.shown(u)) continue;
       const found = u.alert && sim.time - u.alertAt < 2.5;
       const unsure = !u.alert && u.aware > 0.12;
       const loading = u.alert && u.reloading && sim.sees(sim.player, u);
@@ -69,7 +69,7 @@ export class Hud {
     // a small health bar over every foe that has been hit, for as long as it lives
     const hurt = new Set();
     for (const u of sim.units) {
-      if (!u.alive || u.side === sim.player.side || u.hp >= u.def.hp) continue;
+      if (!u.alive || u.side === sim.player.side || u.hp >= u.def.hp || !view.shown(u)) continue;
       hurt.add(u.id);
       let b = this.bars.get(u.id);
       if (!b) {
@@ -151,6 +151,20 @@ export class Hud {
     b.className = `banner on${big ? " big" : ""}`;
     clearTimeout(this.bannerT);
     this.bannerT = setTimeout(() => (b.className = "banner"), 2600);
+  }
+
+  /** What was just picked up: a card rising over the place, the title and one line per thing, for 3 seconds. */
+  pickup(title, lines, at) {
+    const card = document.createElement("div");
+    card.className = "pickup";
+    card.innerHTML = `<b></b>${lines.map(() => "<span></span>").join("")}`;
+    card.querySelector("b").textContent = title;
+    card.querySelectorAll("span").forEach((el, i) => (el.textContent = lines[i]));
+    const stacked = this.root.querySelectorAll(".pickup").length; // a second one in a row sits above the first
+    card.style.left = `${at.x}px`;
+    card.style.top = `${at.y - stacked * 70}px`;
+    this.root.append(card);
+    setTimeout(() => card.remove(), 3200);
   }
 
   toast(text) {

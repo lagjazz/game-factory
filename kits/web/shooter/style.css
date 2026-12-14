@@ -59,3 +59,7 @@
 #hud .bar-over i { display: block; height: 100%; background: linear-gradient(#ff8a5c, #d23a1c); transition: width 0.12s; }
 #hud .bar-over.fresh { box-shadow: 0 0 6px #fff; }
 #hud .other span.on { color: #ffd27a; }
+#hud .pickup { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 14px; background: rgba(12, 16, 20, 0.78); border: 1px solid rgba(120, 230, 170, 0.55); border-radius: 6px; pointer-events: none; animation: pickup 3.2s ease-out forwards; white-space: nowrap; }
+#hud .pickup b { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #8be8b6; }
+#hud .pickup span { font-size: 18px; font-weight: 600; color: #f2f5f2; }
+@keyframes pickup { 0% { opacity: 0; margin-top: 12px; } 8% { opacity: 1; margin-top: 0; } 80% { opacity: 1; margin-top: -26px; } 100% { opacity: 0; margin-top: -34px; } }

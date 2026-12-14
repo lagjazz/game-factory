@@ -152,3 +152,63 @@ def test_kinds_match_the_game():
     text = (REPO_ROOT / "kits/web/shooter/map.js").read_text(encoding="utf-8")
     line = next(t for t in text.splitlines() if t.startswith("export const KINDS"))
     assert json.loads(line.split("=", 1)[1].strip().rstrip(";")) == list(web_shooter.COVER_KINDS)
+
+
+# ---- levels: level 1 is the game itself, each entry of "levels" a later one that changes only what it names ----
+
+def _level(**over):
+    first = copy.deepcopy(EXAMPLE)
+    return {"title": "Old Town", "map": copy.deepcopy(first["map"]), "player": copy.deepcopy(first["player"]), "fights": copy.deepcopy(first["fights"]), **over}
+
+
+def test_a_later_level_is_valid_and_plays_as_the_game_with_its_changes():
+    game = {**copy.deepcopy(EXAMPLE), "levels": [_level()]}
+    web_shooter.validate(game)
+    one, two = web_shooter.level_games(game)
+    assert "levels" not in one and one["title"] == EXAMPLE["title"]
+    assert two["title"] == "Old Town" and two["units"] == EXAMPLE["units"]
+
+
+def test_a_level_may_not_change_units_or_weapons():
+    _bad(lambda g: g.update(levels=[_level(units={})]), r"levels\[0\] cannot change units")
+
+
+def test_a_mistake_in_a_level_names_the_level():
+    _bad(lambda g: g.update(levels=[_level(player={"at": [999, 0]})]), r"levels\[0\]: player.at")
+
+
+def test_join_makes_one_game_of_several_each_a_level():
+    town = {**copy.deepcopy(EXAMPLE), "title": "Old Town", "exit": [10, 0, 3]}
+    game = web_shooter.join([copy.deepcopy(EXAMPLE), town])
+    web_shooter.validate(game)
+    assert game["title"] == EXAMPLE["title"]
+    assert game["levels"] == [{"title": "Old Town", "intro": town["intro"], "lighting": town.get("lighting", "dusk"), "map": town["map"], "player": town["player"], "allies": town.get("allies", []), "exit": [10, 0, 3], "supplies": town.get("supplies", []), "pickups": town.get("pickups", []), "grenade": town.get("grenade", {}), "fights": town["fights"]}]
+
+
+def test_join_refuses_games_whose_soldiers_differ():
+    other = copy.deepcopy(EXAMPLE)
+    other["units"]["trooper"]["hp"] = 999
+    with pytest.raises(web_shooter.ShooterSpecError, match="units differ"):
+        web_shooter.join([copy.deepcopy(EXAMPLE), other])
+
+
+def test_build_gives_each_level_its_own_ground_and_light(tmp_path, monkeypatch):
+    town = {**copy.deepcopy(EXAMPLE), "title": "Old Town", "lighting": "night"}
+    town["map"] = {**town["map"], "theme": "city", "town": {"buildings": []}}
+    game = web_shooter.join([copy.deepcopy(EXAMPLE), town])
+    project = tmp_path / "p"
+    project.mkdir()
+    (project / "game.json").write_text(json.dumps(game))
+    envs, kits = [], []
+    monkeypatch.setattr(web_game, "build_td_env", lambda theme, light, out: envs.append((theme, light, out.name)))
+    monkeypatch.setattr(web_game, "build_town_kit", lambda out: kits.append(out) or {"pieces": {}})
+    monkeypatch.setattr(web_game, "build_td_units", lambda models, out: [])
+    monkeypatch.setattr(web_game, "shooter_guns", lambda g, p, out: g["weapons"])
+    monkeypatch.setattr(web_game, "_characters", lambda *a: None)
+    monkeypatch.setattr(web_game, "_stock_sounds", lambda s: {})
+    monkeypatch.setattr(web_game, "_sounds", lambda s, out: {})
+    monkeypatch.setattr(web_game, "sync_kit", lambda p: None)
+    monkeypatch.setattr(web_game, "_run_vite", lambda p: (p / "dist").mkdir())
+    web_game.build_game(project)
+    assert envs == [(EXAMPLE["map"].get("theme", "field"), EXAMPLE.get("lighting", "dusk"), "0"), ("city", "night", "1")]
+    assert len(kits) == 1  # a level has a town: the kit is made
