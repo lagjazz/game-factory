@@ -101,6 +101,21 @@ gf assets add /tmp/anims --kind anim --name 名字 --license bought --source "�
 - 用 Root Motion 的动作人会走出原地；我们的游戏用原地（In Place / IP）版本。
 - UE5 自带的死亡动作只有开头，后面靠布娃娃：游戏里用包里完整倒地的那种。
 
+## 买来的虚幻（UE）道具、建筑、载具包 → 库
+
+```bash
+gf ue-export /mnt/ai/apps/asset-library/military/包名/顶层目录 /mnt/ai/game-factory-data/cache/props/包名 --meshes
+# 导出：每个模型一个 FBX、它的贴图（TGA）、ue_meta.json（哪个材质用哪张贴图）
+gf unity-model .../Meshes/Sandbags_1A.fbx /tmp/a.glb          # 一个模型 → 带贴图的 GLB，单位米（自动找 ue_meta.json）
+gf look /tmp/a.glb /tmp/a.png                                  # 看：有贴图、尺寸对
+gf assets add /tmp/a.glb --kind prop --name mp_sandbags_1a --license bought --source "包名 via gf ue-export --meshes + gf unity-model" --tag cover
+```
+
+- 报告的 `exported` 是模型数；`ue_meta.json` 的 `materials` 里 `albedo` 为空的材质会是白色（玻璃、引擎自带材质没关系）。
+- 一整包：用 shell 循环对每个 FBX 跑 `gf unity-model`，再逐个 `gf assets add`（名字统一加包的前缀）；最后 `gf assets check`。
+- 带 `_LOD1`、`_lod` 的是低精度版本，不要单独入库。
+- Epic 自己出的包（例如 Military Weapons Silver/Dark、Paragon）只许在虚幻引擎里用，**我们的网页游戏不能用**，不入库。
+
 ## 禁令
 
 - 不放半成品、失败品：只放 `gf look` 看过、游戏里用过或能直接用的。
