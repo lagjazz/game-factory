@@ -242,7 +242,7 @@ def ue_mixamo(src: Path, dst: Path):
 @click.argument("out_dir", type=OUT)
 @click.option("--under", default="", help="Folder under /Game the pack's assets expect (only when they would not find each other)")
 @click.option("--match", default="*", show_default=True, help='Only assets named like this, case ignored (e.g. "*inplace*")')
-@click.option("--meshes", is_flag=True, help="Export skeletal meshes too, not just animations")
+@click.option("--meshes", is_flag=True, help="Export static and skeletal meshes too, with their textures and ue_meta.json (then gf unity-model)")
 def ue_export_cmd(src: Path, out_dir: Path, under: str, match: str, meshes: bool):
     """An Unreal pack of .uasset files (unzipped) -> FBX through UE 5.9, headless. Animations by default.
     Then: gf ue-anim for Mannequin motions, gf ue-mixamo for characters."""

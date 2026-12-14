@@ -1,8 +1,9 @@
 """Bought Unreal packs that hold only .uasset files -> FBX, through our own UE 5.9 (headless, no GPU).
 
 The pack is copied into a throw-away UE project, where its assets keep the /Game/... paths they reference each other
-by; a Python script inside the editor exports every animation (and with meshes=True every skeletal mesh) to FBX in the
-same folders. Motions on the Unreal Mannequin then go through gf ue-anim; characters through gf ue-mixamo.
+by; a Python script inside the editor exports every animation to FBX in the same folders. With meshes=True it exports
+every static and skeletal mesh too, the textures their materials use (TGA) and ue_meta.json, which gf unity-model reads
+to dress a mesh. Motions on the Unreal Mannequin then go through gf ue-anim; characters through gf ue-mixamo.
 
 Assets saved by a newer Unreal than 5.9 cannot be read; older ones (UE4, 5.0-5.8) can.
 """
@@ -25,7 +26,77 @@ reg.search_all_assets(True)
 kinds = {"AnimSequence": unreal.AnimSequenceExporterFBX}
 if JOB["meshes"]:
     kinds["SkeletalMesh"] = unreal.SkeletalMeshExporterFBX
-done, failed, skeletons = [], [], {}
+    kinds["StaticMesh"] = unreal.StaticMeshExporterFBX
+done, failed, skeletons, materials, colors, slots = [], [], {}, {}, {}, {}
+DEPS = unreal.AssetRegistryDependencyOptions(include_soft_package_references=True, include_hard_package_references=True,
+                                             include_searchable_names=False, include_soft_management_references=False,
+                                             include_hard_management_references=False)
+saved = {}
+
+
+def rel(path):
+    return path[len(JOB["root"]):].lstrip("/")
+
+
+def save_texture(tex):
+    # a texture once, as TGA beside the meshes, in its own folder; returns its path inside the output
+    path = str(tex.get_outer().get_name()) if tex.get_outer() else tex.get_path_name().split(".")[0]
+    if path in saved:
+        return saved[path]
+    out = rel(path) + ".tga"
+    task = unreal.AssetExportTask()
+    task.object, task.filename, task.exporter = tex, os.path.join(JOB["out"], out), unreal.TextureExporterTGA()
+    task.automated, task.prompt, task.replace_identical = True, False, True
+    os.makedirs(os.path.dirname(task.filename), exist_ok=True)
+    saved[path] = out if unreal.Exporter.run_asset_export_task(task) and os.path.exists(task.filename) else None
+    return saved[path]
+
+
+def textures_of(mat):
+    # (parameter name, texture) a material shows: an instance's own, else every texture its material uses
+    found = []
+    if isinstance(mat, unreal.MaterialInstance):
+        for v in mat.get_editor_property("texture_parameter_values") or []:
+            if v.parameter_value:
+                found.append((str(v.parameter_info.name), v.parameter_value))
+        for v in mat.get_editor_property("vector_parameter_values") or []:
+            if str(v.parameter_info.name).lower() in ("color", "basecolor", "tint", "diffusecolor"):
+                c = v.parameter_value
+                colors[mat.get_name()] = [c.r, c.g, c.b, c.a]
+    if not found:
+        # without a GPU nothing is compiled, so ask which texture packages the material (and its parents) load
+        seen, todo = set(), [mat.get_outer().get_name()]
+        while todo:
+            pkg = todo.pop()
+            for dep in reg.get_dependencies(pkg, DEPS) or []:
+                dep = str(dep)
+                if dep in seen or not dep.startswith("/Game"):
+                    continue
+                seen.add(dep)
+                obj = unreal.EditorAssetLibrary.load_asset(dep)
+                if isinstance(obj, unreal.Texture2D):
+                    found.append((obj.get_name(), obj))
+                elif isinstance(obj, unreal.MaterialInterface):
+                    todo.append(dep)
+    return found
+
+
+def describe(mat):
+    name = mat.get_name()
+    if name in materials:
+        return name
+    out = []
+    for param, tex in textures_of(mat):
+        if not isinstance(tex, unreal.Texture2D):
+            continue
+        f = save_texture(tex)
+        if f:
+            out.append({"param": param or tex.get_name(), "file": f, "srgb": bool(tex.get_editor_property("srgb")),
+                        "normal": tex.get_editor_property("compression_settings") == unreal.TextureCompressionSettings.TC_NORMALMAP})
+    materials[name] = out
+    return name
+
+
 for data in reg.get_assets_by_path(JOB["root"], recursive=True):
     kind = str(data.asset_class_path.asset_name)
     if kind not in kinds:
@@ -33,26 +104,54 @@ for data in reg.get_assets_by_path(JOB["root"], recursive=True):
     path = str(data.package_name)
     if not fnmatch.fnmatch(path.rsplit("/", 1)[-1].lower(), JOB["match"]):
         continue
-    out = os.path.join(JOB["out"], path[len(JOB["root"]):].lstrip("/") + ".fbx")
+    out = os.path.join(JOB["out"], rel(path) + ".fbx")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     try:
         obj = data.get_asset()
-        skel = obj.get_editor_property("skeleton")
-        if skel:
-            skeletons[skel.get_path_name()] = skeletons.get(skel.get_path_name(), 0) + 1
+        if kind != "StaticMesh":
+            skel = obj.get_editor_property("skeleton")
+            if skel:
+                skeletons[skel.get_path_name()] = skeletons.get(skel.get_path_name(), 0) + 1
         task = unreal.AssetExportTask()
         task.object, task.filename, task.exporter = obj, out, kinds[kind]()
         task.automated, task.prompt, task.replace_identical = True, False, True
         opts = unreal.FbxExportOption()
         opts.set_editor_property("collision", False)
+        opts.set_editor_property("level_of_detail", False)
         task.options = opts
         ok = unreal.Exporter.run_asset_export_task(task) and os.path.exists(out)
         (done if ok else failed).append({"asset": path, "kind": kind, "fbx": out} if ok else {"asset": path, "error": "export said no"})
+        if ok and kind != "AnimSequence":
+            mats = obj.get_editor_property("static_materials" if kind == "StaticMesh" else "materials")
+            slots[rel(path) + ".fbx"] = {str(m.get_editor_property("material_slot_name")): describe(m.get_editor_property("material_interface"))
+                                          for m in mats if m.get_editor_property("material_interface")}
     except Exception as exc:
         failed.append({"asset": path, "error": str(exc)[:300]})
 with open(JOB["report"], "w") as f:
-    json.dump({"done": done, "failed": failed, "skeletons": skeletons}, f)
+    json.dump({"done": done, "failed": failed, "skeletons": skeletons, "materials": materials, "colors": colors, "slots": slots}, f)
 '''
+
+
+ALBEDO_WORDS = ("albedo", "diffuse", "basecolor", "base_color", "color", "diff", "_d", "_bc", "_c", "_alb")
+
+
+def material_look(textures: list[dict[str, Any]], color: list[float] | None) -> dict[str, Any]:
+    """A material as unity-model reads it: {albedo, normal, color, textures{param: file}}. The normal map is the one
+    Unreal compresses as a normal map; the albedo a colour (sRGB) texture, by name if one says so, else the first."""
+    colour = [t for t in textures if t["srgb"] and not t["normal"]]
+    named = [t for t in colour if any(w in (t["param"] + " " + Path(t["file"]).stem).lower() for w in ALBEDO_WORDS)]
+    albedo = (named or colour or [None])[0]
+    normal = next((t for t in textures if t["normal"]), None)
+    return {"albedo": albedo["file"] if albedo else None, "normal": normal["file"] if normal else None,
+            "color": color or [1, 1, 1, 1], "textures": {t["param"]: t["file"] for t in textures}}
+
+
+def write_meta(report: dict[str, Any], out_dir: Path) -> dict[str, Any]:
+    """out_dir/ue_meta.json, in unity_meta.json's shape, so gf unity-model dresses the exported meshes."""
+    meta = {"materials": {n: material_look(t, report.get("colors", {}).get(n)) for n, t in report.get("materials", {}).items()},
+            "prefabs": {}, "remaps": report.get("slots", {}), "binary_prefabs": []}
+    (out_dir / "ue_meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    return meta
 
 
 def content_root(src: Path) -> tuple[Path, bool]:
@@ -88,10 +187,11 @@ def stage(src: Path, project: Path, under: str = "") -> str:
 
 def export(src: Path, out_dir: Path, under: str = "", match: str = "*", meshes: bool = False, timeout: int = 3600,
            work_root: Path | None = None) -> dict[str, Any]:
-    """Every animation (and skeletal mesh with meshes=True) in the pack -> out_dir/<same folders>/<name>.fbx."""
+    """Every animation (and mesh, with meshes=True) in the pack -> out_dir/<same folders>/<name>.fbx."""
     from factory.adapters.ue5_adapter import run_ue5_python
 
-    work = (work_root or PATHS.data_root / "cache" / "ue-export") / (under.strip("/").replace("/", "_") or src.name)
+    name = src.parent.name if src.name == "Content" else src.name
+    work = (work_root or PATHS.data_root / "cache" / "ue-export") / (under.strip("/").replace("/", "_") or name)
     project = work / "project"
     game = stage(src, project, under)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -103,4 +203,6 @@ def export(src: Path, out_dir: Path, under: str = "", match: str = "*", meshes: 
         raise RuntimeError(f"Unreal wrote no report (exit {run['returncode']}); see {work / 'ue.log'}")
     got = json.loads(report.read_text(encoding="utf-8"))
     shutil.rmtree(project, ignore_errors=True)
+    if meshes:
+        write_meta(got, out_dir)
     return {"exported": len(got["done"]), "failed": got["failed"], "skeletons": got["skeletons"], "out": str(out_dir), "log": str(work / "ue.log")}

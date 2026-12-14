@@ -327,3 +327,11 @@ def test_the_plain_material_wins_over_its_hdrp_and_urp_copies(tmp_path):
     meta = unity_meta(pkg)
     assert meta["materials"]["Head7_skin1"]["albedo"] == "Tex/plain.png"
     assert meta["remaps"] == {"Rifle.fbx": {"lambert11": "Head7_skin1"}}  # pointed at the HDRP copy: same material by name
+
+
+def test_a_ue_export_meta_is_found_like_a_unity_one(tmp_path):
+    from factory.workers.unity_model import find_meta
+
+    (tmp_path / "Meshes").mkdir()
+    (tmp_path / "ue_meta.json").write_text("{}")
+    assert find_meta(tmp_path / "Meshes/Sandbags.fbx") == tmp_path / "ue_meta.json"

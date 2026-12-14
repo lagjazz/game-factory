@@ -62,3 +62,27 @@ def test_no_report_means_unreal_failed(tmp_path, monkeypatch):
     monkeypatch.setattr(ue5_adapter, "run_ue5_python", lambda *a, **k: {"returncode": 3})
     with pytest.raises(RuntimeError, match="exit 3"):
         ue_export.export(_write(tmp_path / "L", "a.uasset"), tmp_path / "out", work_root=tmp_path / "work")
+
+
+def test_material_textures_are_sorted_into_albedo_normal_and_rough():
+    looks = ue_export.material_look([
+        {"param": "Normal", "file": "Textures/T_Bag_N.tga", "normal": True, "srgb": False},
+        {"param": "Rough", "file": "Textures/T_Bag_R.tga", "normal": False, "srgb": False},
+        {"param": "Diffuse", "file": "Textures/T_Bag_D.tga", "normal": False, "srgb": True},
+    ], color=None)
+    assert looks["albedo"] == "Textures/T_Bag_D.tga" and looks["normal"] == "Textures/T_Bag_N.tga"
+    assert looks["textures"]["Rough"] == "Textures/T_Bag_R.tga" and looks["color"] == [1, 1, 1, 1]
+    # no telling name: the first colour texture is the albedo; a tint is kept
+    only = ue_export.material_look([{"param": "", "file": "a.tga", "normal": False, "srgb": True}], color=[0.5, 0.5, 0.5, 1])
+    assert only["albedo"] == "a.tga" and only["color"] == [0.5, 0.5, 0.5, 1]
+    assert ue_export.material_look([], color=None)["albedo"] is None
+
+
+def test_meshes_and_their_materials_become_a_meta_file(tmp_path):
+    report = {"done": [], "failed": [], "skeletons": {},
+              "materials": {"M_Bag": [{"param": "Diffuse", "file": "Textures/T_Bag_D.tga", "normal": False, "srgb": True}]},
+              "colors": {}, "slots": {"Meshes/Sandbags_1A.fbx": {"Bag": "M_Bag"}}}
+    meta = ue_export.write_meta(report, tmp_path)
+    saved = json.loads((tmp_path / "ue_meta.json").read_text())
+    assert saved == meta and meta["materials"]["M_Bag"]["albedo"] == "Textures/T_Bag_D.tga"
+    assert meta["remaps"] == {"Meshes/Sandbags_1A.fbx": {"Bag": "M_Bag"}} and meta["prefabs"] == {}

@@ -18,6 +18,7 @@ from factory.workers.blender_worker import _run_blender_script
 
 _BLENDER = Path(__file__).with_name("unity_model_blender.py")
 META = "unity_meta.json"
+METAS = (META, "ue_meta.json")  # gf unity-extract's, gf ue-export --meshes's
 
 
 class UnityModelError(ValueError):
@@ -25,10 +26,11 @@ class UnityModelError(ValueError):
 
 
 def find_meta(src: Path) -> Path:
-    """The unity_meta.json of the pack src was extracted from: in src's folder or any folder above it."""
+    """The unity_meta.json (or ue_meta.json) of the pack src came from: in src's folder or any folder above it."""
     for d in src.resolve().parents:
-        if (d / META).is_file():
-            return d / META
+        for name in METAS:
+            if (d / name).is_file():
+                return d / name
     raise UnityModelError(f"no {META} above {src}: extract the pack again with gf unity-extract")
 
 
