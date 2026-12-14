@@ -51,11 +51,20 @@ gf ue5-walktest 项目目录 --shots 图片目录
 ## 动作库里没有？用文字生成
 
 ```bash
-gf ue5-editor 项目目录 --stop                    # 先让出 GPU0
+gf ue5-editor 项目目录 --stop                    # 做 UE 时先让出 GPU0
 gf motion "A person limps forward holding their side" 输出目录 --seconds 4
 ```
 
-英文描述，4 分钟左右，给 3 个版本，选最好的填进 `clips[].fbx`。适合走路、手势、受伤、倒地这类**日常动作**。**攻击动作仍用 Mixamo**：生成的挥砍太慢没力气。
+默认用腾讯 HY-Motion 1.0（ComfyUI 里，模型已下好），3 个版本约 40 秒。每个版本 `take_NN.fbx` 旁边有一张 `take_NN.png`：上排侧面、下排正面，地面一格一米，人下面有影子（影子贴着脚才是踩在地上）。看图挑最好的，把 FBX 的完整路径填进人物的 `clips`（`gf web-char`）或 `clips[].fbx`（`gf ue5-moveset`）。
+
+- 描述用英文，60 词以内，写身体怎么动：`A person ducks behind a low wall, then peeks over it.`。不写衣服、表情、场景、镜头，不写两个人的互动。
+- 每段 0.5–12 秒，5 秒以内最稳。不会自己做循环和原地动作：走跑用 Mixamo 的。
+- 没有武器：握剑、握枪的手由 web-char 照常从握持姿势算出来。攻击动作先用 Mixamo，生成的可以试，挑有力的。
+- 换一个 `--seed` 得到另一批。
+- `--generator kimodo` 换成 NVIDIA Kimodo（约 4 分钟），HY-Motion 不满意时再试。
+- 只想看某个动作：`gf motion-strip 动作.fbx 图.png`；烘焙好的人物：`gf motion-strip 人物.glb 图.png --clip run`。
+
+HY-Motion 自己的骨架（SMPL-H，带手指）由 `hymotion_blender.py` 改成 Mixamo 骨架（名字、骨头顺着肢体），不用 ComfyUI 节点自带的 Mixamo 重定向：它按第一帧估身高，蹲着开始的动作会浮在半空。
 
 ## 报告怎么看
 

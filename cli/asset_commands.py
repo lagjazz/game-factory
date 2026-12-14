@@ -322,15 +322,39 @@ def gun_prep(src: Path, dst: Path, length: float, grip: float, flip: bool):
 @click.option("--seconds", default=3.0, show_default=True)
 @click.option("--samples", default=3, show_default=True, help="Takes to choose from")
 @click.option("--seed", default=1, show_default=True)
-def motion(prompt: str, out_dir: Path, seconds: float, samples: int, seed: int):
-    """Text to motion (Kimodo): PROMPT in English -> FBX takes for `gf ue5-moveset`. Uses GPU0: close Unreal first."""
-    from factory.scheduler.gpu_lock import GPU0BusyError
-    from factory.workers.kimodo_worker import generate_motion
+@click.option("--generator", type=click.Choice(["hymotion", "kimodo"]), default="hymotion", show_default=True,
+              help="hymotion: Tencent HY-Motion 1.0 in ComfyUI, about 40 s; kimodo: NVIDIA Kimodo, about 4 min")
+def motion(prompt: str, out_dir: Path, seconds: float, samples: int, seed: int, generator: str):
+    """Text to motion: PROMPT in English -> FBX takes on Mixamo bones, each with a picture (take_NN.png).
 
+    Put the best take in a character's clips (gf web-char, gf ue5-moveset). Uses GPU0: close Unreal first."""
+    from factory.scheduler.gpu_lock import GPU0BusyError
+    from factory.workers.motion_strip import strip
+
+    if generator == "hymotion":
+        from factory.workers.hymotion_worker import generate_motion
+    else:
+        from factory.workers.kimodo_worker import generate_motion
     try:
-        _show([str(p) for p in generate_motion(prompt, out_dir, seconds, samples, seed)])
-    except (GPU0BusyError, ValueError) as exc:
+        takes = generate_motion(prompt, out_dir, seconds, samples, seed)
+        _show([{"fbx": str(t), "picture": str(t.with_suffix(".png")), **strip(t, t.with_suffix(".png"))} for t in takes])
+    except (GPU0BusyError, ValueError, FileNotFoundError, RuntimeError) as exc:
         raise click.ClickException(str(exc)) from exc
 
 
-COMMANDS = (motion, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set, sfx_find, sfx_carve, unity_extract, unity_model, ue_mixamo, ue_export_cmd, ue_anim, rigify_mixamo, gun_prep)
+@click.command("motion-strip")
+@click.argument("model", type=FILE)
+@click.argument("out", type=OUT)
+@click.option("--clip", default="", help="Which animation of a baked character GLB (e.g. run); a take's FBX has one")
+@click.option("--frames", default=8, show_default=True)
+def motion_strip(model: Path, out: Path, clip: str, frames: int):
+    """One animation as a picture: frames from the side and the front, floor in metre squares, shadows under the feet."""
+    from factory.workers.motion_strip import strip
+
+    try:
+        _show(strip(model, out, clip, frames))
+    except (ValueError, RuntimeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+COMMANDS = (motion, motion_strip, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set, sfx_find, sfx_carve, unity_extract, unity_model, ue_mixamo, ue_export_cmd, ue_anim, rigify_mixamo, gun_prep)

@@ -8,9 +8,10 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
-from cli import asset_commands, ue5_commands as cmds
+from cli import asset_commands
+from cli import ue5_commands as cmds
 from factory.pipelines.scene_spec import SceneSpecError, _validate_gameplay
-from factory.workers import kimodo_worker, ue_vfx
+from factory.workers import kimodo_worker, motion_strip, ue_vfx
 
 FIGHT = {"ended": "enemies dead", "fps": 60, "enemies": 2, "killed": 2, "enemies_moved_cm": [500, 10], "enemies_attacked": 1, "player_hp": [5, 4]}
 
@@ -149,18 +150,50 @@ def kimodo(tmp_path, monkeypatch):
 
     monkeypatch.setattr(kimodo_worker.subprocess, "run", run)
     monkeypatch.setattr(kimodo_worker, "_run_blender_script", lambda script, args: Path(args[1]).write_text("fbx"))
+    monkeypatch.setattr(motion_strip, "strip", lambda model, out, *a, **k: {"seconds": 3.0})  # no Blender in tests
     return tmp_path
 
 
 def test_motion_gives_every_take(kimodo):
-    r = CliRunner().invoke(asset_commands.motion, ["a person waves", str(kimodo / "o"), "--samples", "2"])
+    r = CliRunner().invoke(asset_commands.motion, ["a person waves", str(kimodo / "o"), "--samples", "2", "--generator", "kimodo"])
     assert r.exit_code == 0, r.output
     assert sorted(p.name for p in (kimodo / "o").glob("*.fbx")) == ["take_00.fbx", "take_01.fbx"]
 
 
 @pytest.mark.parametrize("args", [[" "], ["x", "--seconds", "60"], ["x", "--samples", "99"]])
 def test_motion_rejects_bad_requests(kimodo, args):
-    assert CliRunner().invoke(asset_commands.motion, [args[0], str(kimodo / "o"), *args[1:]]).exit_code != 0
+    assert CliRunner().invoke(asset_commands.motion, [args[0], str(kimodo / "o"), *args[1:], "--generator", "kimodo"]).exit_code != 0
+
+
+def test_motion_with_hymotion_converts_every_take(tmp_path, monkeypatch):
+    from factory.workers import hymotion_worker
+
+    comfy_out = tmp_path / "comfy"
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(hymotion_worker, "PATHS", SimpleNamespace(comfy_output_dir=comfy_out))
+    monkeypatch.setattr(hymotion_worker, "acquire_gpu0", lambda *a, **k: contextlib.nullcontext())
+
+    def run(graph, **k):
+        job = comfy_out / graph["5"]["inputs"]["output_dir"]
+        job.mkdir(parents=True)
+        for i in range(graph["4"]["inputs"]["num_samples"]):
+            (job / f"take_x_{i:03d}.fbx").write_text("smplh")
+        return {}
+
+    converted = []
+    monkeypatch.setattr(hymotion_worker.comfy, "run", run)
+    monkeypatch.setattr(hymotion_worker, "_run_blender_script", lambda script, args: (converted.append(args), Path(args[1]).write_text("fbx")))
+    monkeypatch.setattr(motion_strip, "strip", lambda model, out, *a, **k: {"seconds": 3.0})
+    r = CliRunner().invoke(asset_commands.motion, ["A person waves.", str(tmp_path / "o"), "--samples", "3"])
+    assert r.exit_code == 0, r.output
+    assert sorted(p.name for p in (tmp_path / "o").glob("*.fbx")) == ["take_00.fbx", "take_01.fbx", "take_02.fbx"]
+    assert len(converted) == 3 and '"Pelvis": "Hips"' in converted[0][2]  # SMPL-H -> Mixamo names, to Blender
+
+
+def test_motion_with_hymotion_refuses_chinese(tmp_path):
+    r = CliRunner().invoke(asset_commands.motion, ["一个人挥手", str(tmp_path / "o")])
+    assert r.exit_code != 0 and "English" in r.output
 
 
 # ---- gameplay block --------------------------------------------------------
