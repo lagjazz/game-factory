@@ -219,13 +219,24 @@ def _run_triposg_stage7(
     }
 
 
+# ComfyUI-Trellis2 routes: generator -> (model, cascade). Pixal3D (TencentARC, MIT) runs on the same nodes;
+# it lifts the picture's pixels into 3D, so the model keeps to the reference far more closely.
+TRELLIS_ROUTES = {
+    "trellis2_1024": ("microsoft/TRELLIS.2-4B", "1024_cascade"),
+    "pixal3d_1024": ("TencentARC/Pixal3D", "1024_cascade"),
+    "pixal3d_1536": ("TencentARC/Pixal3D", "1536_cascade"),
+}
+
+
 def _run_trellis2_1024(
     ref_image: Path,
     dst_glb: Path,
     work_dir: Path,
     seed: int = 42,
+    generator: str = "trellis2_1024",
 ) -> dict:
-    """Capped TRELLIS.2 1024_cascade (max_num_tokens=49152, 16 steps) + Espalier Stage-7 PBR."""
+    """A ComfyUI-Trellis2 cascade (TRELLIS.2 or Pixal3D, see TRELLIS_ROUTES), 16 steps, textured GLB."""
+    model, cascade = TRELLIS_ROUTES[generator]
     t0 = time.time()
     work_dir.mkdir(parents=True, exist_ok=True)
     dst_glb.parent.mkdir(parents=True, exist_ok=True)
@@ -241,7 +252,7 @@ def _run_trellis2_1024(
         "3": {
             "class_type": "Trellis2LoadModel",
             "inputs": {
-                "modelname": "microsoft/TRELLIS.2-4B",
+                "modelname": model,
                 "backend": "sdpa",
                 "device": "cuda",
                 "low_vram": True,
@@ -258,7 +269,7 @@ def _run_trellis2_1024(
                 "pipeline": ["3", 0],
                 "image": ["2", 0],
                 "seed": int(seed),
-                "pipeline_type": "1024_cascade",
+                "pipeline_type": cascade,
                 "sparse_structure_steps": 16,
                 "sparse_structure_guidance_strength": 7.5,
                 "sparse_structure_guidance_rescale": 0.05,
@@ -304,20 +315,20 @@ def _run_trellis2_1024(
         },
         "5": {
             "class_type": "Trellis2OvoxelExportToGLB",
-            "inputs": {"mesh": ["4", 0], "resolution": 1024, "texture_size": 2048, "target_face_num": 150000},
+            "inputs": {"mesh": ["4", 0], "resolution": int(cascade.split("_")[0]), "texture_size": 2048, "target_face_num": 300000 if model != "microsoft/TRELLIS.2-4B" else 150000},
         },
         "6": {
             "class_type": "Trellis2ExportMesh",
             "inputs": {"trimesh": ["5", 0], "filename_prefix": prefix, "file_format": "glb"},
         },
     }
-    comfy.run(g_tr, timeout=1200, label="trellis2_1024")
+    comfy.run(g_tr, timeout=2400, label=generator)
     cands = sorted(glob.glob(str(COMFY_OUTPUT_DIR / f"{prefix}*.glb")), key=os.path.getmtime)
     if not cands:
         raise FileNotFoundError(f"No TRELLIS.2 output found matching {prefix}*.glb")
     shutil.copy2(cands[-1], dst_glb)
     return {
-        "generator": "trellis2_1024",
+        "generator": generator,
         "license_tier": "commercial_safe",
         "elapsed_s": round(time.time() - t0, 2),
         "output": str(dst_glb),
@@ -343,6 +354,6 @@ def generate_3d_from_image(
             return _run_espalier_21(ref_image, dst_glb, wd, seed=seed)
         if gen == "triposg_stage7":
             return _run_triposg_stage7(ref_image, dst_glb, wd, seed=seed)
-        if gen == "trellis2_1024":
-            return _run_trellis2_1024(ref_image, dst_glb, wd, seed=seed)
+        if gen in TRELLIS_ROUTES:
+            return _run_trellis2_1024(ref_image, dst_glb, wd, seed=seed, generator=gen)
         raise ValueError(f"Unsupported generator: {gen}")

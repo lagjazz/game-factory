@@ -183,7 +183,7 @@ def critic_cmd(image_png: Path, desc: str, mode: str):
 )
 @click.option(
     "--generator",
-    type=click.Choice(["auto", "espalier_21", "triposg_stage7", "trellis2_1024"]),
+    type=click.Choice(["auto", "espalier_21", "triposg_stage7", "trellis2_1024", "pixal3d_1024", "pixal3d_1536"]),
     default="auto",
 )
 @click.option("--seed", type=int, default=42)
