@@ -22,3 +22,11 @@ def test_the_graph_stacks_both_loras_on_the_edit_model():
     assert loras == [vw.LIGHTNING_LORA, vw.ANGLES_LORA]
     assert g["10"]["inputs"]["prompt"].startswith("<sks> back view")
     assert g["13"]["inputs"]["cfg"] == 1.0
+
+
+def test_both_conditionings_pin_the_reference_latent():
+    g = vw.view_graph("ref.png", "<sks> back view eye-level shot wide shot", "out/x")
+    pos, neg = g["13"]["inputs"]["positive"][0], g["13"]["inputs"]["negative"][0]
+    for nid in (pos, neg):
+        assert g[nid]["class_type"] == "FluxKontextMultiReferenceLatentMethod"
+        assert g[nid]["inputs"]["reference_latents_method"] == "index_timestep_zero"

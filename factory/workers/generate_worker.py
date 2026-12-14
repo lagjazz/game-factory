@@ -19,6 +19,7 @@ from factory.config import PATHS
 from factory.workers.uv_worker import bake_normals_from_high, prepare_uv_mesh
 from factory.scheduler.gpu_lock import acquire_gpu0
 from factory.utils import comfy_client as comfy
+from factory.workers.pixal3d_graph import pixal3d_graph
 
 DINOV3_DIR = PATHS.dinov3_dir
 TRIPOSG_DIR = PATHS.triposg_dir
@@ -322,6 +323,8 @@ def _run_trellis2_1024(
             "inputs": {"trimesh": ["5", 0], "filename_prefix": prefix, "file_format": "glb"},
         },
     }
+    if model == "TencentARC/Pixal3D":
+        g_tr = pixal3d_graph(img_name, prefix, seed=seed, resolution=int(cascade.split("_")[0]))
     comfy.run(g_tr, timeout=2400, label=generator)
     cands = sorted(glob.glob(str(COMFY_OUTPUT_DIR / f"{prefix}*.glb")), key=os.path.getmtime)
     if not cands:
@@ -343,6 +346,7 @@ def generate_3d_from_image(
     generator: str = "auto",
     seed: int = 42,
     work_dir: Path | None = None,
+    views: Path | None = None,
 ) -> dict:
     """Unified entry point: routes by asset category and enforces GPU0 mutex lock."""
     gen = recommend_generator(kind) if generator == "auto" else generator
@@ -354,6 +358,12 @@ def generate_3d_from_image(
             return _run_espalier_21(ref_image, dst_glb, wd, seed=seed)
         if gen == "triposg_stage7":
             return _run_triposg_stage7(ref_image, dst_glb, wd, seed=seed)
+        if gen == "hunyuan_mv":
+            from factory.workers.hunyuan_mv import run_hunyuan_mv
+
+            if views is None:
+                raise ValueError("hunyuan_mv needs --views DIR with front/left/back/right.png (gf views)")
+            return run_hunyuan_mv(views, dst_glb, wd, seed=seed)
         if gen in TRELLIS_ROUTES:
             return _run_trellis2_1024(ref_image, dst_glb, wd, seed=seed, generator=gen)
         raise ValueError(f"Unsupported generator: {gen}")

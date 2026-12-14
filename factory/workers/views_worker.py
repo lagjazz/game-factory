@@ -58,12 +58,15 @@ def view_graph(image_name: str, prompt: str, prefix: str, seed: int = 7, steps: 
         "13": {
             "class_type": "KSampler",
             "inputs": {
-                "model": ["7", 0], "positive": ["10", 0], "negative": ["11", 0], "latent_image": ["12", 0],
+                "model": ["7", 0], "positive": ["16", 0], "negative": ["17", 0], "latent_image": ["12", 0],
                 "seed": int(seed), "steps": int(steps), "cfg": 1.0, "sampler_name": "euler", "scheduler": "simple", "denoise": 1.0,
             },
         },
         "14": {"class_type": "VAEDecode", "inputs": {"samples": ["13", 0], "vae": ["9", 0]}},
         "15": {"class_type": "SaveImage", "inputs": {"images": ["14", 0], "filename_prefix": prefix}},
+        # Without this the edit model drifts from the reference and the camera barely turns (one-photo-to-3d, tested).
+        "16": {"class_type": "FluxKontextMultiReferenceLatentMethod", "inputs": {"conditioning": ["10", 0], "reference_latents_method": "index_timestep_zero"}},
+        "17": {"class_type": "FluxKontextMultiReferenceLatentMethod", "inputs": {"conditioning": ["11", 0], "reference_latents_method": "index_timestep_zero"}},
     }
 
 
