@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { seeded } from "../core/sim.js";
 import { HIGH, LOW, THICK } from "./map.js";
+import { houseParts, kitMaterials } from "./townkit.js";
 
 const LOOK = {
   street: [0x45433f, 0.95],
@@ -89,7 +90,7 @@ const CUT = 1.0;
 export const cutAt = { value: new THREE.Vector3(0, 0, 1e6) }; // the player, in scene coordinates (z = -y)
 
 /** Make a wall material sink near the camera side of the player (see cutAt). Its walls need lengthwise segments. */
-export function cutaway(material) {
+export function cutaway(material, hide = false) {
   const before = material.onBeforeCompile; // weathered() has its own: keep it
   const key = material.customProgramCacheKey.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
@@ -106,11 +107,11 @@ export function cutaway(material) {
           float side = abs(w.x - cutAt.x);
           float f = smoothstep(-0.8, 0.2, south) * (1.0 - smoothstep(6.0, 8.0, south)) * (1.0 - smoothstep(3.5 + south * 0.45, 5.0 + south * 0.45, side));
           float up = w.y - cutAt.y;
-          if (up > 0.5) transformed.y -= f * max(0.0, min(up, ${HIGH.toFixed(2)}) - ${CUT.toFixed(2)});
+          ${hide ? "if (up > 1.05) transformed.y -= f * (up + 3.0); // sinks out of sight" : `if (up > 0.5) transformed.y -= f * max(0.0, min(up, ${HIGH.toFixed(2)}) - ${CUT.toFixed(2)});`}
         }`,
       );
   };
-  material.customProgramCacheKey = () => `${key()}|cutaway`;
+  material.customProgramCacheKey = () => `${key()}|cutaway${hide ? "-hide" : ""}`;
   return material;
 }
 
@@ -124,7 +125,7 @@ function bar(ax, ay, bx, by, height, width, lift, base = 0) {
 }
 
 /** Add the town to the scene; returns the meshes (one per look). */
-export function buildTown(scene, map, lift, dress = (m) => m) {
+export function buildTown(scene, map, lift, dress = (m) => m, kit = null) {
   const t = map.town;
   if (!t) return [];
   const parts = Object.fromEntries(Object.keys(LOOK).map((k) => [k, []]));
@@ -142,14 +143,15 @@ export function buildTown(scene, map, lift, dress = (m) => m) {
     parts.street.push(slab(road, 0.05, 0.1, lift));
     for (const s of sides) parts.pavement.push(slab(s, 0.14, 0.2, lift));
   }
-  for (const b of t.buildings ?? []) parts.floor.push(slab(b.foot, 0.12, 0.2, lift));
+  if (!kit) for (const b of t.buildings ?? []) parts.floor.push(slab(b.foot, 0.12, 0.2, lift));
+  const HOUSE = new Set(kit ? ["wall", "sill", "ruin"] : []); // with the kit, townkit.js draws the houses
   // the town past the edge of the map: closed houses with their roofs on
   for (const [x0, y0, x1, y1, height] of t.backdrop ?? []) {
     parts.backdrop.push(slab([x0, y0, x1, y1], height, height + 0.5, lift));
     parts.roof.push(slab([x0 - 0.2, y0 - 0.2, x1 + 0.2, y1 + 0.2], height + 0.25, 0.25, lift));
   }
   for (const [ax, ay, bx, by, kind = "low"] of map.cover) {
-    if (kind === "low" || kind === "high") continue; // drawn by view.js as concrete barriers and brick walls
+    if (kind === "low" || kind === "high" || HOUSE.has(kind)) continue; // view.js draws barriers and yard walls
     if (kind === "car") {
       const [mx, my] = [(ax + bx) / 2, (ay + by) / 2];
       const turn = Math.atan2(by - ay, bx - ax);
@@ -182,6 +184,18 @@ export function buildTown(scene, map, lift, dress = (m) => m) {
     parts.round.push(g);
   }
   const out = [];
+  if (kit) {
+    const mats = kitMaterials(kit, cutaway);
+    for (const [k, list] of Object.entries(houseParts(map.cover, t, lift, kit, rnd))) {
+      if (!list.length) continue;
+      const mesh = new THREE.Mesh(mergeGeometries(list.map((g) => (g.index ? g.toNonIndexed() : g))), mats[k]);
+      mesh.castShadow = k !== "floor" && k !== "glass";
+      mesh.receiveShadow = true;
+      mesh.name = `house-${k}`;
+      scene.add(mesh);
+      out.push(mesh);
+    }
+  }
   for (const [k, list] of Object.entries(parts)) {
     if (!list.length) continue;
     const [color, roughness] = LOOK[k];

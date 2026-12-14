@@ -15,6 +15,7 @@ from factory.pipelines import web_shooter, web_td
 from factory.workers.char_worker import SPRITE_PRESETS, bake_character
 from factory.workers.td_env import build_td_env
 from factory.workers.td_units import build_td_units
+from factory.workers.town_kit import build_town_kit
 from factory.workers.web_art import build_art
 from factory.workers.web_env import build_env
 
@@ -290,6 +291,8 @@ def build_game(project: Path) -> dict[str, Any]:
         out["weapons"] = shooter_guns(game, project, assets / "guns")
         build_td_env(game["map"].get("theme", "field"), game.get("lighting", "dusk"), assets / "env" / "0")
         report["real_models"] = sorted(build_td_units(web_shooter.vehicle_models(game), assets / "units"))
+        if game["map"].get("town"):  # a generated town: scanned plaster and brick, Blender windows and doors
+            report["town_kit"] = sorted(build_town_kit(assets / "town")["pieces"])
     elif tower_defence:
         for i, level in enumerate(web_td.level_games(game)):  # each level its own ground, sky and plants
             build_td_env(level["map"].get("theme", "field"), level.get("lighting", "day"), assets / "env" / str(i))

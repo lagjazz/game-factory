@@ -16,6 +16,7 @@ import { FUSE, MUZZLE } from "./sim.js";
 import { makeSoldiers } from "./soldiers.js";
 import { loadTroops, makeTroop } from "./troops.js";
 import { buildTown, cutAt, cutaway } from "./townview.js";
+import { loadTownKit } from "./townkit.js";
 
 const PITCH = THREE.MathUtils.degToRad(58);
 const FOV = 38;
@@ -70,7 +71,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   // ---- cover: concrete barriers (low) and walls (high), one box each ----
   const concrete = weathered(new THREE.MeshStandardMaterial({ color: 0xa9a39a, roughness: 0.92 }), { camo: false });
   const brick = cutaway(weathered(new THREE.MeshStandardMaterial({ color: 0x8a7462, roughness: 0.95 }), { camo: false }));
-  buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }));
+  const kit = game.map.town ? await loadTownKit("./assets/town/") : null;
+  buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }), kit);
   for (const w of sim.solids.walls) {
     if (w.kind !== "low" && w.kind !== "high") continue; // a town's walls, sills, cars: townview.js
     const len = Math.hypot(w.bx - w.ax, w.by - w.ay);

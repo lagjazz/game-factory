@@ -77,10 +77,10 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 
 ## 房子：建筑合同（以后换真模型照这个做）
 
-现在房子是灰盒。以后做的建筑模型只要符合下面的尺寸，就能直接替换灰盒，地图不用重做：
+房子按下面的尺寸画（见下一节“房子的样子”）。以后加的建筑构件也必须符合这些尺寸，地图才不用重做：
 
 - **轮廓**：长方形，单位米。临街的一面贴着人行道边缘。相邻两栋房子之间留 0.7 米（墙不重叠）。
-- **墙**：厚 0.55 米，画到 2.8 米高，在一层的高度切开，这样从上往下能看进房间。墙顶的切面是深色。真模型可以做成 1–2 层（`storeys`），但游戏只显示切开的一层。
+- **墙**：厚 0.55 米，画到 2.8 米高，在一层的高度切开，这样从上往下能看进房间。墙顶的切面露出砖。真模型可以做成 1–2 层（`storeys`），但游戏只显示切开的一层。
 - **门洞**：宽 2 米。这是游戏要求的宽度：人体宽 0.9 米，加上两边墙的厚度。临街一面一个门，背面一个门。进深 8 米以上的房子，中间有一道隔墙，也开一个门。
 - **窗**：宽 1.2–2 米，窗下是窗台 `sill`。窗台高 1.05 米，站着能隔窗开枪，蹲下就能躲。
 - **破损** `state`：
@@ -96,6 +96,17 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 | `wall`、`high` | 挡住一切 |
 | `sill`、`ruin`、`car`、`sandbag`、`planter`、`rubble`、`crate`、`low` | 只挡 1.05 米以下的子弹 |
 | `wire` | 铁丝网：挡人走路，不挡子弹，也不算掩体 |
+
+## 房子的样子：扫描材质 + Blender 构件
+
+不用图生 3D 做房子：生成的楼是一整块外壳，墙厚、门宽对不上，没有内墙，墙也没法切开。做法是：
+
+- **墙**由浏览器按上面的尺寸画（`kits/web/shooter/townkit.js`），贴 Poly Haven 的扫描材质（CC0）：外面是抹灰，抹灰掉了的地方露出红砖。掉得多的地方：炸开的口子周围、废墟、墙的切面（切面全是砖）、墙脚（返潮）。每栋房子的抹灰随机刷一种褪色的漆。炸开的口子两边，墙顶是参差不齐地塌下来的；废墟墙顶也是参差的。
+- **窗、百叶窗、门框**是 Blender 做的模型（`factory/workers/townkit_blender.py`），有倒角，放进墙洞里：窗有混凝土窗台、木窗框、碎了一部分的玻璃；完好房子的临街窗一半左右有打开的百叶窗；门有混凝土门套、台阶、钢门框。窗洞和门洞上面补上墙（2.13 米到 2.8 米）。
+- 外墙脚有一圈混凝土勒脚，屋里是木地板。
+- 镜头那边的墙降低时，窗框、门套和门洞上面的墙整个沉到地下，不会被压扁挡在门口。
+- 材质和构件在 `gf web-build` 时自动生成，放在项目的 `public/assets/town/`（`factory/workers/town_kit.py`；配方没变就不重做）。换材质：改 `town_kit.py` 的 `SURFACES`（Poly Haven 的 id，用 `gf polyhaven search textures 关键词` 找）。
+- 加新构件：在 `townkit_blender.py` 里写一个函数，零件用 `box()`，材质槽只用 `paint`、`wood`、`glass`、`concrete`、`metal`，最后 `finish("名字", parts)`。原点在洞口中心的地面上，宽度沿 +X，外面朝 -Y。然后在 `townkit.js` 的 `houseParts` 里放进去。改完先 `gf look public/assets/town/kit.glb 输出.png` 看一眼。
 
 ## 摆放规则：每样东西都有理由
 
@@ -160,10 +171,12 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 | `kits/web/shooter/level/fights.js` | 敌人、出生点、补给 |
 | `kits/web/shooter/level/score.js` | 检查和阈值（`RULES`） |
 | `kits/web/shooter/level/plan.js` | 俯视图 |
-| `kits/web/shooter/townview.js` | 游戏里画灰盒（同一种外观的合并成一个网格） |
+| `kits/web/shooter/townview.js` | 街道、铺装、车、道具、远景（同一种外观的合并成一个网格）；墙降低的着色器 `cutaway` |
+| `kits/web/shooter/townkit.js` | 房子：扫描材质的墙、塌下来的墙顶、放 Blender 构件 |
+| `factory/workers/town_kit.py`、`townkit_blender.py` | 下载材质、生成构件（`gf web-build` 调用） |
 | `kits/web/shooter/map.js` | `KINDS` 和 `TALL` 是掩体种类。改了这里，要同步改 `factory/pipelines/web_shooter.py` 的 `COVER_KINDS`（有测试盯着） |
 
-- 测试：`kits/web/tests/level.test.js`。
+- 测试：`kits/web/tests/level.test.js`、`kits/web/tests/townkit.test.js`、`tests/test_town_kit.py`。
 - 改了生成器以后，跑 `gf level-seeds $P`（seed 1–20 全试一遍，不改 game.json），必须全部通过。只试一个 seed 不算数。
 - 写关卡的人也可以用它：挑一个通过的 seed 写进 level.json。
 - 寻路格子：一个格子里只要有一处站得下人，就算能走，这样 2 米的门洞不会被漏掉。
