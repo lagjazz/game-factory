@@ -469,7 +469,7 @@
       "reload": 2.0,
       "laser": 3,
       "ammo": 180,
-      "model": "lib:guns/assault_rifle_14.glb"
+      "model": "lib:guns/modular_rifle_2.glb"
     },
     "rifle_ally": {
       "name": "Rifle",
@@ -486,7 +486,7 @@
       "mag": 30,
       "reload": 2.2,
       "laser": true,
-      "model": "lib:guns/assault_rifle_7.glb"
+      "model": "lib:guns/modular_rifle_1.glb"
     },
     "carbine": {
       "name": "Carbine",
@@ -503,7 +503,7 @@
       "mag": 30,
       "reload": 2.4,
       "laser": true,
-      "model": "lib:guns/automatic_gun_5.glb"
+      "model": "lib:guns/modular_rifle_3.glb"
     },
     "mg": {
       "name": "Machine gun",
@@ -583,7 +583,7 @@
       "ammo": 32,
       "reload": 2.8,
       "laser": 2,
-      "model": "lib:guns/shotgun_1.glb"
+      "model": "lib:guns/modular_shotgun_1.glb"
     },
     "sniper": {
       "name": "Marksman rifle",

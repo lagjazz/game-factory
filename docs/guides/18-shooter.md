@@ -121,7 +121,19 @@ WASD 走，鼠标瞄准，左键开火，右键按住瞄准手雷、松开扔出
 
 枪和人都在资产库里（`gf guide 19`）：`gf assets list --kind gun` 看 38 把枪（突击步枪、冲锋枪、霰弹枪、狙击枪、机枪、火箭筒，都已摆正、真实长度），`gf assets search soldier` 看人物。
 
-现成的四个：`soldier_player`（蓝色作战服）、`soldier_ally`、`soldier_trooper`（黑甲面罩）、`soldier_heavy`。做新的（每步一两分钟，全程绝对路径）：
+现成的四个（写实现代兵）：`soldier_player`（绿色林地迷彩、头盔）、`soldier_ally`（绿迷彩、圆边帽）——我方；
+`soldier_trooper`（灰色城市迷彩、防毒面具）、`soldier_heavy`（灰色数码迷彩、面具加头盔）——敌方。两边颜色要分得开，俯视时一眼认出敌我。
+库里还有 18 个同一套的士兵（`gf assets search soldier modern`），换人时挑同一颜色的一组。
+
+人物骨架有三种来路，都要变成 Mixamo 骨骼名：
+- Mixamo 绑好的：直接用；
+- Rigify（Blender）：`gf rigify-mixamo`（下面第 2 步）；
+- 虚幻 Mannequin（UE4/UE5，很多 Unity、Fab 包也用它，骨骼叫 pelvis、spine_01、upperarm_l……）：
+  `gf ue-mixamo 原.glb 新.glb`——改骨骼名，A 姿势改成 T 姿势，骨骼朝向改成 Mixamo 的样子。
+  动作也一样：虚幻骨架的动作 FBX 先 `gf ue-anim`，包里只有 .uasset 先 `gf ue-export`（见 19）。
+  不做这步，动作会躺倒或胳膊下垂。看 `gf look`：两臂水平，身上没有撕裂。
+
+做新的（每步一两分钟，全程绝对路径）：
 
 ```bash
 S=/mnt/ai/game-factory-data/staging
@@ -132,6 +144,8 @@ gf look $S/shooter_guns/shotgun2.glb /tmp/look.png   # 看图：枪托在前就�
 # 2. 人：Rigify 绑好的人物 .blend -> Mixamo 骨骼的轻模型（权重用原作者的）
 gf rigify-mixamo 人物_Rigged.blend $S/shooter_chars/新人.glb
 gf look $S/shooter_chars/新人.glb /tmp/look.png
+#    虚幻骨架的人（比如 Unity 包里做出来的，见 19）：
+gf ue-mixamo /mnt/ai/apps/asset-library/ready/chars/soldier_modern_b05.glb $S/shooter_chars/新人.glb
 # 3. 看过没问题，放进资产库（许可如实写，见 19）
 gf assets add $S/shooter_guns/shotgun2.glb --kind gun --name shotgun_5 --license bought --source "PBR Weapons Pack Low Poly via gf gun-prep" --tag shotgun --set length_m=1.0
 gf assets add $S/shooter_chars/新人.glb --kind char --name scifi_新名字 --license bought --source "包名 via gf rigify-mixamo" --tag soldier

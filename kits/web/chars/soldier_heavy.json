@@ -1,6 +1,6 @@
 {
  "name": "soldier_heavy",
- "model": "lib:chars/scifi_justin.glb",
+ "model": "lib:chars/soldier_modern_b11_plain_mixamo.glb",
  "height": 1.86,
  "faces": 16000,
  "hold": "gun",
