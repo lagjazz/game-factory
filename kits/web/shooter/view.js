@@ -14,7 +14,7 @@ import { feel } from "./feel.js";
 import { makeGunFx } from "./gunfx.js";
 import { FUSE, MUZZLE } from "./sim.js";
 import { makeSoldiers } from "./soldiers.js";
-import { loadTroops } from "./troops.js";
+import { loadTroops, makeTroop } from "./troops.js";
 
 const PITCH = THREE.MathUtils.degToRad(58);
 const FOV = 38;
@@ -24,6 +24,8 @@ const LASER = { us: new THREE.Color(0.2, 2.6, 1.4), them: new THREE.Color(3.2, 0
 const TRACE = { us: new THREE.Color(5, 3.4, 1.2), them: new THREE.Color(5.5, 1.3, 0.45) }; // tracer rounds, ours yellow, theirs red
 const DOT = new THREE.Color(6, 0.35, 0.2); // where our laser lands
 const BEAM = 3; // metres of laser out of the muzzle, unless the gun says otherwise (a sniper's runs far)
+const BEAM_WIDTH = 0.009; // a thread of light: the bloom makes it look thicker than it is
+const TRACER = 0.5; // metres of light per bullet: a short streak, a run of them shows the burst
 
 export async function createView(stage, game, sim, env, say = () => {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false, depth: false });
@@ -61,7 +63,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game: { waves: [0] }, ground, backdrop, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
   say("Vehicles and soldiers");
   const units = makeUnits(scene, await loadUnits("./assets/units/", dressWith(weathered)));
-  const soldiers = makeSoldiers(scene, await loadTroops(game));
+  const troops = await loadTroops(game);
+  const soldiers = makeSoldiers(scene, troops);
 
   // ---- cover: concrete barriers (low) and walls (high), one box each ----
   const concrete = weathered(new THREE.MeshStandardMaterial({ color: 0xa9a39a, roughness: 0.92 }), { camo: false });
@@ -193,8 +196,48 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     for (const f of callbacks) f(dt);
   });
 
+  /** Before play: every shader built and every texture on the card, so the first grenade, blast or kind of soldier
+   * does not freeze the game while the browser makes them. Everything hidden is shown for one frame, under the
+   * loading screen, one soldier of each kind and each gun included. */
+  async function warm() {
+    const extra = Object.values(troops.kits).map((kit) => makeTroop(scene, kit, troops.guns, {}));
+    // each vehicle the level has: its meshes are made the first time one is drawn
+    units.begin();
+    for (const d of Object.values(game.units)) if (d.vehicle) units.add(d.model ?? "tank", { x: 0, y: 0, yaw: 0 });
+    units.end();
+    const guns = Object.values(troops.guns).filter((g) => !g.parent);
+    for (const g of guns) scene.add(g);
+    // show it all; the game loop runs while we wait and hides things again, so show it again before the frame
+    const show = () => {
+      const hidden = [];
+      const counts = [];
+      const culled = []; // out of the camera's view things are skipped, and so would their shaders be
+      scene.traverse((o) => {
+        if (!o.visible) (hidden.push(o), (o.visible = true));
+        if (o.isInstancedMesh && o.count === 0) (counts.push(o), (o.count = 1));
+        if (o.frustumCulled) (culled.push(o), (o.frustumCulled = false));
+      });
+      return () => {
+        for (const o of hidden) o.visible = false;
+        for (const o of counts) o.count = 0;
+        for (const o of culled) o.frustumCulled = true;
+      };
+    };
+    const unshow = show();
+    await renderer.compileAsync(scene, camera);
+    unshow();
+    const hide = show();
+    scene.traverse((o) => {
+      for (const m of [o.material].flat()) if (m) for (const t of Object.values(m)) if (t?.isTexture) renderer.initTexture(t);
+    });
+    composer.render(0.016); // shadows, sprites and the screen passes too, in the same tick as show()
+    hide();
+    for (const g of guns) scene.remove(g);
+    for (const t of extra) t.remove();
+  }
+
   return {
-    renderer, camera, scene,
+    renderer, camera, scene, warm,
     onFrame: (f) => callbacks.push(f),
     toScreen(x, y, z = 0) {
       const p = new THREE.Vector3(x, lift(x, y) + z, -y).project(camera);
@@ -275,10 +318,11 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       const pw = sim.weaponOf(p);
       if (p.alive && pw?.laser) {
         const l = sim.laser(p);
-        const [a, b] = [at3(l.from), at3(l.to)];
+        const b = at3(l.to);
+        const a = soldiers.muzzle(p, new THREE.Vector3()) ?? at3(l.from); // out of the gun in its hands
         const reach = typeof pw.laser === "number" ? pw.laser : BEAM;
         const end = a.distanceTo(b) > reach ? v.subVectors(b, a).setLength(reach).add(a).clone() : b;
-        line(lasers, n++, a, end, 0.02, LASER.us);
+        line(lasers, n++, a, end, BEAM_WIDTH, LASER.us);
         dots.setMatrixAt(nd, m4.compose(b, q.identity(), v2.setScalar(0.085)));
         dots.setColorAt(nd++, DOT);
       }
@@ -305,7 +349,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       n = 0;
       for (const b of sim.bullets) {
         if (n >= 400) break;
-        const tail = Math.min(b.w.splash ? 0.8 : 4, Math.hypot(b.x - b.from[0], b.y - b.from[1]));
+        const tail = Math.min(b.w.splash ? 0.8 : TRACER, Math.hypot(b.x - b.from[0], b.y - b.from[1]));
         const sp = Math.hypot(b.vx, b.vy) || 1;
         const end = at3([b.x, b.y, b.z]);
         line(traces, n++, at3([b.x - (b.vx / sp) * tail, b.y - (b.vy / sp) * tail, b.z - (b.vz / sp) * tail]), end, b.w.splash ? 0.12 : (b.w.damage ?? 0) > 40 ? 0.07 : 0.05, TRACE[b.side]);

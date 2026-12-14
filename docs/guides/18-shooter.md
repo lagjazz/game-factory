@@ -184,3 +184,21 @@ gf sfx-carve <解压后的包目录> kits/web/specs/shooter_carve.json
 | `holding D did not walk the player` | 玩家出生点被围住了，挪开 |
 | `… fps …; needs 45` | 废墟太多，减几座 |
 | `the game never finished loading` | 先跑 `gf web-build $P` 看哪里出错 |
+| `the first grenade built N new shaders while playing` | 有东西第一次出现时才编着色器，Windows 浏览器会卡一两秒：在 `shooter/view.js` 的 `warm()` 里让它开局就出现一次 |
+| `the first grenade froze the game for … ms` | 同上，或者第一次用到时做了很重的事（建模型、解码），挪到加载时 |
+
+## 不卡顿：加载时预热（改 kit 代码的人看）
+
+浏览器第一次画某种东西（新材质、新贴图、Sprite、带骨骼的人）时要编着色器、传贴图。Linux 上很快，Windows 的 Chrome 要几百毫秒，
+玩家看到的就是"第一次开枪 / 第一次扔手雷 / 坦克出来时卡一下"。所以：
+
+- `view.warm()` 在加载画面里跑：把隐藏的东西都显示、每种兵（`troops.kits`）和每把枪各放一个、每种载具画一次，
+  `compileAsync` 编着色器，`initTexture` 传贴图，关掉视锥裁剪画一帧，再全部恢复。`main.js` 在 `loading.done()` 前 `await view.warm()`。
+- 新加一种效果、模型或材质：它必须开局就在场景里（隐藏也行），不能第一次用时才 `new`；否则 `gf web-check` 报上面那条。
+- 援兵一次来很多：`soldiers.js` 每帧最多新建 `NEW_PER_FRAME`（3）个真人士兵，其余顺延。
+- 排查办法：门禁里的 `grenadeNewShaders`、`grenadeFrameMs`；要看整局，记录 `renderer.info.programs` 有没有在游戏中变多。
+
+## 激光和曳光弹（`shooter/view.js` 顶上的常数）
+
+- 玩家激光从手里那把枪的枪口出来（`troops.js` 的 `tipOf`：枪模型沿 +Y 最远那几厘米的中点），宽 `BEAM_WIDTH`（0.9 厘米），长度看武器的 `laser`。
+- 曳光弹每颗是 `TRACER`（0.5 米）长的一段光；火箭弹 0.8 米。

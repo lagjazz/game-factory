@@ -164,6 +164,8 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     view.draw(dt, { throwAt: running && !bot ? input.throwing() : null });
     hud.update(sim, view, input.mouse, dt);
   });
+  loading.say("Warming up");
+  await view.warm(); // every shader and texture ready now, not at the first grenade
   Object.assign(gf, { sim, view, clock: 0, ready: true });
   loading.done();
   const help = "WASD move   Mouse aim   Left button fire   Right button hold: aim a grenade, release: throw\nStop behind low cover and you crouch in it. C crouches anywhere, or stands you up in cover (crouched you are slower and hard to see)   Space roll\nR reload   1-4 / Q change gun (guns lie in cases on the way: walk over one)   F send your squad where you point (F near you: follow)   Wheel zoom   P pause\n\nRead the enemy by how he stands: upright with his gun low, looking about, he has not seen you. A yellow ? means he is getting suspicious; a red ! means you are found and he is calling his friends: he crouches, raises his gun and keeps his eyes on you.";

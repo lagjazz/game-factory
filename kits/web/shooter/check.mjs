@@ -14,9 +14,11 @@ const notes = [];
 const game = JSON.parse(readFileSync(join(project, "public/assets/game.json"), "utf8"));
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const LONGEST = 900; // seconds a computer game may last
+let FUSE = 2.5; // seconds a grenade burns, read from sim.js
 
 async function playHeadless() {
-  const { Shooter } = await load("sim.js");
+  const { Shooter, FUSE: fuse } = await load("sim.js");
+  FUSE = fuse;
   const { playerBot } = await load("ai.js");
   const play = (skill, seed) => {
     const s = new Shooter(game, seed);
@@ -103,12 +105,31 @@ async function playInBrowser(longest) {
     await shot(a, "firing");
     await a.mouse.up();
     if (!(await a.evaluate(() => __gf.sim.stats.shots))) problems.push("holding the left button fired nothing");
+    // the first grenade must not freeze the game (a shader or texture made only when first needed)
+    await a.evaluate(() => {
+      window.__programs = __gf.view.renderer.info.programs.length;
+      window.__worst = 0;
+      let t = performance.now();
+      const tick = () => {
+        const n = performance.now();
+        window.__worst = Math.max(window.__worst, n - t);
+        t = n;
+        if (!window.__stopWorst) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
     await a.mouse.down({ button: "right" });
     await a.waitForTimeout(400);
     await shot(a, "grenade_aim");
     await a.mouse.up({ button: "right" });
     await a.waitForTimeout(200);
     if (!(await a.evaluate(() => __gf.sim.stats.grenades))) problems.push("holding and letting go of the right button threw no grenade");
+    await a.waitForTimeout(FUSE * 1000 + 600); // until it has burst
+    out.grenadeFrameMs = Math.round(await a.evaluate(() => ((window.__stopWorst = true), window.__worst)));
+    // a shader built mid-game costs little here but can stop a Windows browser for a second: none may be new
+    out.grenadeNewShaders = await a.evaluate(() => __gf.view.renderer.info.programs.length - window.__programs);
+    if (out.grenadeFrameMs > 250) problems.push(`the first grenade froze the game for ${out.grenadeFrameMs} ms (most frames take 17)`);
+    if (out.grenadeNewShaders > 0) problems.push(`the first grenade built ${out.grenadeNewShaders} new shaders while playing: warm them up at load (view.warm)`);
     await a.keyboard.press("KeyF");
     await a.waitForTimeout(200);
     if (!(await a.evaluate(() => __gf.sim.order))) problems.push("F did not send the squad where the mouse points");

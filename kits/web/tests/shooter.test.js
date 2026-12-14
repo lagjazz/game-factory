@@ -222,3 +222,19 @@ describe("a foe who lost sight of you", () => {
     expect(Math.max(...seen.slice(-180)) - Math.min(...seen.slice(-180))).toBeGreaterThan(0.5); // the gaze sweeps
   });
 });
+
+describe("the muzzle of a gun model", () => {
+  it("is the middle of the barrel's far end, not the middle of the gun", async () => {
+    const THREE = await import("three");
+    const { tipOf } = await import("../shooter/troops.js");
+    const gun = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.6, 0.2).translate(0, 0.3, -0.05)); // stock and magazine hang low
+    const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.4, 0.02).translate(0, 0.8, 0.04)); // the barrel runs on top
+    gun.add(body, barrel);
+    gun.position.set(5, 5, 5); // where the gun stands does not matter: the muzzle is in its own frame
+    const tip = tipOf(gun);
+    expect(tip.y).toBeCloseTo(1, 3);
+    expect(tip.z).toBeCloseTo(0.04, 3);
+    expect(tipOf(gun)).toBe(tip); // worked out once
+  });
+});

@@ -5,6 +5,8 @@ import { feel } from "./feel.js";
 import { weathered } from "../td/units.js";
 import { makeTroop } from "./troops.js";
 
+const NEW_PER_FRAME = 3; // real soldiers made in one frame at most: each is a copy of a rigged body
+
 const LOOK = {
   player: { cloth: 0x5d6a74, armour: 0x8a949c, visor: new THREE.Color(0.2, 2.2, 2.6) },
   us: { cloth: 0x59604a, armour: 0x7c8268, visor: new THREE.Color(0.2, 1.8, 1.2) },
@@ -48,15 +50,29 @@ export function makeSoldiers(scene, troops = { kits: {}, guns: {} }) {
     return { g, hips, chest, legL, legR, gun, fall: 0 };
   }
   return {
+    /** Where u's bullets leave its gun, in the world: into out; null if u is not drawn yet. */
+    muzzle(u, out) {
+      const t = real.get(u.id);
+      if (t) return t.muzzle(out);
+      const s = parts.get(u.id);
+      if (!s) return null;
+      s.gun.updateWorldMatrix(true, false);
+      return s.gun.localToWorld(out.set(0.85, 0, 0));
+    },
     draw(sim, dt, lift) {
       const seen = new Set();
+      let made = 0;
       for (const u of sim.units) {
         if (u.def.vehicle) continue;
         seen.add(u.id);
         const kit = troops.kits[u.def.char];
         if (kit) {
           let t = real.get(u.id);
-          if (!t) real.set(u.id, (t = makeTroop(scene, kit, troops.guns, u)));
+          if (!t) {
+            if (made >= NEW_PER_FRAME) continue; // a wave of reinforcements comes in over a few frames, not in one hitch
+            made += 1;
+            real.set(u.id, (t = makeTroop(scene, kit, troops.guns, u)));
+          }
           t.draw(sim, dt, lift);
           continue;
         }

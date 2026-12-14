@@ -22,6 +22,28 @@ export async function loadTroops(game, base = "./assets/") {
 }
 
 /** One soldier on the field. u: the sim's unit. */
+const TIPS = new WeakMap(); // a gun model -> its muzzle, in the model's own frame
+/** The muzzle of a gun model held with its barrel along +Y (gf gun-prep): the middle of its farthest few centimetres. */
+export function tipOf(gun) {
+  const key = gun.userData.tipOf ?? gun;
+  if (TIPS.has(key)) return TIPS.get(key);
+  const pts = [];
+  const p = new THREE.Vector3();
+  gun.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(gun.matrixWorld).invert();
+  gun.traverse((o) => {
+    const pos = o.isMesh && o.geometry.attributes.position;
+    if (!pos) return;
+    const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+    for (let i = 0; i < pos.count; i += 1) pts.push(p.fromBufferAttribute(pos, i).applyMatrix4(m).toArray());
+  });
+  const far = Math.max(...pts.map((q) => q[1]), 0);
+  const near = pts.filter((q) => q[1] > far - 0.03);
+  const tip = near.length ? new THREE.Vector3(near.reduce((a, q) => a + q[0], 0) / near.length, far, near.reduce((a, q) => a + q[2], 0) / near.length) : new THREE.Vector3(0, 0.5, 0);
+  TIPS.set(key, tip);
+  return tip;
+}
+
 export function makeTroop(scene, kit, guns, u) {
   const g = new THREE.Group();
   const body = clone(kit.scene);
@@ -68,11 +90,20 @@ export function makeTroop(scene, kit, guns, u) {
     if (!baked || name === held) return;
     held = name;
     holder.clear();
-    holder.add(guns[name] ? guns[name].clone() : baked);
+    const model = guns[name] ? guns[name].clone() : baked;
+    if (guns[name]) model.userData.tipOf = guns[name]; // every copy of a gun shares one muzzle
+    holder.add(model);
   }
 
   return {
     g,
+    /** Where the bullets leave the gun in its hands, in the world: into out. Null without a gun. */
+    muzzle(out) {
+      const gun = holder.children[0];
+      if (!gun) return null;
+      holder.updateWorldMatrix(true, false);
+      return holder.localToWorld(out.copy(tipOf(gun)));
+    },
     draw(sim, dt, lift) {
       const st = sim.stance(u);
       const speed = Math.hypot(u.vx, u.vy);
