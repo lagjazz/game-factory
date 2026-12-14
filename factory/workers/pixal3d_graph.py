@@ -3,7 +3,8 @@
 Pixal3D cannot run through Trellis2MeshWithVoxelCascadeGenerator: its denoisers take the picture's
 pixels projected into 3D (moge_camera_config), so the stages are separate nodes, wired as in the
 node pack's example_workflows/MeshWithTexturing_Pixal3D.json. Values are that workflow's, except
-smoothing is off so walls keep hard edges.
+smoothing is off so walls keep hard edges, and there is no quad remesh (this machine's cumesh has no
+remesh_narrow_band_dc_quad).
 """
 from __future__ import annotations
 
@@ -48,10 +49,7 @@ def pixal3d_graph(image_name: str, prefix: str, seed: int = 42, resolution: int 
             "from_resolution": ["13", 1], "resolution": 1024, **_stage("texture", 12, 1.0, 0.0, 3.0, 0.6, 0.9), **_GUIDE}},
         "15": {"class_type": "Trellis2DecodeLatents", "inputs": {
             "pipeline": ["14", 1], "shape_slat": ["13", 0], "texture_slat": ["14", 0], "resolution": ["13", 1], "use_tiled_decoder": True}},
-        "16": {"class_type": "Trellis2RemeshWithQuad", "inputs": {
-            "mesh": ["15", 0], "remesh_band": 1.0, "remesh_project": 0.0, "dual_contouring_resolution": "Auto",
-            "remove_floaters": True, "remove_inner_faces": True}},
-        "17": {"class_type": "Trellis2SimplifyMesh", "inputs": {"mesh": ["16", 0], "target_face_num": int(faces), "method": "Cumesh"}},
+        "17": {"class_type": "Trellis2SimplifyMesh", "inputs": {"mesh": ["15", 0], "target_face_num": int(faces), "method": "Cumesh"}},
         "18": {"class_type": "Trellis2FillHolesWithMeshlib", "inputs": {"mesh": ["17", 0]}},
         "19": {"class_type": "Trellis2PostProcess2", "inputs": {
             "mesh": ["18", 0], "fill_holes": False, "fix_normals": False, "fix_face_orientation": False,

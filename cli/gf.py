@@ -188,12 +188,13 @@ def critic_cmd(image_png: Path, desc: str, mode: str):
 )
 @click.option("--seed", type=int, default=42)
 @click.option("--views", type=click.Path(exists=True, file_okay=False, path_type=Path), help="hunyuan_mv: folder with front/left/back/right.png from gf views")
-def gen3d_cmd(ref_image: Path, dst_glb: Path, kind: str, generator: str, seed: int, views: Path | None):
+@click.option("--octree", type=click.Choice(["256", "384", "512", "768", "1024"]), default="512", help="hunyuan_mv: shape detail (higher = finer, slower)")
+def gen3d_cmd(ref_image: Path, dst_glb: Path, kind: str, generator: str, seed: int, views: Path | None, octree: str):
     """Generate a 3D GLB from a concept image using category-routed local engines."""
     chosen = recommend_generator(kind) if generator == "auto" else generator
     console.print(f"[cyan]Routing kind={kind} -> generator={chosen}[/cyan]")
     try:
-        res = generate_3d_from_image(ref_image, dst_glb, kind=kind, generator=generator, seed=seed, views=views)
+        res = generate_3d_from_image(ref_image, dst_glb, kind=kind, generator=generator, seed=seed, views=views, octree=int(octree))
     except (ValueError, FileNotFoundError) as e:
         raise click.ClickException(str(e)) from e
     console.print_json(json.dumps(res, indent=2))

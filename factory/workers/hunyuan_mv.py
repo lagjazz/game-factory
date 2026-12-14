@@ -64,7 +64,9 @@ def shape_graph(names: dict[str, str], prefix: str, seed: int = 42, octree: int 
         "pipeline": ["1", 0], "guidance_scale": 5.5, "steps": 30, "seed": int(seed), **cut}}
     g["61"] = {"class_type": "Hy3DVAEDecode", "inputs": {
         "vae": ["1", 1], "latents": ["60", 0], "box_v": 1.01, "octree_resolution": int(octree),
-        "num_chunks": 32000, "mc_level": 0.0, "mc_algo": "mc"}}
+        "num_chunks": 32000, "mc_level": 0.0, "mc_algo": "mc",
+        # A plain 1024 grid needs more than 24 GB; FlashVDM decodes only near the surface.
+        "enable_flash_vdm": octree > 512, "force_offload": octree > 512}}
     g["62"] = {"class_type": "Hy3DPostprocessMesh", "inputs": {
         "trimesh": ["61", 0], "remove_floaters": True, "remove_degenerate_faces": True,
         "reduce_faces": True, "max_facenum": int(faces), "smooth_normals": False}}
@@ -106,7 +108,7 @@ def _newest(prefix: str) -> Path:
     return Path(found[-1])
 
 
-def run_hunyuan_mv(views_dir: Path, dst_glb: Path, work_dir: Path, seed: int = 42) -> dict:
+def run_hunyuan_mv(views_dir: Path, dst_glb: Path, work_dir: Path, seed: int = 42, octree: int = 512) -> dict:
     """views_dir/{front,left,back,right}.png -> dst_glb (shape kept beside it as *_shape.glb)."""
     t0 = time.time()
     views = views_in(views_dir)
@@ -116,7 +118,7 @@ def run_hunyuan_mv(views_dir: Path, dst_glb: Path, work_dir: Path, seed: int = 4
             sq = square(path, work_dir / f"{view}_{side}.png", side)
             names[view] = comfy.upload_image(str(sq), f"gf_mv_{dst_glb.stem}_{view}_{side}.png")
     tag = f"gf_gen/{dst_glb.stem}_s{seed}"
-    comfy.run(shape_graph(small, f"{tag}_shape", seed), timeout=1800, label="hunyuan_mv shape")
+    comfy.run(shape_graph(small, f"{tag}_shape", seed, octree=octree), timeout=1800, label="hunyuan_mv shape")
     shape = dst_glb.with_name(f"{dst_glb.stem}_shape.glb")
     dst_glb.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(_newest(f"{tag}_shape"), shape)
@@ -124,6 +126,7 @@ def run_hunyuan_mv(views_dir: Path, dst_glb: Path, work_dir: Path, seed: int = 4
     shutil.copy2(_newest(f"{tag}_tex"), dst_glb)
     return {
         "generator": "hunyuan_mv",
+        "octree": octree,
         "license_tier": "tencent_community",
         "elapsed_s": round(time.time() - t0, 2),
         "output": str(dst_glb),

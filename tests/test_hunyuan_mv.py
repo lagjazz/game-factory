@@ -43,3 +43,9 @@ def test_the_texture_graph_batches_four_views():
     _links_resolve(g)
     assert g["11"]["inputs"]["max_views"] == 4
     assert g["10"]["inputs"]["glb_path"] == "/m.glb"
+
+
+def test_fine_shapes_decode_near_the_surface_only():
+    names = {v: f"{v}.png" for v in hm.VIEWS}
+    assert hm.shape_graph(names, "x", octree=1024)["61"]["inputs"]["enable_flash_vdm"] is True
+    assert hm.shape_graph(names, "x", octree=512)["61"]["inputs"]["enable_flash_vdm"] is False

@@ -347,6 +347,7 @@ def generate_3d_from_image(
     seed: int = 42,
     work_dir: Path | None = None,
     views: Path | None = None,
+    octree: int = 512,
 ) -> dict:
     """Unified entry point: routes by asset category and enforces GPU0 mutex lock."""
     gen = recommend_generator(kind) if generator == "auto" else generator
@@ -363,7 +364,7 @@ def generate_3d_from_image(
 
             if views is None:
                 raise ValueError("hunyuan_mv needs --views DIR with front/left/back/right.png (gf views)")
-            return run_hunyuan_mv(views, dst_glb, wd, seed=seed)
+            return run_hunyuan_mv(views, dst_glb, wd, seed=seed, octree=octree)
         if gen in TRELLIS_ROUTES:
             return _run_trellis2_1024(ref_image, dst_glb, wd, seed=seed, generator=gen)
         raise ValueError(f"Unsupported generator: {gen}")
