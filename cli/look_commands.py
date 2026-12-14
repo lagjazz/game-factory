@@ -76,4 +76,27 @@ def concepts_cmd(listing: Path, out_dir: Path, seeds: str, prefix: str, mode: st
     click.echo(str(sheet(made, out_dir / "sheet.png", columns=2 * len(numbers))))
 
 
-COMMANDS = [look_cmd, sheet_cmd, concepts_cmd]
+@click.command("views")
+@click.argument("ref", type=FILE)
+@click.argument("out_dir", type=click.Path(file_okay=False, path_type=Path))
+@click.option("--view", "views", multiple=True, default=("left", "back", "right"), show_default=True, help="front front_right right back_right back back_left left front_left; repeat")
+@click.option("--elevation", default="eye-level shot", show_default=True, help="low-angle shot, eye-level shot, elevated shot, high-angle shot")
+@click.option("--distance", default="wide shot", show_default=True, help="close-up, medium shot, wide shot")
+@click.option("--seed", default=7, show_default=True)
+@click.option("--steps", default=8, show_default=True)
+def views_cmd(ref: Path, out_dir: Path, views: tuple[str, ...], elevation: str, distance: str, seed: int, steps: int):
+    """The object in REF seen from other sides (GPU0): OUT_DIR/{view}.png plus sheet.png, for multi-view 3D.
+
+    Qwen-Image-Edit-2511 turns the camera with the multiple-angles LoRA. Look at the sheet: every view must
+    show the same object (same windows, same damage) or the 3D model will be a mix of two.
+    """
+    from factory.workers.views_worker import make_views
+
+    try:
+        made = make_views(ref, out_dir, list(views), elevation, distance, seed, steps)
+    except ValueError as e:
+        raise click.ClickException(str(e)) from e
+    click.echo(str(sheet([out_dir / "reference.png", *map(Path, made.values())], out_dir / "sheet.png", columns=len(made) + 1)))
+
+
+COMMANDS = [look_cmd, sheet_cmd, concepts_cmd, views_cmd]
