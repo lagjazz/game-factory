@@ -1,0 +1,14 @@
+{"seed": 3, "size": [-70, -54, 70, 54],
+ "rows": [
+  [{"type": "street", "length": 18},
+   {"type": "checkpoint", "length": 34, "fight": {"trooper": 3}, "pickup": "shotgun"},
+   {"type": "street", "length": 18},
+   {"type": "street", "length": 28, "fight": {"trooper": 2}, "name": "Ambush"}],
+  [{"type": "street", "length": 16},
+   {"type": "street", "length": 26, "fight": {"trooper": 3}, "name": "Crossroads"},
+   {"type": "street", "length": 16, "pickup": "sniper"},
+   {"type": "square", "length": 44, "fight": {"trooper": 4, "heavy": 1}, "later": {"count": 2}}],
+  [{"type": "street", "length": 18, "pickup": "launcher"},
+   {"type": "street", "length": 24, "fight": {"trooper": 2, "heavy": 1}, "name": "Barricade"},
+   {"type": "street", "length": 16},
+   {"type": "yard", "length": 44, "fight": {"tank": 1, "trooper": 2}, "cars": 3, "supply": true}]]}

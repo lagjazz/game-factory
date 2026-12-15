@@ -44,3 +44,18 @@ def test_join_names_what_differs(tmp_path):
     b = _project(tmp_path, "town", weapons=weapons)
     run = CliRunner().invoke(web_join, [str(tmp_path / "c"), str(a), str(b)])
     assert run.exit_code != 0 and "weapons differ" in run.output
+
+
+def test_the_gate_gets_more_time_for_each_level(tmp_path, monkeypatch):
+    from cli import web_commands
+
+    (tmp_path / "game.json").write_text(json.dumps({"kind": "shooter", "fights": [{}, {}], "levels": [{}, {"fights": [{}] * 6}]}))
+    (tmp_path / "src/shooter").mkdir(parents=True)
+    seen = {}
+
+    class Done:
+        returncode, stdout, stderr = 0, '{"ok": true}', ""
+
+    monkeypatch.setattr(web_commands.subprocess, "run", lambda cmd, **k: seen.update(k) or Done())
+    web_commands.run_check(tmp_path, tmp_path / "shots")
+    assert seen["timeout"] == 900 * 3 + 150 * (2 + 2 + 6)  # level 2 keeps level 1's fights

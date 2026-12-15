@@ -237,10 +237,11 @@ export function makeNav(solids, r = 0.45) {
     };
     const [gi, gj] = g;
     let found = false;
-    for (let n = 0; heap.length && n < w * h; n++) {
+    for (let n = 0; heap.length && n < w * h; ) {
       const [, k] = pop();
-      if (closed[k]) continue;
+      if (closed[k]) continue; // a stale entry: does not count against the search
       closed[k] = 1;
+      n++;
       if (k === goal) {
         found = true;
         break;

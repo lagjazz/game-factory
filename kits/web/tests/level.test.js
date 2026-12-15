@@ -123,3 +123,12 @@ describe("dressing", () => {
     for (const [a, b, c, d] of town.backdrop) expect(a >= x1 || c <= x0 || b >= y1 || d <= y0).toBe(true);
   });
 });
+
+describe("cars and houses", () => {
+  it("a car never leaves a gap to a house wall too narrow to walk through", async () => {
+    const { pinches } = await import("../shooter/level/town.js");
+    const out = { buildings: [{ walls: [[0, 0, 10, 0, "wall"]] }] };
+    expect(pinches(out, 2, 1.5, 6, 1.5)).toBe(true); // 1.5 m from the wall: 0.6 m left beside it
+    expect(pinches(out, 2, 3, 6, 3)).toBe(false); // 3 m: room to walk round
+  });
+});

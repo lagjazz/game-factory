@@ -4,6 +4,7 @@
 // map.cover segments, the floors and streets are map.town, so the game and the checks read the same thing.
 // Do not edit to make one level: change level.json. See docs/guides/20-level-layout.md.
 import { seeded } from "../../core/sim.js";
+import { segDistance } from "../map.js";
 
 import { CROSS, LANE, ROAD, STREET } from "./sizes.js";
 import { dressTown } from "./dress.js";
@@ -209,12 +210,25 @@ function parked(x0, x1, sy, n, rnd, out, keepOut = [], wrecks = false) {
     const side = rnd() < 0.5 ? -1 : 1;
     const y = sy + side * (ROAD - 1.1);
     if (out.cars.some(([cx, cy]) => Math.abs(cx - x) < 7 && Math.abs(cy - y) < 3) || keepOut.some(([a, b]) => x > a - 3 && x < b + 3)) continue;
+    if (out.buildings.some((b) => b.doors.some(([dx, dy]) => Math.abs(dx - x) < 3.6 && Math.abs(dy - y) < 3.2))) continue; // never in front of a door
     const turn = wrecks ? (rnd() < 0.5 ? 1 : -1) * (0.4 + rnd() * 0.8) : rnd() < 0.35 ? (rnd() - 0.5) * 0.6 : 0;
     const [dx, dy] = [Math.cos(turn) * 2.1, Math.sin(turn) * 2.1];
+    if (pinches(out, x - dx, y - dy, x + dx, y + dy)) continue;
     out.cars.push([x, y, turn]);
     out.cover.push([x - dx, y - dy, x + dx, y + dy, "car"].map((v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v)));
     k++;
   }
+}
+
+/** A car (centre line a-b, 1.8 m wide) that would leave less than a body's width (1.5 m) to a house wall:
+ * a soldier cannot get through, but the way-finding grid would think so. Touching a wall is no better. */
+export function pinches(out, ax, ay, bx, by) {
+  const CLEAR = 0.9 + 1.5;
+  for (let t = 0; t <= 1; t += 0.25) {
+    const [x, y] = [ax + (bx - ax) * t, ay + (by - ay) * t];
+    for (const b of out.buildings) for (const [wx0, wy0, wx1, wy1] of b.walls) if (segDistance(wx0, wy0, wx1, wy1, x, y).d < CLEAR) return true;
+  }
+  return false;
 }
 
 /** Sandbags round a gun pit open to the east: three low walls. */
@@ -302,7 +316,7 @@ export function makeTown(brief) {
   const room = Math.max(0, Math.min(5, (Y1 - Y0) / 2 - STREET - LANE - 9)); // keep 9 m of block each side
   const out = { cover: [], rounds: [], buildings: [], cars: [], plazas: [], yards: [], gardens: [], streets: [], lanes: [], empty: [], pits: [], props: [] };
   for (const z of zones) {
-    z.sy = round2(z.street ?? (rnd() - 0.5) * 2 * room);
+    z.sy = round2(z.street ?? (Y0 + Y1) / 2 + (rnd() - 0.5) * 2 * room); // about the middle of the map (of a route's row)
     const west = z.index === 0 ? z.x0 + 1 : z.x0 + CROSS; // the end blocks keep off the edge of the map
     const east = z.index === zones.length - 1 ? z.x1 - 1 : z.x1 - CROSS;
     const north = [west, z.sy + STREET, east, Y1 - LANE].map(round2);

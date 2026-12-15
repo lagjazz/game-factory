@@ -45,15 +45,20 @@ export function countRoutes(solids, a, b, ways = []) {
 }
 
 function fightReport(game, f, solids, spots, units) {
-  const [x0] = f.zone;
+  // dir: 1 when the player comes at the fight from the west, -1 from the east (a route's second row)
+  const { dir = 1 } = f;
+  const [x0, , x1] = f.zone;
+  const near = dir > 0 ? x0 : x1; // the end the player comes in by
+  const band = (s) => f.band === undefined || (s.y > f.band[0] && s.y < f.band[1]);
   const foot = f.groups.filter((g) => !units[g.unit]?.vehicle).map((g) => g.at);
   const all = f.groups.map((g) => g.at);
-  const firstX = Math.min(...all.map((p) => p[0]));
-  const inCover = foot.length ? foot.filter((p) => spots.some((s) => s.nx > 0.5 && Math.hypot(s.x - p[0], s.y - p[1]) < 0.8)).length / foot.length : 1;
-  const mine = spots.filter((s) => s.nx < -0.5 && s.x > x0 - 10 && s.x < firstX - 4 && all.some((p) => Math.hypot(s.x - p[0], s.y - p[1]) < 25));
+  const firstX = dir > 0 ? Math.min(...all.map((p) => p[0])) : Math.max(...all.map((p) => p[0]));
+  const inCover = foot.length ? foot.filter((p) => spots.some((s) => s.nx * dir > 0.5 && Math.hypot(s.x - p[0], s.y - p[1]) < 0.8)).length / foot.length : 1;
+  const mine = spots.filter((s) => band(s) && s.nx * dir < -0.5 && (s.x - near) * dir > -10 && (firstX - s.x) * dir > 4 && all.some((p) => Math.hypot(s.x - p[0], s.y - p[1]) < 25));
   const gap = mine.length ? Math.min(...mine.map((s) => Math.min(...all.map((p) => Math.hypot(s.x - p[0], s.y - p[1]))))) : Infinity;
   // the ways in are counted from 12 m back up the street: how one can come at the fight, not the last steps
-  const entry = pushOut(solids, Math.max(game.map.size[0] + 1, x0 - 12), f.before ?? f.street ?? game.player.at[1], R + 0.2);
+  const [X0, , X1] = game.map.size;
+  const entry = pushOut(solids, Math.min(X1 - 1, Math.max(X0 + 1, near - 12 * dir)), f.before ?? f.street ?? game.player.at[1], R + 0.2);
   const mid = all.reduce((s, p) => [s[0] + p[0] / all.length, s[1] + p[1] / all.length], [0, 0]);
   const target = all.reduce((best, p) => (dist(p, mid) < dist(best, mid) ? p : best), all[0]);
   const ways = [];
@@ -78,8 +83,13 @@ export function scoreMap(game) {
   for (const [i, a] of (game.pickups ?? []).entries()) reach(a.at, `pickups[${i}] (${a.weapon})`);
   const fights = game.fights.map((f, i) => {
     const zones = game.map.town?.zones ?? [];
-    const at = zones.findIndex(([a, b]) => f.zone[0] >= a - 0.5 && f.zone[0] < b);
-    const r = fightReport(game, { ...f, street: zones[at]?.[2], before: zones[at - 1]?.[2] }, solids, spots, units);
+    // a zone is [x0, x1, street y, type] and, in a route, [..., dir, band y0, band y1]
+    const cy = (f.zone[1] + f.zone[3]) / 2;
+    const at = zones.findIndex(([a, b, , , , y0, y1]) => f.zone[0] >= a - 0.5 && f.zone[0] < b && (y0 === undefined || (cy > y0 && cy < y1)));
+    const z = zones[at] ?? [];
+    const prev = zones[at - 1];
+    const before = prev && prev[5] === z[5] ? prev[2] : undefined; // the zone before it in the same row
+    const r = fightReport(game, { ...f, street: z[2], before, dir: z[4] ?? 1, band: z[5] === undefined ? undefined : [z[5], z[6]] }, solids, spots, units);
     const where = `fights[${i}] "${f.name}"`;
     for (const g of f.groups) if (!units[g.unit]?.vehicle) reach(g.at, `${where}: ${g.unit}`);
     if (r.playerCover < RULES.playerCover) problems.push(`${where}: only ${r.playerCover} cover spots facing the enemy on the way in (want ${RULES.playerCover}+): add low cover or a house west of the enemy`);

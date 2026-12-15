@@ -18,7 +18,7 @@ const COUNT = levelCount(whole);
 let game = levelOf(whole, 1); // the level being checked now
 let level = 1;
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
-const LONGEST = 900; // seconds a computer game may last
+const longest = (g) => Math.max(900, 250 * g.fights.length); // seconds a computer game may last: a long route has many fights
 let FUSE = 2.5; // seconds a grenade burns, read from sim.js
 
 async function playHeadless() {
@@ -29,7 +29,7 @@ async function playHeadless() {
     const s = new Shooter(game, seed);
     const cleared = {};
     let low = s.player.hp;
-    while (!s.result && s.time < LONGEST) {
+    while (!s.result && s.time < longest(game)) {
       for (const e of s.step(playerBot(s, { skill }))) if (e.type === "fight" && !e.on) cleared[e.fight.name] = Math.round(s.time);
       low = Math.min(low, s.player.hp);
     }

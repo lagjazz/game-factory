@@ -6,17 +6,27 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from
 import { join } from "node:path";
 import { makeTown } from "./town.js";
 import { placeFights } from "./fights.js";
+import { makeRoute } from "./route.js";
 import { scoreMap } from "./score.js";
 import { planSvg } from "./plan.js";
 
 const [cmd, project, out] = process.argv.slice(2);
 const read = (f) => JSON.parse(readFileSync(join(project, f), "utf8"));
+// a brief with "rows" is a winding route (route.js); with "zones", one street
+const build = (brief, units) => {
+  if (brief.rows) {
+    const { town, made } = makeRoute(brief, units);
+    return { town, made };
+  }
+  const town = makeTown(brief);
+  const { nav, ...made } = placeFights(brief, town, units);
+  return { town, made };
+};
 const game = read("game.json");
 
 if (cmd === "make") {
   const brief = read("level.json");
-  const town = makeTown(brief);
-  const { nav, ...made } = placeFights(brief, town, game.units);
+  const { town, made } = build(brief, game.units);
   if (!existsSync(join(project, "game.before-level.json"))) copyFileSync(join(project, "game.json"), join(project, "game.before-level.json"));
   const next = { ...game, ...made };
   writeFileSync(join(project, "game.json"), JSON.stringify(next, null, 2) + "\n");
@@ -35,7 +45,7 @@ if (cmd === "make") {
   const results = [];
   for (let seed = 1; seed <= n; seed++) {
     const b = { ...brief, seed };
-    const { nav, ...made } = placeFights(b, makeTown(b), game.units);
+    const { made } = build(b, game.units);
     const r = scoreMap({ ...game, ...made });
     results.push({ seed, ok: r.ok, problems: r.problems });
   }

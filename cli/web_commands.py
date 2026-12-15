@@ -89,9 +89,13 @@ def _node(project: Path, part: str, args: list[str], timeout: int = 900) -> dict
 
 def run_check(project: Path, shots: Path, quick: bool = False) -> dict:
     spec = project / "game.json"
-    kind = json.loads(spec.read_text(encoding="utf-8")).get("kind") if spec.is_file() else None
+    game = json.loads(spec.read_text(encoding="utf-8")) if spec.is_file() else {}
+    kind = game.get("kind")
     part = {"td": "td/check.mjs", "shooter": "shooter/check.mjs"}.get(kind, "check.mjs")
-    return _node(project, part, [str(project), str(shots), *(["quick"] if quick else [])])
+    # a shooter's gate plays every level, and a long route's games last longer
+    levels = [game, *game.get("levels", [])] if kind == "shooter" else [game]
+    fights = sum(len(level.get("fights", game.get("fights", []))) for level in levels)
+    return _node(project, part, [str(project), str(shots), *(["quick"] if quick else [])], timeout=900 * len(levels) + 150 * fights)
 
 
 def stale_dist(project: Path) -> Path | None:

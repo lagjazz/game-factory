@@ -213,3 +213,15 @@ def test_build_gives_each_level_its_own_ground_and_light(tmp_path, monkeypatch):
     web_game.build_game(project)
     assert envs == [(EXAMPLE["map"].get("theme", "field"), EXAMPLE.get("lighting", "dusk"), "0"), ("city", "night", "1")]
     assert len(kits) == 1  # a level has a town: the kit is made
+
+
+def test_a_winding_route_may_be_tall_but_not_endless():
+    def tall(h):
+        def change(g):
+            x0, _, x1, _ = g["map"]["size"]
+            g["map"]["size"] = [x0, -h / 2, x1, h / 2]
+        return change
+    game = copy.deepcopy(EXAMPLE)
+    tall(108)(game)
+    web_shooter.validate(game)  # three rows of street, stacked
+    _bad(tall(200), "16 to 150 m high")

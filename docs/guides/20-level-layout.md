@@ -41,7 +41,7 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 ```
 
 **`size`**：地图范围，单位米。
-- 写法是 `[西, 南, 东, 北]`，宽 40–180 米，高 16–44 米。
+- 写法是 `[西, 南, 东, 北]`，宽 40–180 米；一条街高 16–44 米，弯曲路线（下面的 `rows`）高到 150 米。
 - 高度用 44 米，这样街道两边各有 9 米以上的房子。
 
 **`zones`**：从西（玩家出生处）到东（出口）依次排开。
@@ -74,6 +74,30 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 **排法的规矩**：
 - **两段交战之间隔一段 `street`**，否则一段的枪声会把另一段的敌人引来。检查要求两段的敌人相距 20 米以上。
 - 每段交战前面会自动放一个补给箱。
+
+## 弯曲路线：几条街来回折（`rows`）
+
+一条直街的地图到处都是通路，几分钟就走完。同样大小的地图，把 `zones` 换成 `rows`，就变成一条来回折的必经路线，一路上是一场接一场的小仗：
+
+```json
+{"seed": 3, "size": [-80, -56, 80, 56],
+ "rows": [
+  [{"type": "street", "length": 16}, {"type": "checkpoint", "length": 34, "fight": {"trooper": 4}, "pickup": "shotgun"}, {"type": "street", "length": 16}, {"type": "street", "length": 28, "fight": {"trooper": 3}, "name": "Ambush"}],
+  [{"type": "street", "length": 14, "supply": true}, {"type": "street", "length": 26, "fight": {"trooper": 3}, "name": "Crossroads"}, {"type": "street", "length": 16, "pickup": "sniper"}, {"type": "square", "length": 44, "fight": {"trooper": 4, "heavy": 1}, "later": {"count": 2}}],
+  [{"type": "street", "length": 16, "pickup": "launcher", "supply": true}, {"type": "street", "length": 26, "fight": {"trooper": 2}, "name": "Barricade"}, {"type": "street", "length": 14, "supply": true}, {"type": "square", "length": 44, "fight": {"tank": 1, "trooper": 2}, "name": "Market", "supply": true}]]}
+```
+
+- 每一行（`rows` 里的一项）就是一条街，写法和 `zones` 完全一样（类型、`fight`、`pickup`……）。
+- 第 1 行在最南边，从西往东；第 2 行在它北边，从东往西；第 3 行再从西往东。玩家从左下角出发，出口在最后一行的尽头。
+- 两行之间是一排关死的平房（8 米宽，两边是高墙），只有一头留着 9 米宽的拐弯街口。所以只能沿着整条蛇形路线走。
+- 每行的后巷在横街口用铁丝网封住一边：后巷还能用来绕到敌人侧面，但不能绕过整段路。
+- 地图高度：每行至少 32 米，加上行间 8 米。3 行用 112 米高（`size` 高可到 150 米），宽 140–180 米。
+- 每行里两场仗之间也要隔一段 `street`；相邻两行的仗程序会隔开（行间那排房子），`gf level-seeds` 换种子应该全部通过。
+- 敌人默认朝着这一行玩家进来的方向看。
+- 一条路线连打六场，血会一路掉：每行开头放一个 `"supply": true`，最后一场前再放一个。
+- 最后一场有坦克，用 `square` 不用 `yard`：一行里的 yard 是一条 40 米的光秃走廊，坦克从头打到尾；广场有树、纪念碑可以躲。
+- 例子（Old Town 弯曲版，`ashfall-route`）：22 个敌人、六场仗，电脑玩家赢一局约 10 分钟，是一条直街版本的两倍长。
+- 代码：`kits/web/shooter/level/route.js`（每行用一条街的生成器在自己的坐标里做，往西走的行左右镜像）。
 
 ## 房子：建筑合同（以后换真模型照这个做）
 
@@ -187,6 +211,7 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 | `kits/web/shooter/level/plan.js` | 俯视图 |
 | `kits/web/shooter/townview.js` | 街道、铺装、车、道具、远景（同一种外观的合并成一个网格）；墙切开的着色器 `cutaway` |
 | `kits/web/shooter/cutplan.js` | 哪栋房子切开、切多少 |
+| `kits/web/shooter/level/route.js` | 弯曲路线：几行街上下叠起来、来回折，行间关死，拐弯处留口 |
 | `kits/web/shooter/props.js` | 精细道具模型（`assets/props`，表在 `kits/web/specs/shooter_props.json`）套在掩体和道具上；没有模型的种类照旧画简单形状（见 18） |
 | `kits/web/shooter/sight.js`、`fog.js` | 玩家看得见、打得到的范围，和画面上的明暗 |
 | `kits/web/shooter/townkit.js` | 房子：扫描材质的墙、塌下来的墙顶、放 Blender 构件 |

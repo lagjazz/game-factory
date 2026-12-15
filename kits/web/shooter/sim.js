@@ -2,7 +2,7 @@
 // Every soldier (the player too) is moved by the same intent: {mx, my, ax, ay, fire, crouch, grenade, reload, roll, order}.
 // Do not edit: change game.json instead.
 import { seeded } from "../core/sim.js";
-import { LOW, blockedAt, coverSpots, crossAt, makeNav, pushOut, segDistance, solidsOf, THICK } from "./map.js";
+import { LOW, blockedAt, coverSpots, crossAt, makeNav, pushOut, segDistance, solidsOf, THICK, walkable } from "./map.js";
 import { think } from "./ai.js";
 import { hearBlast, hearCalls, spot } from "./sense.js";
 
@@ -34,7 +34,8 @@ export class Shooter {
     this.rnd = seeded(seed);
     this.solids = solidsOf(game.map);
     this.nav = makeNav(this.solids, R);
-    this.spots = coverSpots(this.solids, R);
+    const reach = this.nav.region(...game.player.at);
+    this.spots = coverSpots(this.solids, R).filter((p) => reach(p.x, p.y)); // not the far side of a wall round a closed block
     this.units = [];
     this.bullets = [];
     this.grenades = [];
@@ -93,7 +94,9 @@ export class Shooter {
     const out = [];
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + this.rnd();
-      const d = n > 1 ? (g.spread ?? 2.5) * (0.5 + this.rnd() * 0.5) : 0;
+      let d = n > 1 ? (g.spread ?? 2.5) * (0.5 + this.rnd() * 0.5) : 0;
+      // never past a wall from the group's spot: closer in until one could walk there
+      while (d > 0 && !walkable(this.solids, at[0], at[1], at[0] + Math.cos(a) * d, at[1] + Math.sin(a) * d, R)) d = d > 0.5 ? d - 0.5 : 0;
       const u = this.spawn(g.unit, "them", [at[0] + Math.cos(a) * d, at[1] + Math.sin(a) * d], fight);
       u.home = [u.x, u.y];
       u.patrol = g.patrol ? [[u.x, u.y], ...g.patrol.map(([x, y]) => [x + (u.x - at[0]), y + (u.y - at[1])])] : null;

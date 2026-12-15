@@ -284,3 +284,24 @@ describe("the muzzle of a gun model", () => {
     expect(tipOf(gun)).toBe(tip); // worked out once
   });
 });
+
+describe("a group spread out", () => {
+  it("never puts a soldier on the far side of a wall from where the group stands", () => {
+    // a long high wall 1 m north of the group: spread 2.5 m, some would land behind it
+    const g = game({ map: { cover: [[-15, 6, 15, 6, "high"]] } });
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = new Shooter(g, seed);
+      const out = s.spawnGroup({ unit: "foe", count: 6, spread: 2.5 }, null, [5, 5]);
+      for (const u of out) expect(u.y).toBeLessThan(6);
+    }
+  });
+});
+
+describe("cover spots", () => {
+  it("leaves out the inside of a closed box: no one can get there", () => {
+    const box = [[2, 2, 8, 2, "high"], [8, 2, 8, 8, "high"], [8, 8, 2, 8, "high"], [2, 8, 2, 2, "high"]];
+    const s = new Shooter(game({ map: { size: [-20, -10, 20, 10], cover: box } }), 1);
+    expect(s.spots.some((p) => p.x > 2.3 && p.x < 7.7 && p.y > 2.3 && p.y < 7.7)).toBe(false);
+    expect(s.spots.some((p) => p.y < 2)).toBe(true); // the outside faces still count
+  });
+});

@@ -82,8 +82,8 @@ def _check_map(m: Any) -> None:
     if not (isinstance(size, list) and len(size) == 4):
         raise ShooterSpecError("map.size must be [left, bottom, right, top] in metres")
     x0, y0, x1, y1 = size
-    if not 40 <= x1 - x0 <= 180 or not 16 <= y1 - y0 <= 44:
-        raise ShooterSpecError(f"map.size {size}: 40 to 180 m wide and 16 to 44 m high (a long street seen from above)")
+    if not 40 <= x1 - x0 <= 180 or not 16 <= y1 - y0 <= 150:
+        raise ShooterSpecError(f"map.size {size}: 40 to 180 m wide and 16 to 150 m high (a long street, or a winding route of rows, seen from above)")
     if m.get("cell", 2) != 2:
         raise ShooterSpecError("map.cell is always 2")
     for name, road in (m["roads"] or {}).items():
