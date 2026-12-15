@@ -44,6 +44,14 @@ THEMES: dict[str, dict[str, Any]] = {
         "paint": {"green": 0, "dirt": 0.85, "road": [0.6, 0.6, 0.64], "nature": 0.25},  # dark asphalt on pale dust
         "ruins": True,
     },
+    "coast": {  # coastal beachhead: sandy shore, sea cliffs, seawall concrete roads, landing barriers & Sweethome ocean
+        "ground": {"grass": ("coast_sand_rocks_02", 3.4), "dirt": ("aerial_beach_01", 3.0), "road": ("gravel_concrete_03", 2.8), "burnt": ("burned_ground_01", 2.6), "rock": ("rock_face_03", 4.2)},
+        "models": {
+            "tree": ["tree_small_02"], "big": ["island_tree_01", "island_tree_02"], "dead": ["dead_tree_trunk", "tree_stump_01"], "grass": ["grass_medium_01"], "shrub": ["shrub_01", "shrub_04"], "rock": ["rock_moss_set_01"],
+            "junk": ["concrete_road_barrier", "concrete_road_barrier_02", "barrel_03", "wooden_military_crate", "old_tyre"],
+        },
+        "paint": {"green": 0, "dirt": 0.88, "road": [0.76, 0.75, 0.72], "nature": 0.55},
+    },
 }
 
 

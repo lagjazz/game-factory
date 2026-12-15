@@ -203,9 +203,10 @@ export async function buildScenery(scene, renderer, sim, env, mobile, { props = 
   floor.position.set(mid[0], 0, -mid[1]);
   floor.receiveShadow = true;
   scene.add(floor);
-  const river = buildWater(scene, land.river);
-  const walls = buildWalls(scene, box, height);
-  const falls = buildFalls(scene, land.river, box, WATER);
+  const isCoast = map.theme === "coast";
+  const river = buildWater(scene, land.river, { slab: box, height, isCoast });
+  const walls = isCoast ? null : buildWalls(scene, box, height);
+  const falls = isCoast ? { update() {} } : buildFalls(scene, land.river, box, WATER);
   buildBridges(scene, land.bridges);
 
   // two roads may end at the same post

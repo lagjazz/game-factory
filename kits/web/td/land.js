@@ -5,6 +5,7 @@ import { seeded } from "../core/sim.js";
 import { natural, rounded } from "./route.js";
 import { RIVER_HALF } from "./sim.js";
 import { weathered } from "./units.js";
+import { buildSweethomeWater } from "./ocean.js";
 
 // the battlefield is a slab of earth floating in the dark, cut off on every side (as in Cinderwatch):
 // metres of land around the field on the sides, in front (towards the camera) and behind
@@ -122,7 +123,15 @@ export function shapeLand(map, n) {
     const rolling = ((fbm(n, x * 0.07 + 30, y * 0.07) - 0.5) * 1.8 + (fbm(n, x * 0.16 + 3, y * 0.16) - 0.5) * 0.5) * smooth(3, 8, w) * (map.flat ? smooth(0, 6, outside(x, y)) : 1); // swells and dips, even in the field (a town is flat)
     const ragged = w + (fbm(n, x * 0.18 + 7, y * 0.18) - 0.5) * 2.2; // banks are not ruler-straight
     const cut = BED * smooth(RIVER_HALF + BANK, RIVER_HALF - 0.5, ragged);
-    return cliff + knolls(x, y) + rolling - cut;
+    let h = cliff + knolls(x, y) + rolling - cut;
+    // Coastal peninsula: taper outer sea edges smoothly below WATER (-0.8) into a natural sandy/rocky seabed
+    if (map.theme === "coast") {
+      const roadKeep = smooth(3.6, 1.4, lineDistance(roads, x, y)); // keep coastal approach roads above tide
+      const coastOut = Math.hypot(Math.max(x0 - x, x - x1, 0), Math.max(y0 - y, 0)) + (fbm(n, x * 0.15 + 19, y * 0.15) - 0.5) * 2.4;
+      const seaDrop = 3.2 * smooth(1.6, 5.8, coastOut) * (1 - roadKeep * 0.92);
+      h -= seaDrop;
+    }
+    return h;
   };
   const bridges = river ? findBridges(roads, river, height) : [];
   const groundAt = (x, y) => {
@@ -184,49 +193,15 @@ function rippleMap() {
   return t;
 }
 
-// the water: a ribbon along the river, a little wider than the bed so it meets the banks
-export function buildWater(scene, river) {
-  if (!river) return { update() {} };
-  const pts = [];
-  for (let i = 0; i + 1 < river.length; i++) {
-    const [a, b] = [river[i], river[i + 1]];
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    for (let d = 0; d < len; d += 1) pts.push([a[0] + ((b[0] - a[0]) * d) / len, a[1] + ((b[1] - a[1]) * d) / len]);
-  }
-  pts.push(river.at(-1));
-  const half = RIVER_HALF + BANK; // wider than the water line: the banks hide its edges
-  const pos = [];
-  const uv = [];
-  const index = [];
-  let run = 0;
-  pts.forEach((p, i) => {
-    const q = pts[Math.min(i + 1, pts.length - 1)];
-    const o = pts[Math.max(i - 1, 0)];
-    const [dx, dy] = [q[0] - o[0], q[1] - o[1]];
-    const l = Math.hypot(dx, dy) || 1;
-    const [nx, ny] = [-dy / l, dx / l];
-    if (i) run += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
-    for (const s of [-1, 1]) {
-      pos.push(p[0] + nx * half * s, WATER, -(p[1] + ny * half * s));
-      uv.push(run / 6, (s + 1) * 0.5 * ((half * 2) / 6));
-    }
-    if (i) index.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1); // facing up
+// Sweethome-grade water: animated Gerstner waves, Beer-Lambert depth absorption, Fresnel sky reflection & Voronoi surf foam
+export function buildWater(scene, river, opts = {}) {
+  return buildSweethomeWater(scene, {
+    river,
+    slab: opts.slab,
+    height: opts.height,
+    waterY: WATER,
+    isCoast: Boolean(opts.isCoast),
   });
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(index);
-  geo.computeVertexNormals();
-  const ripples = rippleMap();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x1e6f58 /* emerald */, roughness: 0.26, metalness: 0.05, normalMap: ripples, normalScale: new THREE.Vector2(0.3, 0.3), transparent: true, opacity: 0.9, envMapIntensity: 1.2 });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-  return {
-    update(dt) {
-      ripples.offset.x -= dt * 0.05; // the river flows from its first point to its last
-    },
-  };
 }
 
 // concrete spans with railings and two piers
