@@ -311,7 +311,7 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null, models
 }
 
 // cover drawn as a model: kind -> [model kind, how it is fitted, height, depth]
-const FIT = { car: ["car", "keep", 1.45, 1.9], rubble: ["rubble", "box", 1.0, 1.5], planter: ["planter", "keep", 0.75, 1.0], crate: ["crate", "keep", 0.8, 0.9], sandbag: ["sandbag", "run", 0.9, 0.7], wire: ["wire", "run", 0.9, 0.9] };
+const FIT = { car: ["car", "keep", 1.45, 1.9], rubble: ["rubble", "box", 1.0, 1.5], planter: ["planter", "box", 0.75, 1.0], crate: ["crate", "box", 0.8, 0.9], sandbag: ["sandbag", "run", 0.9, 0.7], wire: ["wire", "run", 0.9, 0.9] };
 
 /** Puts a model over a piece of cover when there is one for its kind; false leaves it to the simple shapes. */
 function fitted(models, kind, ax, ay, bx, by, lift, rnd) {

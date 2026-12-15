@@ -8,7 +8,7 @@ import click
 
 from factory.workers.image2d_worker import generate_2d_asset
 from factory.workers.look_worker import look, sheet
-from factory.workers import tree_worker
+from factory.workers import prop_prep, tree_worker
 
 FILE = click.Path(exists=True, dir_okay=False, path_type=Path)
 OUT = click.Path(dir_okay=False, path_type=Path)
@@ -115,4 +115,17 @@ def tree_cmd(out: Path, preset: str, changes: str, seed: int, preview: Path | No
     click.echo(json.dumps({"out": str(out), **stats}))
 
 
-COMMANDS = [look_cmd, tree_cmd, sheet_cmd, concepts_cmd, views_cmd]
+@click.command("prop-prep")
+@click.argument("src", type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.argument("dst", type=click.Path(dir_okay=False, path_type=Path))
+@click.option("--tris", type=int, default=8000, show_default=True, help="Triangles to keep (a car 12000, a drum 3000)")
+@click.option("--texture", type=int, default=1024, show_default=True)
+def prop_prep_cmd(src: Path, dst: Path, tris: int, texture: int):
+    """A model from gf gen3d (100k+ triangles, 30 MB) -> a game prop: fewer triangles, webp textures. Then gf look it."""
+    try:
+        click.echo(json.dumps(prop_prep.prep(src, dst, tris, texture)))
+    except (ValueError, RuntimeError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
+COMMANDS = [look_cmd, tree_cmd, prop_prep_cmd, sheet_cmd, concepts_cmd, views_cmd]

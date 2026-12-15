@@ -127,9 +127,10 @@ WASD 走，鼠标瞄准，左键开火，右键按住瞄准手雷、松开扔出
 
 ```bash
 gf concepts 清单.txt 概念图/ --seeds 11,23 --prefix "isolated game asset, plain light grey background, even light,"
-gf gen3d 概念图/wrecked_car_23.png 车.glb --kind static_prop
-gf look 车.glb 车_look.png            # 缺块？贴图在？
-gf assets add 车.glb --kind prop --name wrecked_car_1 --license ai-made --source "gf concepts + gf gen3d" --tag car --tag wreck
+gf gen3d 概念图/wrecked_car_23.png 车_原始.glb --kind static_prop     # 约 3 分钟，12 万面、30 MB
+gf prop-prep 车_原始.glb 车.glb --tris 14000   # 减面、贴图压成 1024 webp：车 14000，沙袋瓦砾 8000，箱子 6000，油桶 3000
+gf look 车.glb 车_look.png            # 缺块？贴图在？减面后还像不像？
+gf assets add 车.glb --kind prop --name wrecked_car_1 --license ai-made --source "gf concepts + gf gen3d + gf prop-prep" --tag car --tag wreck
 ```
 
 树用 `gf tree` 长（见 03），不用图生 3D。

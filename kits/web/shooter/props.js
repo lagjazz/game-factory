@@ -9,14 +9,12 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
-/** The longest side a segment piece (barrier, sandbags, wire) is tiled at: a 6 m run is three barriers, not one stretched. */
-export const TILE = { barrier: 2.0, sandbag: 1.6, wire: 2.4 };
-
-/** Places for a run of cover from a to b: copies tiled along it, each stretched a little to fit. */
+/** Places for a run of cover from a to b (barriers, sandbags, wire): copies at the model's own length for that
+ * height, tiled along it and stretched a little to fit: a 6 m run is three barriers, not one stretched. */
 export function alongSegment(kind, ax, ay, bx, by, size, height, depth) {
   const len = Math.hypot(bx - ax, by - ay);
   const yaw = Math.atan2(by - ay, bx - ax);
-  const n = Math.max(1, Math.round(len / (TILE[kind] ?? size[0])));
+  const n = Math.max(1, Math.round(len / ((size[0] * height) / size[1])));
   const each = len / n;
   const out = [];
   for (let i = 0; i < n; i++) {
@@ -48,15 +46,26 @@ export async function loadProps(dir) {
   const kinds = {};
   await Promise.all(
     Object.entries(table).map(async ([kind, files]) => {
-      kinds[kind] = await Promise.all(files.map(async (f) => template((await loader.loadAsync(`${dir}${f}`)).scene)));
+      kinds[kind] = await Promise.all(files.map(async (f) => template((await loader.loadAsync(`${dir}${f}`)).scene, FLAT.has(kind))));
     }),
   );
   return new Props(kinds);
 }
 
+// kinds that lie flat: a model standing on its edge is laid down (its thinnest side up)
+const FLAT = new Set(["case"]);
+
 /** A model's parts with the model stood up: on the ground, centred, long side along x. */
-function template(root) {
+function template(root, flat = false) {
   root.updateMatrixWorld(true);
+  if (flat) {
+    const s0 = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
+    if (s0.y > Math.min(s0.x, s0.z)) {
+      const axis = s0.x >= s0.z ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1); // roll about the long side
+      root.applyMatrix4(new THREE.Matrix4().makeRotationAxis(axis, Math.PI / 2));
+      root.updateMatrixWorld(true);
+    }
+  }
   const box = new THREE.Box3().setFromObject(root);
   const size = box.getSize(new THREE.Vector3());
   const centre = box.getCenter(new THREE.Vector3());

@@ -35,6 +35,8 @@ gf gen3d --kind hero_prop 概念图目录/walker_23.png walker.glb   # 一次一
 gf look walker.glb walker_look.png                               # 正面、右、后、左、顶五个方向
 ```
 
+**放进游戏的道具先减面**：`gf prop-prep 原始.glb 道具.glb --tris 8000`（图生 3D 出来有十几万面、几十 MB；减到几千面、贴图 1024 webp，几百 KB，看起来几乎一样）。
+
 **每个生成或转换过的模型都要 `gf look` 看一遍**：有没有缺块、贴图在不在（全白 = 贴图丢了）、正面是不是朝 -y（第一格是正面）、打印的 `size` 米数和 `tris` 对不对。几张图要并排比较就用 `gf sheet 输出.png 图1.png 图2.png ...`。
 
 `gf asset-qa` 必须 PASS。它检查：
