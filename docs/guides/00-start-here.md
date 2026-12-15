@@ -11,7 +11,8 @@
 | **2D、2.5D、浏览器 3D 游戏** | **13** | `gf web-new`、`gf web-check` |
 | **塔防游戏** | **17** | `gf web-new --kind td` |
 | **俯视小队射击（掩体对枪、手雷、坦克）** | **18** | `gf web-new --kind shooter` |
-| **射击游戏的地图：街道、可进的房子、交战布置** | **20** | `gf level-make`、`gf level-check` |
+| **射击游戏的地图：街道、可进的房子、交战布置、弯曲路线** | **20** | `gf level-make`、`gf level-check` |
+| 手写的老射击地图换上精细道具和布景 | 18 | `gf map-dress` |
 | **找现成的人物、枪、刀剑、声音（先找再做）** | **19** | `gf assets search` |
 | 新建 UE 游戏项目 | 02 | `gf ue5-new` |
 | 旧项目换到现在的引擎 | 02 | `gf ue5-upgrade` |

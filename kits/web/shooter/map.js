@@ -70,6 +70,7 @@ export function solidsOf(map) {
     ...(map.ruins ?? []).map(([x, y, r]) => ({ x, y, r: r * RUIN_FILL })),
     ...(map.woods ?? []).map(([x, y, r]) => ({ x, y, r: r * 0.75 })),
     ...(map.rocks ?? []).map(([x, y, r]) => ({ x, y, r })),
+    ...(map.town ? [] : (map.props ?? []).filter((p) => p.r).map(({ at: [x, y], r }) => ({ x, y, r }))), // scenery on a hand-made map (gf map-dress)
   ];
   return { walls, rounds, size: map.size };
 }

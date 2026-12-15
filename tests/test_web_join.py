@@ -59,3 +59,15 @@ def test_the_gate_gets_more_time_for_each_level(tmp_path, monkeypatch):
     monkeypatch.setattr(web_commands.subprocess, "run", lambda cmd, **k: seen.update(k) or Done())
     web_commands.run_check(tmp_path, tmp_path / "shots")
     assert seen["timeout"] == 900 * 3 + 150 * (2 + 2 + 6)  # level 2 keeps level 1's fights
+
+
+def test_map_dress_runs_the_level_tool_and_keeps_the_old_game(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+    from cli import web_commands
+
+    (tmp_path / "game.json").write_text(json.dumps({"kind": "shooter"}))
+    ran = []
+    monkeypatch.setattr(web_commands, "_level", lambda p, args: ran.append(args) or {"ok": True, "cover": {"car": 4}, "props": 12})
+    result = CliRunner().invoke(web_commands.map_dress, [str(tmp_path)])
+    assert result.exit_code == 0, result.output
+    assert ran == [["dress", str(tmp_path.resolve())]]

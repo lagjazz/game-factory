@@ -208,9 +208,14 @@ function bar(ax, ay, bx, by, height, width, lift, base = 0) {
 }
 
 /** Add the town to the scene; returns the meshes (one per look). */
+/** A hand-made map has no town, only its scenery (gf map-dress): tanks are drawn as rounds, the rest as props. */
+function looseTown(map) {
+  const props = map.props ?? [];
+  return { props: props.filter((p) => p.kind !== "tank"), rounds: props.filter((p) => p.kind === "tank").map(({ at: [x, y], r }) => [x, y, r, "tank"]) };
+}
+
 export function buildTown(scene, map, lift, dress = (m) => m, kit = null, models = null) {
-  const t = map.town;
-  if (!t) return [];
+  const t = map.town ?? looseTown(map); // typed cover (cars, sandbags...) and scenery are drawn here on any map
   const occ = occludersOf(map);
   const parts = Object.fromEntries(Object.keys(LOOK).map((k) => [k, []]));
   const rnd = seeded(7);

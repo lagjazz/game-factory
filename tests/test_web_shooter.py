@@ -225,3 +225,16 @@ def test_a_winding_route_may_be_tall_but_not_endless():
     tall(108)(game)
     web_shooter.validate(game)  # three rows of street, stacked
     _bad(tall(200), "16 to 150 m high")
+
+
+def test_a_hand_made_map_may_have_scenery_where_it_fits():
+    def props(*items):
+        def change(g):
+            g["map"]["props"] = list(items)
+        return change
+    game = copy.deepcopy(EXAMPLE)
+    props({"kind": "tree", "at": [0, -10], "r": 0.45, "size": 0.9}, {"kind": "barrel", "at": [5, -10.5], "r": 0.35}, {"kind": "tank", "at": [38, 9], "r": 1.6})(game)
+    web_shooter.validate(game)
+    _bad(props({"kind": "statue", "at": [0, -10], "r": 1}), "tree, barrel, tank")
+    _bad(props({"kind": "tree", "at": [999, 0], "r": 0.45}), r"map.props\[0\]")
+    _bad(props({"kind": "tank", "at": [38, 9], "r": 9}), r"map.props\[0\] r")

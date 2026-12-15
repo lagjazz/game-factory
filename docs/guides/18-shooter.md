@@ -135,6 +135,20 @@ gf assets add 车.glb --kind prop --name wrecked_car_1 --license ai-made --sourc
 
 树用 `gf tree` 长（见 03），不用图生 3D。
 
+### 老地图换装：`gf map-dress`
+
+手写的老地图（比如 Ashfall 第一关）掩体只写了矮（不写种类）和高两种，所以游戏里全是路障，路边也是空的。一条命令换装：
+
+```bash
+gf map-dress PROJECT       # 第一次运行把原来的留在 PROJECT/game.before-dress.json；再跑一次结果一样
+gf web-check PROJECT --quick
+```
+
+- 矮掩体按长短和位置换成：沙袋 1/4、废车 1/5（只放在 2.5 米以上的）、木箱 3/20（最短的）、瓦砾 3/20（离废墟最近的），剩下的还是路障。高度、厚度在模拟里都一样，**打法不变**，只是样子变了。
+- 在空地上摆实心的布景（`map.props`）：树 6 棵、油桶 4 组（两三个一组）、储油罐 2 个。离路 3 米以上、离掩体 2 米以上，也离出生点、补给、武器箱、敌人、出口都 3 米以上，先摆在地图边上。摆完检查每个要去的地方都还走得到，走不到就拿掉最后摆的。
+- 用 `gf level-make` 生成的城镇地图不用换装（本来就有）；对它运行会报错。
+- 代码：`kits/web/shooter/level/redress.js`。
+
 ## 单位 `units` 和武器 `weapons`
 
 照抄例子，只改数字。常用的：

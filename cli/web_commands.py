@@ -294,6 +294,21 @@ def level_check(project: Path):
 
 
 
+@click.command("map-dress")
+@click.argument("project", type=DIR)
+def map_dress(project: Path):
+    """A hand-made shooter map dressed like the towns: its low cover becomes sandbags, cars, crates and rubble (same
+    height, same fights) and trees, drums and tanks stand on open ground. The first run keeps game.before-dress.json."""
+    project = project.resolve()
+    try:
+        report = _level(project, ["dress", str(project)])
+    except USER_ERRORS as exc:
+        raise click.ClickException(str(exc)) from exc
+    _show(report)
+    if not report["ok"]:
+        raise SystemExit(1)
+
+
 @click.command("level-seeds")
 @click.argument("project", type=DIR)
 @click.option("--count", default=20, show_default=True, help="Try seeds 1 to COUNT")
@@ -309,4 +324,4 @@ def level_seeds(project: Path, count: int):
         raise SystemExit(1)
 
 
-COMMANDS = [web_new, web_join, web_char, web_build, web_check, web_serve, web_shot, td_waves, td_enemies, level_make, level_check, level_seeds]
+COMMANDS = [web_new, web_join, web_char, web_build, web_check, web_serve, web_shot, td_waves, td_enemies, level_make, level_check, level_seeds, map_dress]
