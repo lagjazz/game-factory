@@ -21,7 +21,7 @@ UNIT = ("name", "hp", "speed", "weapon", "weapons", "weapon2", "grenades", "skil
 WEAPON = ("name", "damage", "rate", "spread", "bloom", "recover", "range", "speed", "mag", "ammo", "reload", "pellets",
           "splash", "blast", "pierce", "laser", "model")
 FIGHT = ("name", "zone", "groups", "later")
-GROUP = ("unit", "at", "count", "spread", "patrol", "face")
+GROUP = ("unit", "at", "count", "spread", "patrol", "face", "room")  # room: true for a soldier placed inside a house (gf level-make)
 LATER = ("after", "from", "groups")
 SOUNDS = {  # recorded war sounds come from `gf sfx-carve` with kits/web/specs/shooter_carve.json
     "rifle": "war_rifle", "shotgun": "war_shotgun", "sniper": "war_sniper", "smg": "war_smg", "enemy": "war_carbine", "mg": "war_mg", "cannon": "war_cannon", "launcher": "missile_launch",

@@ -31,7 +31,8 @@ export class CutPlan {
         this.held[k] = on ? HOLD : Math.max(0, this.held[k] - dt);
         const target = this.held[k] > 0 ? 1 : 0;
         const l = this.levels[k];
-        this.levels[k] = target > l ? Math.min(1, l + EASE * dt) : Math.max(0, l - EASE * dt);
+        // towards the target and no further: at the target it stays put (easing "down" from 1 made walls bob)
+        this.levels[k] = target > l ? Math.min(target, l + EASE * dt) : Math.max(target, l - EASE * dt);
       }
     });
   }

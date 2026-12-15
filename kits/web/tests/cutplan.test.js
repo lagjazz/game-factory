@@ -15,6 +15,20 @@ describe("which buildings are cut open", () => {
     const plan = run(new CutPlan([house]), 0.5, { camera: cam(5, 4), player: { x: 5, y: 4 }, foes: [] });
     expect([...plan.level(0)]).toEqual([1, 1]);
   });
+  it("once down, the walls stay down, frame after frame, while one is inside (no bobbing)", () => {
+    const plan = run(new CutPlan([house]), 0.5, { camera: cam(5, 4), player: { x: 5, y: 4 }, foes: [] });
+    for (let i = 0; i < 31; i++) {
+      plan.step(1 / 60, { camera: cam(5 + i * 0.05, 4), player: { x: 5 + i * 0.05, y: 4 }, foes: [] });
+      expect([...plan.level(0)]).toEqual([1, 1]);
+    }
+  });
+  it("a house left whole stays whole, frame after frame", () => {
+    const plan = new CutPlan([house]);
+    for (let i = 0; i < 31; i++) {
+      plan.step(1 / 60, { camera: cam(5, -40), player: { x: 5, y: -40 }, foes: [] });
+      expect([...plan.level(0)]).toEqual([0, 0]);
+    }
+  });
   it("a house between the camera and the player, at once (a tenth of a second)", () => {
     const plan = run(new CutPlan([house]), 0.12, { camera: cam(5, 9.5), player: { x: 5, y: 9.5 }, foes: [] });
     expect(plan.level(0)[0]).toBe(1);

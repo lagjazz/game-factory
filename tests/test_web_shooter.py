@@ -238,3 +238,9 @@ def test_a_hand_made_map_may_have_scenery_where_it_fits():
     _bad(props({"kind": "statue", "at": [0, -10], "r": 1}), "tree, barrel, tank")
     _bad(props({"kind": "tree", "at": [999, 0], "r": 0.45}), r"map.props\[0\]")
     _bad(props({"kind": "tank", "at": [38, 9], "r": 9}), r"map.props\[0\] r")
+
+
+def test_a_soldier_may_be_marked_as_inside_a_house():
+    game = copy.deepcopy(EXAMPLE)
+    game["fights"][0]["groups"][0]["room"] = True
+    web_shooter.validate(game)

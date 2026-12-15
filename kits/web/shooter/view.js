@@ -81,6 +81,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   // what can hide the player: whole buildings and lone high walls, cut open by cutplan.js
   const occluders = occludersOf(game.map);
   const cuts = new CutPlan(occluders.list);
+  if (window.__gf) window.__gf.cuts = cuts; // for the browser checks: how far each building is cut, frame by frame
   for (const w of sim.solids.walls) {
     if (w.kind !== "low" && w.kind !== "high") continue; // a town's walls, sills, cars: townview.js
     const len = Math.hypot(w.bx - w.ax, w.by - w.ay);

@@ -132,3 +132,28 @@ describe("cars and houses", () => {
     expect(pinches(out, 2, 3, 6, 3)).toBe(false); // 3 m: room to walk round
   });
 });
+
+describe("soldiers in the rooms", () => {
+  it("rooms: N puts N more soldiers in the fight, each inside a different house of that stretch", async () => {
+    const { makeTown } = await import("../shooter/level/town.js");
+    const { placeFights } = await import("../shooter/level/fights.js");
+    const base = JSON.parse((await import("node:fs")).readFileSync(new URL("../specs/level.json", import.meta.url)));
+    const units = JSON.parse((await import("node:fs")).readFileSync(new URL("../specs/shooter.json", import.meta.url))).units;
+    const at = base.zones.findIndex((z) => z.fight && !Object.keys(z.fight).some((u) => units[u]?.vehicle));
+    const plain = placeFights(base, makeTown(base), units);
+    const brief = { ...base, zones: base.zones.map((z, i) => (i === at ? { ...z, rooms: 2 } : z)) };
+    const town = makeTown(brief);
+    const made = placeFights(brief, town, units);
+    const k = base.zones.slice(0, at).filter((z) => z.fight).length;
+    const count = (f) => f.groups.reduce((n, g) => n + (g.count ?? 1), 0);
+    expect(count(made.fights[k])).toBe(count(plain.fights[k]) + 2);
+    const indoors = made.fights[k].groups.filter((g) => g.room);
+    expect(indoors.length).toBe(2);
+    const houseOf = (p) => town.buildings.findIndex(({ foot: [x0, y0, x1, y1] }) => p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1);
+    const houses = indoors.map((g) => houseOf(g.at));
+    expect(houses.every((h) => h >= 0)).toBe(true);
+    expect(new Set(houses).size).toBe(2);
+    const [x0, , x1] = made.fights[k].zone;
+    for (const g of indoors) expect(g.at[0] > x0 - 1 && g.at[0] < x1 + 1).toBe(true);
+  });
+});

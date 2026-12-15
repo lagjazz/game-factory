@@ -59,9 +59,34 @@ function enemiesOf(z, ctx) {
   }
   // one walks the street, one looks away (east or along the street): a chance to creep up
   const foot = groups.filter((g) => !units[g.unit]?.vehicle);
+  groups.push(...inRooms(z, ctx));
   if (foot.length >= 2) foot[0].patrol = [[r1(Math.max(z.x0 + 3, foot[0].at[0] - 8)), r1(z.sy + (rnd() - 0.5) * ROAD)]];
   if (foot.length >= 3) foot[foot.length - 1].face = [0, 90, 270][Math.floor(rnd() * 3)];
   return groups;
+}
+
+/** rooms: N in the brief: N more soldiers, each in a different house of the zone, behind its wall or window on
+ *  the street side if there is a spot (else anywhere inside), so the houses have to be cleared too. */
+function inRooms(z, ctx) {
+  const { rnd, spots, taken, buildings } = ctx;
+  const n = z.rooms ?? 0;
+  if (!n) return [];
+  const within = ([x0, y0, x1, y1], s, pad = 0.2) => s.x > x0 + pad && s.x < x1 - pad && s.y > y0 + pad && s.y < y1 - pad;
+  // in the houses where the rest of the fight stands (past the first third): the way in keeps its cover
+  const from = z.x0 + (z.x1 - z.x0) * 0.35;
+  const houses = buildings.filter(({ foot: [x0, , x1] }) => x0 > from - 1 && (x0 + x1) / 2 < z.x1 - 1).sort(() => rnd() - 0.5);
+  const out = [];
+  for (const b of houses) {
+    if (out.length >= n) break;
+    const inside = spots.filter((s) => within(b.foot, s) && taken.every((o) => Math.hypot(o.x - s.x, o.y - s.y) >= APART));
+    // facing the street (towards the street's line) and the way the player comes, if any such spot
+    const toStreet = (s) => Math.sign(z.sy - s.y) === Math.sign(s.ny) || Math.abs(s.ny) < 0.5;
+    const pick = inside.filter((s) => s.nx > 0.5).sort(() => rnd() - 0.5)[0] ?? inside.filter(toStreet).sort(() => rnd() - 0.5)[0] ?? inside[0];
+    if (!pick) continue;
+    taken.push(pick);
+    out.push({ unit: z.roomUnit ?? "trooper", at: [r1(pick.x), r1(pick.y)], room: true });
+  }
+  return out;
 }
 
 /** fights, player, allies, exit, supplies and pickups for a town. */
@@ -83,7 +108,7 @@ export function placeFights(brief, town, units) {
   for (const z of town.zones) {
     if (z.pickup) pickups.push({ at: free(z.x0 + 4, z.sy + ROAD - 0.8).map(r1), weapon: z.pickup });
     if (!z.fight) continue;
-    const groups = enemiesOf(z, { rnd, spots, units, taken, free, walkable });
+    const groups = enemiesOf(z, { rnd, spots, units, taken, free, walkable, buildings: town.buildings });
     const fight = { name: z.name ?? z.type[0].toUpperCase() + z.type.slice(1), zone: [r1(z.x0), Y0, r1(z.x1), Y1], groups };
     if (z.later) fight.later = [{ after: z.later.after ?? 18, from: [r1(z.x1 - 2), r1(Y1 - LANE / 2)], groups: [{ unit: z.later.unit ?? "trooper", count: z.later.count ?? 2, at: [r1(z.x1 - 3), r1(Y1 - LANE / 2)] }] }];
     fights.push(fight);
