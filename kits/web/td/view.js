@@ -60,7 +60,7 @@ export async function createView(stage, game, first, env, say = () => {}) {
   scene.add(sun, sun.target);
   say("Smoke and fire");
   const fx = await makeEffects(scene, env, light, ground);
-  const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game, ground, backdrop, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
+  const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game, ground, backdrop, air: (env.paint ?? {}).mood, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
   say("Vehicles and soldiers");
   const units = makeUnits(scene, await loadUnits("./assets/units/", dressWith(weathered)));
 

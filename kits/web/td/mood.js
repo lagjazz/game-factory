@@ -87,7 +87,7 @@ export function roadLamps(roads, slab, groundAt, count = POSTS) {
 }
 const LAMPS = 64;
 
-export function makeMood({ scene, renderer, sun, lighting, game, ground, centre, backdrop }) {
+export function makeMood({ scene, renderer, sun, lighting, game, ground, centre, backdrop, air = {} }) {
   const names = ORDER[lighting] ?? ORDER.day;
   const fill = new THREE.HemisphereLight(0xffffff, 0x000000, 0);
   scene.add(fill);
@@ -138,7 +138,7 @@ export function makeMood({ scene, renderer, sun, lighting, game, ground, centre,
   });
 
   let t = timeOfWave(0, game.waves.length);
-  let look = blend(names, t);
+  let look = Object.assign(blend(names, t), air); // air: a theme's own light (a snowfield's cold pale hour), winning over the time-of-day table
   const m = new THREE.Matrix4();
 
   function apply() {
@@ -186,7 +186,7 @@ export function makeMood({ scene, renderer, sun, lighting, game, ground, centre,
       const goal = timeOfWave(sim.wave + (sim.rest !== null ? 1 : 0), game.waves.length);
       if (Math.abs(goal - t) > 1e-4) {
         t += Math.sign(goal - t) * Math.min(Math.abs(goal - t), dt * 0.05); // the sun sinks over a few seconds
-        look = blend(names, t);
+        look = Object.assign(blend(names, t), air);
         apply();
       }
       for (const s of pool) {

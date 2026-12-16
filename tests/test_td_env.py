@@ -104,6 +104,24 @@ def test_the_spec_checker_knows_every_theme():
     assert set(web_td.THEMES) == set(td_env.THEMES)
 
 
+def test_snow_paints_itself_white_and_says_so_to_the_kit(tmp_path, monkeypatch):
+    """A snow battlefield is painted like no other: never green, dusted with snow, and the kit gets data, not code, telling it to snow."""
+    picture = tmp_path / "p.png"
+    Image.new("RGB", (8, 8), (200, 210, 225)).save(picture)
+    (tmp_path / "x.hdr").write_bytes(b"hdr")
+    monkeypatch.setattr(td_env, "TILE", 8)
+    monkeypatch.setattr(td_env.poly, "download_texture_set", lambda asset, res: {"maps": {k: str(picture) for k in ("diff", "nor", "arm")}})
+    monkeypatch.setattr(td_env.poly, "download", lambda asset, res: {"file": str(tmp_path / "x.hdr")})
+    monkeypatch.setattr(td_env, "_models", lambda ids, out: [])
+    monkeypatch.setattr(td_env.flipbook_worker, "bake_all", lambda out: {})
+    env = td_env.build_td_env("snow", "day", tmp_path / "env")
+    assert env["paint"]["green"] == 0  # snow is never tinted grass-green
+    assert env["paint"]["frost"] > 0  # plants and rocks come dusted white
+    assert env["paint"]["snowfall"] > 0  # the kit reads this and animates falling snow
+    assert env["paint"]["air"]  # a pale cold haze, not the warm field one
+    assert "ruins" not in env
+
+
 def test_a_city_brings_its_ruined_houses(tmp_path, monkeypatch):
     picture = tmp_path / "p.png"
     Image.new("RGB", (8, 8), (90, 80, 70)).save(picture)

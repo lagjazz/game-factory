@@ -11,7 +11,7 @@ ENEMY_MODELS = ("soldier", "jeep", "technical", "mrap", "truck", "apc", "rocket_
                 "walker", "hover", "bomber", "siege")  # the last four lead waves as bosses
 WEAPONS = ("bullet", "flak", "missile", "shell")
 TARGETS = ("ground", "air")
-THEMES = ("field", "city", "coast")
+THEMES = ("field", "city", "coast", "snow")
 GAME = ("kind", "title", "intro", "lighting", "money", "lives", "rest", "map", "towers", "enemies", "strike", "waves", "sounds", "levels")
 # what a later level may change; everything else (towers, enemies, strike, sounds) is the same in every level
 LEVEL = ("title", "intro", "lighting", "money", "lives", "rest", "map", "waves")

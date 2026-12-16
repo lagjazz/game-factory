@@ -52,6 +52,21 @@ THEMES: dict[str, dict[str, Any]] = {
         },
         "paint": {"green": 0, "dirt": 0.88, "road": [0.76, 0.75, 0.72], "nature": 0.55},
     },
+    "snow": {  # high mountain pass in a snowfall: deep snow, frozen asphalt, fir forest, pale cold air
+        "ground": {"grass": ("snow_02", 3.4), "dirt": ("snow_01", 3.0), "road": ("asphalt_snow", 3.0), "burnt": ("snow_05", 2.8), "rock": ("rocky_terrain_02", 4.5)},
+        "models": {
+            "tree": ["fir_sapling_medium", "pine_sapling_medium"], "big": ["fir_tree_01", "pine_tree_01"], "dead": ["dead_tree_trunk", "tree_stump_01"],
+            "grass": ["dry_branches_medium_01"], "shrub": ["dry_branches_medium_01"], "rock": ["boulder_01"],
+            "junk": ["concrete_road_barrier", "barrel_03", "wooden_military_crate"],
+        },
+        # air: scenery merges this over its lighting table (env intensity, haze, fog reach); mood does the same to the time-of-day light in mood.js;
+        # rock = cliff-face tint; frost = share of snow dust on plants and junk; snowfall > 0 makes the kit snow
+        "paint": {
+            "green": 0, "dirt": 0.85, "road": [0.9, 0.92, 0.97], "nature": 0.45, "rock": [0.9, 0.94, 1.02], "frost": 0.35, "snowfall": 1,
+            "air": {"haze": 0xDDE6F2, "sky": 0.85, "near": 58, "far": 180},
+            "mood": {"sun": 0xEFF2FA, "power": 4.4, "sky": 0xB9CBE4, "soil": 0x7E8794, "fill": 0.62, "haze": 0xDDE6F2, "void": 0x4A5462, "near": 62, "far": 215, "exposure": 1.05, "env": 0.55, "dark": [0.9, 0.97, 1.12], "light": [1.02, 1.0, 0.96], "grade": 0.5},
+        },
+    },
 }
 
 
