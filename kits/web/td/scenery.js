@@ -164,31 +164,35 @@ function groundMaterial(textures, metres, splat, burn, box, look, paint = FIELD)
   return mat;
 }
 
-// snowfall: CPU-wrapped flakes drifting over the whole diorama; paint.snowfall (a theme recipe) decides how thick
-function buildSnowfall(box, groundAt, mobile, strength) {
-  const n = Math.round(1600 * strength * (mobile ? 0.35 : 1));
-  const pos = new Float32Array(n * 3), vy = new Float32Array(n), ph = new Float32Array(n);
+// weather: CPU-wrapped particles over the whole diorama; the theme recipe decides what falls — snow from the sky, dust on the wind
+const SNOW = { count: 1600, color: 0xffffff, size: 0.13, opacity: 0.9, vy: [0.7, 2.2], wind: 0, wobble: 0.5, ceiling: 13 };
+const DUST = { count: 900, color: 0xd9bd93, size: 0.1, opacity: 0.5, vy: [-0.04, 0.12], wind: 2.2, wobble: 0.3, ceiling: 3.2 };
+function buildWeather(box, groundAt, mobile, strength, cfg) {
+  const n = Math.round(cfg.count * strength * (mobile ? 0.35 : 1));
+  const pos = new Float32Array(n * 3), vy = new Float32Array(n), vx = new Float32Array(n), ph = new Float32Array(n);
   const [x0, y0, x1, y1] = [box[0] - 5, box[1] - 5, box[2] + 5, box[3] + 5];
   const rnd = seeded(77);
+  const falling = cfg.wind === 0;
   for (let i = 0; i < n; i++) {
     pos[i * 3] = x0 + rnd() * (x1 - x0);
-    pos[i * 3 + 1] = 0.5 + rnd() * 13;
     pos[i * 3 + 2] = -(y0 + rnd() * (y1 - y0));
-    vy[i] = 0.7 + rnd() * 1.5;
+    pos[i * 3 + 1] = falling ? 0.5 + rnd() * 13 : groundAt(pos[i * 3], -pos[i * 3 + 2]) + 0.2 + rnd() * cfg.ceiling;
+    vy[i] = cfg.vy[0] + rnd() * (cfg.vy[1] - cfg.vy[0]);
+    vx[i] = cfg.wind ? cfg.wind * (0.7 + rnd() * 0.6) : 0; // dust rides the wind sideways at its own speed
     ph[i] = rnd() * 6.283;
   }
   const c = document.createElement("canvas");
   c.width = c.height = 32;
   const pen = c.getContext("2d");
   const g = pen.createRadialGradient(16, 16, 0, 16, 16, 16);
-  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0, `rgba(255,255,255,1)`);
   g.addColorStop(0.45, "rgba(255,255,255,0.5)");
   g.addColorStop(1, "rgba(255,255,255,0)");
   pen.fillStyle = g;
   pen.fillRect(0, 0, 32, 32);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  const points = new THREE.Points(geo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(c), color: 0xffffff, size: 0.13, transparent: true, depthWrite: false, opacity: 0.9, sizeAttenuation: true }));
+  const points = new THREE.Points(geo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(c), color: cfg.color, size: cfg.size, transparent: true, depthWrite: false, opacity: cfg.opacity, sizeAttenuation: true }));
   points.frustumCulled = false;
   let t = 0;
   return {
@@ -197,12 +201,14 @@ function buildSnowfall(box, groundAt, mobile, strength) {
       t += dt;
       for (let i = 0; i < n; i++) {
         pos[i * 3 + 1] -= vy[i] * dt;
-        pos[i * 3] += Math.sin(t * 0.6 + ph[i]) * 0.5 * dt; // a wobble, so the fall is never a straight line
+        pos[i * 3] += (vx[i] + Math.sin(t * (falling ? 0.6 : 0.9) + ph[i]) * cfg.wobble) * dt;
         const gy = groundAt(pos[i * 3], -pos[i * 3 + 2]) + 0.05;
-        if (pos[i * 3 + 1] < gy) {
-          pos[i * 3] = x0 + rnd() * (x1 - x0);
+        if (falling ? pos[i * 3 + 1] < gy : pos[i * 3] > x1) {
+          pos[i * 3] = x0 + rnd() * (x1 - x0) * (falling ? 1 : 0.1); // snow re-falls from the clouds; dust wraps to the windward edge
           pos[i * 3 + 2] = -(y0 + rnd() * (y1 - y0));
-          pos[i * 3 + 1] = gy + 13; // landed: fall from the clouds again, elsewhere
+          pos[i * 3 + 1] = falling ? gy + cfg.ceiling : gy + 0.15 + rnd() * cfg.ceiling;
+        } else if (!falling) {
+          pos[i * 3 + 1] = Math.max(pos[i * 3 + 1], gy + 0.1); // dust hugs the sand, never sinks into it
         }
       }
       geo.attributes.position.needsUpdate = true;
@@ -231,8 +237,10 @@ export async function buildScenery(scene, renderer, sim, env, mobile, { props = 
   const [w, h] = [box[2] - box[0], box[3] - box[1]];
   const mid = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
   const { height, roads, outside, water } = land;
-  const snow = paint.snowfall > 0 ? buildSnowfall(box, land.groundAt, mobile, paint.snowfall) : null;
+  const snow = paint.snowfall > 0 ? buildWeather(box, land.groundAt, mobile, paint.snowfall, SNOW) : null;
   if (snow) scene.add(snow.points);
+  const dust = paint.dust > 0 ? buildWeather(box, land.groundAt, mobile, paint.dust, DUST) : null; // a desert recipe drifts sand across the diorama
+  if (dust) scene.add(dust.points);
 
   await skyLight(scene, renderer, env.sky, look);
   const textures = await Promise.all([layers(env.ground.colour, true), layers(env.ground.detail, false)]);
@@ -385,6 +393,7 @@ export async function buildScenery(scene, renderer, sim, env, mobile, { props = 
       river.update(dt);
       falls.update(dt);
       snow?.update(dt);
+      dust?.update(dt);
     },
     grid(now, show) {
       quads.visible = show;

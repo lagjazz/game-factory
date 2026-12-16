@@ -122,6 +122,26 @@ def test_snow_paints_itself_white_and_says_so_to_the_kit(tmp_path, monkeypatch):
     assert "ruins" not in env
 
 
+def test_desert_bakes_the_heat_into_every_layer(tmp_path, monkeypatch):
+    """A canyon battlefield is sand on sand: no green anywhere, drifting dust, and every tint runs warm."""
+    picture = tmp_path / "p.png"
+    Image.new("RGB", (8, 8), (215, 190, 150)).save(picture)
+    (tmp_path / "x.hdr").write_bytes(b"hdr")
+    monkeypatch.setattr(td_env, "TILE", 8)
+    monkeypatch.setattr(td_env.poly, "download_texture_set", lambda asset, res: {"maps": {k: str(picture) for k in ("diff", "nor", "arm")}})
+    monkeypatch.setattr(td_env.poly, "download", lambda asset, res: {"file": str(tmp_path / "x.hdr")})
+    monkeypatch.setattr(td_env, "_models", lambda ids, out: [])
+    monkeypatch.setattr(td_env.flipbook_worker, "bake_all", lambda out: {})
+    env = td_env.build_td_env("desert", "dusk", tmp_path / "env")
+    assert env["paint"]["green"] == 0  # a desert has no grass to tint green
+    assert env["paint"]["dust"] > 0  # the kit reads this and drifts sand motes on the wind
+    assert not env["paint"].get("snowfall")  # and it certainly does not snow here
+    haze = env["paint"]["air"]["haze"]
+    assert (haze >> 16 & 255) > (haze & 255)  # the haze is warm-coloured, unlike the snow air
+    rock = env["paint"]["rock"]
+    assert rock[0] > rock[2]  # cliffs bake red, not blue
+
+
 def test_a_city_brings_its_ruined_houses(tmp_path, monkeypatch):
     picture = tmp_path / "p.png"
     Image.new("RGB", (8, 8), (90, 80, 70)).save(picture)

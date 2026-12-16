@@ -52,6 +52,19 @@ THEMES: dict[str, dict[str, Any]] = {
         },
         "paint": {"green": 0, "dirt": 0.88, "road": [0.76, 0.75, 0.72], "nature": 0.55},
     },
+    "desert": {  # slot-canyon crossing at golden hour: sand over sandstone, quiver trees and boulder fields, wind-blown dust
+        "ground": {"grass": ("sand_01", 3.2), "dirt": ("sandstone_cracks", 3.0), "road": ("rocky_trail_02", 3.0), "burnt": ("red_laterite_soil_stones", 2.8), "rock": ("white_sandstone_blocks_02", 4.5)},
+        "models": {
+            "tree": ["othonna_cerarioides", "leipoldtia_schultzei"], "big": ["quiver_tree_02", "dead_tree_trunk"], "dead": ["dead_tree_trunk", "tree_stump_01"],
+            "grass": ["cheiridopsis_succulent"], "shrub": ["flower_heliophila"], "rock": ["boulder_01", "namaqualand_boulder_02", "rock_09"],
+            "junk": ["concrete_road_barrier", "barrel_03", "wooden_military_crate"],
+        },
+        # dust > 0 makes the kit drift sand motes sideways; the air is a warm suspended-sand haze; standard dusk light already suits the canyon, so no mood override
+        "paint": {
+            "green": 0, "dirt": 0.9, "road": [1.0, 0.96, 0.88], "nature": 0.3, "rock": [1.06, 0.94, 0.8], "dust": 1,
+            "air": {"haze": 0xE8C9A0, "sky": 0.8, "near": 55, "far": 175},
+        },
+    },
     "snow": {  # high mountain pass in a snowfall: deep snow, frozen asphalt, fir forest, pale cold air
         "ground": {"grass": ("snow_02", 3.4), "dirt": ("snow_01", 3.0), "road": ("asphalt_snow", 3.0), "burnt": ("snow_05", 2.8), "rock": ("rocky_terrain_02", 4.5)},
         "models": {
