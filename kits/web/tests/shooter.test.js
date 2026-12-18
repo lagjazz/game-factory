@@ -192,6 +192,33 @@ describe("sight, stealth and calls", () => {
     expect(b.alert).toBe(true);
     expect(b.brain.last.o).toBe(s.player);
   });
+  it("gunfire brings friends near by to help, even from the next fight; those far off stay where they are", () => {
+    const g = quiet({
+      map: { size: [-60, -10, 70, 10], roads: {}, cover: [[-4, -2, -4, 2]] }, // a low wall for the one already fighting
+      player: { unit: "p", at: [-22, 0] }, // 40 m from b: it must walk well off its own ground before it can see him
+      units: { p: { hp: 1e6, speed: 4, weapon: "rifle" }, foe: { hp: 40, speed: 3, weapon: "rifle" } },
+      fights: [
+        { name: "a", zone: [-30, -10, 0, 10], groups: [{ unit: "foe", at: [-2, 0], face: 180 }] },
+        { name: "b", zone: [16, -10, 36, 10], groups: [{ unit: "foe", at: [18, 0], face: 0 }] },
+        { name: "c", zone: [50, -10, 60, 10], groups: [{ unit: "foe", at: [55, 0], face: 0 }] },
+      ],
+    });
+    const s = new Shooter(g, 1);
+    const [a, b, c] = s.units.filter((u) => u.side === "them");
+    for (const u of [b, c]) Object.assign(u.brain, { glance: u.face, glanceUntil: 1e9 }); // they look away, east
+    a.alert = true;
+    a.aware = 1;
+    a.brain.last = { o: s.player, x: s.player.x, y: s.player.y, at: 0 };
+    run(s, {}, 2);
+    expect(b.alert).toBe(true); // 20 m from the shooting: it hears and comes
+    expect(b.brain.last.o).toBe(s.player);
+    expect(c.alert).toBe(false); // 57 m off: it hears nothing worth leaving its post for
+    run(s, {}, 8);
+    expect(b.x).toBeLessThan(13); // off its own ground (its zone ends at 16, +3), towards the fight it came to help
+    expect(b.brain.target).toBe(s.player); // and close enough now to see and fight
+    expect(Math.hypot(c.x - 55, c.y)).toBeLessThan(1.5);
+    expect(c.alert).toBe(false);
+  });
   it("a hit staggers; a fallen foe leaves a magazine the player can pick up", () => {
     const g = quiet({ weapons: { rifle: { ...W.rifle, ammo: 40 } }, fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [-8, 0] }] }] });
     const s = new Shooter(g, 1);

@@ -127,7 +127,9 @@ function planFight(sim, u, b, { anchor, hide, shoot, flank }) {
   const danger = sim.grenades.find((g) => g.side !== u.side && near(u, g.x, g.y) < DANGER) ?? sim.grenades.find((g) => g.side !== u.side && near(u, g.target[0], g.target[1]) < DANGER);
   // nobody seen for a while from this spot: move up to one nearer the foe
   if (seen) b.seenAt = sim.time;
-  const stale = b.spot && near(u, b.spot.x, b.spot.y) < 0.6 && sim.time - (b.seenAt ?? sim.time) > (u.def.patience ?? 5);
+  // one who came to help keeps coming, spot by spot, till it sees the foe
+  const coming = Boolean(u.helping !== undefined && !seen);
+  const stale = b.spot && near(u, b.spot.x, b.spot.y) < 0.6 && (coming || sim.time - (b.seenAt ?? sim.time) > (u.def.patience ?? 5));
   if (stale) {
     b.closer = near(b.spot, tx, ty) - 4;
     b.seenAt = sim.time;
@@ -212,8 +214,10 @@ function pickSpot(sim, u, tx, ty, { anchor, flank, danger, closer = null }) {
 
 function goTo(sim, u, b, [x, y]) {
   if (u.fight) {
-    // the enemy holds its own ground: never further out than a little past its fight's zone
-    const [x0, y0, x1, y1] = u.fight.zone;
+    // the enemy holds its own ground: never further out than a little past its fight's zone, or the one it came to help
+    const zones = [u.fight.zone, ...(u.helping?.zone ? [u.helping.zone] : [])];
+    const [x0, y0] = [Math.min(...zones.map((z) => z[0])), Math.min(...zones.map((z) => z[1]))];
+    const [x1, y1] = [Math.max(...zones.map((z) => z[2])), Math.max(...zones.map((z) => z[3]))];
     [x, y] = [Math.max(x0 - 3, Math.min(x1 + 3, x)), Math.max(y0, Math.min(y1, y))];
   }
   b.move = { goal: [x, y], path: sim.nav.path(u.x, u.y, x, y) };

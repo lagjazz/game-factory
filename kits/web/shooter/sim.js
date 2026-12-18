@@ -4,7 +4,7 @@
 import { seeded } from "../core/sim.js";
 import { LOW, blockedAt, coverSpots, crossAt, makeNav, pushOut, segDistance, solidsOf, THICK, walkable } from "./map.js";
 import { think } from "./ai.js";
-import { hearBlast, hearCalls, spot } from "./sense.js";
+import { callHelp, hearBlast, hearCalls, spot } from "./sense.js";
 
 export const STEP = 1 / 60;
 export const R = 0.42; // a soldier's radius
@@ -177,6 +177,7 @@ export class Shooter {
       this.act(u, u.intent);
     }
     hearCalls(this);
+    callHelp(this);
     this.separate();
     this.moveBullets();
     this.moveGrenades();

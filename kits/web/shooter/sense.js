@@ -13,6 +13,9 @@ export const SIGHT = {
 };
 export const HEAR = { shot: 16, boom: 26 }; // gunfire and blasts carry this far
 export const CALL = { range: 22, delay: 0.7 }; // a shout reaches friends this far, after this long
+// a friend in a firefight this close brings one over to help; further off one stays put. Its own squad all come,
+// from other squads only the `most` nearest (per fight), so a fight grows a little, it does not swallow the next one
+export const HELP = { range: 24, most: 2 };
 export const SUSPECT = 0.35; // past this they turn and look, then walk over to look
 
 const near = (a, x, y) => Math.hypot(a.x - x, a.y - y);
@@ -89,5 +92,30 @@ export function hearBlast(sim, [x, y], by) {
     u.aware = Math.max(u.aware, 0.9);
     u.brain.look = by ? [by.x, by.y] : [x, y];
     if (near(u, x, y) < HEAR.boom * 0.6) spot(sim, u, by ?? sim.player, by ? [by.x + (sim.rnd() - 0.5) * 6, by.y + (sim.rnd() - 0.5) * 6] : [x, y]);
+  }
+}
+
+/** A friend shooting at a foe it knows of: every unaware friend in earshot (HELP.range), of any squad, comes to help.
+ *  u.helping is the fight it came for: it may leave its own ground to reach it (ai.js goTo). */
+export function callHelp(sim) {
+  for (const u of sim.units) {
+    // only those fighting on their own ground call: a helper's shots do not call more help (no chain across the level)
+    if (!u.alive || !u.alert || u.helping !== undefined || sim.time - u.firedAt > 0.35 || !u.brain.last) continue;
+    const fight = u.fight ?? sim;
+    const near1 = sim.units
+      .filter((v) => v !== u && v.alive && !v.alert && v.side === u.side && !v.def.vehicle && near(v, u.x, u.y) <= HELP.range)
+      .sort((p, q) => near(p, u.x, u.y) - near(q, u.x, u.y));
+    for (const v of near1) {
+      const outsider = v.fight !== u.fight;
+      if (outsider && (fight.helpers ?? 0) >= HELP.most) continue;
+      if (outsider) fight.helpers = (fight.helpers ?? 0) + 1;
+      v.alert = true;
+      v.aware = 1;
+      v.alertAt = sim.time;
+      v.helping = u.fight ?? null;
+      v.brain.last = { ...u.brain.last, at: sim.time };
+      sim.events.push({ type: "alert", u: v, call: false });
+      if (v.fight) sim.wake(v.fight);
+    }
   }
 }
