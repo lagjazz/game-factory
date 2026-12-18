@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BrawlSim } from "../brawler/sim.js";
 import { reachOf } from "../brawler/ai.js";
-import { TIERS } from "../brawler/rules.js";
+import { LUNGE, TIERS } from "../brawler/rules.js";
 
 // A made-up fighter: every attack clip reaches its fist straight out to `reach` over its blow window.
 const FPS = 30;
@@ -240,7 +240,7 @@ describe("brawler sim", () => {
     p.meter = 100;
     const back = duel(0.9);
     back.p.meter = 100;
-    ev = run(back.sim, 220, (i) => motion("236236", "LP")[i] ?? idle);
+    ev = run(back.sim, 300, (i) => motion("236236", "LP")[i] ?? idle);
     const s = ev.find((e) => e.type === "super");
     expect(s).toBeTruthy();
     expect(back.p.meter).toBe(0 + ev.filter((e) => e.type === "hit" && e.att === back.p).length * 0 + back.p.meter); // meter spent then gained
@@ -341,7 +341,7 @@ describe("brawler sim", () => {
 describe("brawler ai", () => {
   it("reach comes from where the fist really goes, plus travel", () => {
     const { p } = duel(1);
-    expect(reachOf(p, "jab")).toBeCloseTo(0.8 + 0.3, 5);
+    expect(reachOf(p, "jab")).toBeCloseTo(0.8 + LUNGE.light + 0.3, 5); // a normal steps into its blow
     expect(reachOf(p, "wheel")).toBeCloseTo(0.9 + 2.5 + 0.3, 5);
     expect(reachOf(p, "palm")).toBeGreaterThan(10);
   });
@@ -396,5 +396,28 @@ describe("brawler ai", () => {
     const p = sim.player;
     const ds = sim.fighters.filter((f) => f.team === "enemy").map((f) => Math.hypot(f.x - p.x, f.y - p.y)).sort((a, b) => a - b);
     expect(ds[3]).toBeGreaterThan(2.8);
+  });
+});
+
+describe("the swing's weight", async () => {
+  const { tempoAt, travelOf, TEMPO, LUNGE: L } = await import("../brawler/rules.js");
+  const first = [0.3, 0.36];
+  const last = [0.3, 0.36];
+  it("a heavy normal winds up slower than a jab and hangs at full stretch after the blow", () => {
+    const heavy = { kind: "normal", tier: "heavy" };
+    const jab = { kind: "normal", tier: "light" };
+    expect(tempoAt(heavy, 0.1, first, last)).toBeLessThan(tempoAt(jab, 0.1, first, last));
+    expect(tempoAt(heavy, 0.33, first, last)).toBe(1); // the blow itself at full speed
+    expect(tempoAt(heavy, 0.38, first, last)).toBe(TEMPO.heavy.hold);
+    expect(tempoAt(heavy, 0.36 + TEMPO.heavy.hang + 0.01, first, last)).toBe(1);
+  });
+  it("specials, supers and throws keep their speed, so a cancel still combos", () => {
+    for (const kind of ["special", "super", "throw"]) expect(tempoAt({ kind, tier: "heavy" }, 0.1, first, last)).toBe(1);
+  });
+  it("a normal steps into its blow by tier; a move's own travel wins; air moves do not lunge", () => {
+    expect(travelOf({ kind: "normal", tier: "heavy" })).toBe(L.heavy);
+    expect(travelOf({ kind: "normal", tier: "heavy", travel: 2 })).toBe(2);
+    expect(travelOf({ kind: "special", tier: "heavy" })).toBe(0);
+    expect(travelOf({ kind: "normal", tier: "light", air: true })).toBe(0);
   });
 });

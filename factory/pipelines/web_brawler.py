@@ -40,6 +40,16 @@ SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what
     "pain": "war_pain",
     "click": "ui_click",
 }
+HIT_FX: dict[str, str] = {  # anime hit sparks (kits/web/brawler/hitfx.js), white on alpha, tinted at run time
+    "hit_burst_dir": "lib:effects/hit_burst_dir.png",  # 3x2 jagged directional bursts, the main spark
+    "hit_impact_shards": "lib:effects/hit_impact_shards.png",  # 2x2 shards
+    "hit_anime_shock": "lib:effects/hit_anime_shock.png",  # 4x4 flipbook
+    "hit_star_four": "lib:effects/hit_star_four.png",
+    "hit_radial_streaks": "lib:effects/hit_radial_streaks.png",
+    "hit_spiky_ring": "lib:effects/hit_spiky_ring.png",
+    "hit_ring_soft": "lib:effects/hit_ring_soft.png",
+    "hit_dust_burst": "lib:effects/hit_dust_burst.png",  # 8x4 flipbook
+}
 BUTTONS = ("LP", "HP", "LK", "HK", "P", "K", "LP+LK")
 MOTIONS = ("", "2", "4", "6", "236", "214", "623", "421", "41236", "63214", "236236", "214214")
 KINDS = ("normal", "special", "super", "throw", "follow")  # follow: no input, only a move's "then" leads to it
@@ -271,6 +281,20 @@ def bake_static(rows: list[dict[str, Any]], dst: Path) -> None:
     finally:
         tmp.unlink(missing_ok=True)
         job.unlink(missing_ok=True)
+
+
+def pack_hit_fx(out: Path) -> dict[str, str]:
+    """Copy the hit-spark textures into the game: {name: url}."""
+    out.mkdir(parents=True, exist_ok=True)
+    urls: dict[str, str] = {}
+    for name, ref in HIT_FX.items():
+        try:
+            src = resolve_ref(ref, out)
+        except AssetLibError as exc:
+            raise BrawlerSpecError(f"hit spark {name}: {exc}") from exc
+        shutil.copy2(src, out / f"{name}.png")
+        urls[name] = f"./assets/fx/{name}.png"
+    return urls
 
 
 def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]:

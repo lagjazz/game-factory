@@ -5,7 +5,7 @@
 // aggro (0..1) how much it presses forward. Only two enemies at a time close in on the player ("attack tokens"); the
 // rest circle at a distance, so a crowd reads as a crowd, not a pile. And of those two only one swings at a time, with
 // a breath between turns, and none at a hero still blinking from getting up: two at once pin a hero to the floor.
-import { METER_MAX, wrap } from "./rules.js";
+import { METER_MAX, travelOf, wrap } from "./rules.js";
 import { contactOf } from "./sim.js";
 
 const TOKENS = 2;
@@ -21,7 +21,7 @@ export function reachOf(f, key) {
   if (f.memory.reach[key] != null) return f.memory.reach[key];
   const move = f.moves[key];
   const row = f.char.clips[move.clip];
-  const r = move.projectile ? move.projectile.range * 0.8 : row?.hits?.length ? contactOf(row).reach * f.scale + (move.travel ?? 0) + 0.3 : 0.9;
+  const r = move.projectile ? move.projectile.range * 0.8 : row?.hits?.length ? contactOf(row).reach * f.scale + travelOf(move) + 0.3 : 0.9;
   f.memory.reach[key] = r;
   return r;
 }

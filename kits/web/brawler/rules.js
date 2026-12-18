@@ -3,12 +3,36 @@
 
 export const STEP = 1 / 60;
 export const TIERS = {
+  // hitstop after docs/VFX_AND_COMBAT_JUICE_SPEC.md's appendix (light 85 ms, heavy 155, finisher 190): long enough to
+  // feel the blow land; push is the knockback the struck body slides, easing out
   //           hitstop  hitstun blockstun push(m) trauma fov   flash(s) sparks jitter(m)
-  light:         { stop: 3, stun: 13, block: 9, push: 0.32, trauma: 0.15, fov: 0, flash: 0.055, sparks: 14, jitter: 0.015 },
-  medium:        { stop: 5, stun: 17, block: 12, push: 0.5, trauma: 0.32, fov: -1.0, flash: 0.075, sparks: 22, jitter: 0.025 },
-  heavy:         { stop: 7, stun: 21, block: 15, push: 0.8, trauma: 0.55, fov: -2.2, flash: 0.09, sparks: 34, jitter: 0.035 },
-  crit_finisher: { stop: 9, stun: 26, block: 18, push: 1.25, trauma: 0.75, fov: -3.5, flash: 0.11, sparks: 52, jitter: 0.04 },
+  light:         { stop: 5, stun: 14, block: 9, push: 0.32, trauma: 0.2, fov: -0.4, flash: 0.07, sparks: 18, jitter: 0.02 },
+  medium:        { stop: 7, stun: 18, block: 12, push: 0.5, trauma: 0.38, fov: -1.4, flash: 0.09, sparks: 28, jitter: 0.03 },
+  heavy:         { stop: 9, stun: 22, block: 15, push: 0.8, trauma: 0.6, fov: -2.6, flash: 0.11, sparks: 42, jitter: 0.04 },
+  crit_finisher: { stop: 12, stun: 27, block: 18, push: 1.25, trauma: 0.8, fov: -3.8, flash: 0.13, sparks: 60, jitter: 0.045 },
 };
+// a normal steps into its blow, so it has weight and reaches: metres by tier unless the move sets its own travel
+export const LUNGE = { light: 0.15, medium: 0.3, heavy: 0.45, crit_finisher: 0.5 };
+/** How far a move carries the body forward up to its last blow. */
+export const travelOf = (move) => move.travel ?? (move.kind === "normal" && !move.air ? LUNGE[move.tier] ?? 0 : 0);
+// the swing's own tempo (anticipation and follow-through): a heavier blow winds up slower, then hangs at full
+// stretch after contact before it comes back, so a heavy never reads like a jab. wind: clip speed before the first
+// blow; hold: clip speed for hang seconds of clip after the last blow; 1 elsewhere
+export const TEMPO = {
+  light: { wind: 1, hold: 0.6, hang: 0.04 },
+  medium: { wind: 0.85, hold: 0.45, hang: 0.07 },
+  heavy: { wind: 0.72, hold: 0.35, hang: 0.09 },
+  crit_finisher: { wind: 0.72, hold: 0.3, hang: 0.1 },
+};
+/** Clip speed at clip time t of a move whose blows run from first[0] to last[1]. Only normals: a special or super
+ * cancelled out of a normal must come out at its own speed, or the combo drops. */
+export function tempoAt(move, t, first, last) {
+  const k = move.kind === "normal" ? TEMPO[move.tier] : null;
+  if (!k) return 1;
+  if (t < first[0]) return k.wind;
+  if (t > last[1] && t < last[1] + k.hang) return k.hold;
+  return 1;
+}
 export const GRAVITY = 20; // m/s², a little floaty, like a fighting game
 export const JUMP = { up: 6.8, forward: 3.2 };
 export const LAUNCH = { up: 7.2, back: 1.6 };

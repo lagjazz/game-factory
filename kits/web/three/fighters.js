@@ -5,6 +5,7 @@ import { gltf } from "./environment.js";
 import { FootLock, legsOf, twoBoneIK } from "../core/anim/footlock.js";
 import { gaitsOf, plantedAt } from "../core/anim/gait.js";
 import { Inertia } from "../core/anim/inertia.js";
+import { BIGGER, exaggerate, SWING } from "../core/anim/exaggerate.js";
 import { damper } from "../core/anim/spring.js";
 import { legWarp, warpLegs } from "../core/anim/warp.js";
 
@@ -152,6 +153,15 @@ export function makeBody(src, f, scene) {
     model.traverse((o) => o.isBone && bones.push(o));
     const hips = bones.find((b) => /Hips$/.test(b.name));
     const inertia = new Inertia(bones, { moved: hips ? [hips] : [] });
+    // the standing pose, which blows are made bigger from (exaggerate.js)
+    const swing = bones.filter((b) => SWING.test(b.name));
+    const stance = (() => {
+      const idle = actions.idle ?? Object.values(actions)[0];
+      for (const a of Object.values(actions)) a.setEffectiveWeight(a === idle ? 1 : 0);
+      idle.time = 0;
+      mixer.update(0);
+      return swing.map((b) => b.quaternion.toArray());
+    })();
     const legs = legsOf(model);
     const locks = legs ? legs.map(() => new FootLock()) : [];
     let shown = null;
@@ -201,6 +211,8 @@ export function makeBody(src, f, scene) {
         } else if (a) a.time = Math.min(f.t * f.char.clips[name].rate, a.getClip().duration - 1e-3);
         was = { x: group.position.x, z: group.position.z };
         inertia.mix(mixer, 0);
+        const big = f.state === "attack" ? BIGGER[f.move?.tier] : 0;
+        if (big) swing.forEach((b, i) => b.quaternion.fromArray(exaggerate(stance[i], b.quaternion.toArray(), big)));
         inertia.apply(dt);
         group.rotation.y = f.yaw + Math.PI / 2;
         turned = damper(turned, stepping ? way.angle : 0, 0.06, dt);

@@ -5,7 +5,7 @@ import { arenaShape, clampInto, isOutside, reachOfArena, spawnAt } from "./arena
 import { InputLog, ordered, relDigit, wanted } from "./inputs.js";
 import {
   BODY_R, CANCEL_AFTER, DASH, DIZZY, GRAVITY, HURT_R, JUGGLES, JUMP, KNOCKDOWN_LIE, DOWN, LAUNCH, LENIENCY, METER_MAX,
-  STEP, STRIKE_R, STUN_DECAY_AFTER, SUPER_FREEZE, THROW_REACH, TIERS, rng, scaled, toCapsule, toWorld, wrap,
+  STEP, STRIKE_R, tempoAt, travelOf, STUN_DECAY_AFTER, SUPER_FREEZE, THROW_REACH, TIERS, rng, scaled, toCapsule, toWorld, wrap,
 } from "./rules.js";
 import { decide, started } from "./ai.js";
 
@@ -472,9 +472,9 @@ export class BrawlSim {
     const move = f.move;
     const fps = row.fps ?? 30;
     f.mt++;
-    f.t = Math.min(f.mt * STEP * (row.rate ?? 1), row.duration);
     const first = row.hits[0].window;
     const last = row.hits.at(-1).window;
+    f.t = Math.min((f.mt === 1 ? 0 : f.t) + STEP * (row.rate ?? 1) * tempoAt(move, f.t, first, last), row.duration);
     if (f.t < first[0] && !f.air) {
       // a little homing in the start-up, keeping the move's own aim
       const { aim } = contactOf(row);
@@ -482,18 +482,19 @@ export class BrawlSim {
       f.heading = toT;
     }
     // travel: the move carries the body forward up to the last blow
-    if (move.travel) {
+    const travel = f.air ? move.travel ?? 0 : travelOf(move);
+    if (travel) {
       const k = Math.min(1, f.t / Math.max(0.05, last[1]));
       const ease = k * (2 - k);
       const h = f.heading ?? f.yaw;
-      const nx = f.startX + Math.cos(h) * move.travel * ease;
-      const ny = f.startY + Math.sin(h) * move.travel * ease;
+      const nx = f.startX + Math.cos(h) * travel * ease;
+      const ny = f.startY + Math.sin(h) * travel * ease;
       // up to the foe's body, not through it
       const o = this.targetOf(f);
       const blocked = o && Math.abs(o.z - f.z) < 1 && Math.hypot(o.x - nx, o.y - ny) < BODY_R * 2 + 0.08 &&
         Math.hypot(o.x - nx, o.y - ny) < Math.hypot(o.x - f.x, o.y - f.y);
       if (!blocked) ((f.x = nx), (f.y = ny));
-      else ((f.startX = f.x - Math.cos(h) * move.travel * ease), (f.startY = f.y - Math.sin(h) * move.travel * ease));
+      else ((f.startX = f.x - Math.cos(h) * travel * ease), (f.startY = f.y - Math.sin(h) * travel * ease));
     }
     if (move.rise && !f.air) {
       // the blow lands from the ground; the body rises after it, as a rising uppercut does

@@ -91,6 +91,7 @@ export class Hud {
       c.classList.add("pop", "on");
       this.comboT = 1.6;
     }
+    if (e.type === "hit" && e.damage > 0) this.number(e, p, view);
     if (e.type === "hit" && e.counter && e.att === p) this.toast("COUNTER", view.toScreen(e.o.x, e.o.y, 2.1));
     if (e.type === "hit" && e.o === p) {
       const h = this.q("[data-hurt]");
@@ -145,6 +146,27 @@ export class Hud {
     t.style.top = `${at.y}px`;
     this.root.append(t);
     setTimeout(() => t.remove(), 900);
+  }
+
+  /** A damage number that pops out of the blow and bounces up: bigger and gold for heavy blows, red when the hero
+   * is the one hit. A pool of elements, so a flurry makes no garbage. */
+  number(e, p, view) {
+    const at = view.toScreen(e.at[0], e.at[1], (e.at[2] ?? 1) + 0.3);
+    if (!at) return;
+    this.nums ??= Array.from({ length: 16 }, () => {
+      const el = document.createElement("div");
+      el.className = "bw-num";
+      this.root.append(el);
+      return el;
+    });
+    this.numAt = ((this.numAt ?? -1) + 1) % this.nums.length;
+    const el = this.nums[this.numAt];
+    el.textContent = Math.round(e.damage);
+    el.className = `bw-num ${e.o === p ? "hurt" : e.tier}${e.counter ? " counter" : ""}`;
+    el.style.left = `${at.x + (Math.random() - 0.5) * 30}px`;
+    el.style.top = `${at.y}px`;
+    void el.offsetWidth; // restart the bounce
+    el.classList.add("go");
   }
 
   /** Every frame: bars follow the fighters' numbers. */

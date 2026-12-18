@@ -81,7 +81,7 @@ export class Sound {
     this.loops[name].gain.setTargetAtTime(volume, now(this.ctx), 0.25);
   }
   // far: 0 close by, 1 very far off; tail: how much echo
-  play(name, volume = 1, pan = 0, { far = 0, tail = 0 } = {}) {
+  play(name, volume = 1, pan = 0, { far = 0, tail = 0, rate = 1 } = {}) {
     const list = this.buffers[name];
     if (!list?.length) return;
     let i = Math.floor(Math.random() * list.length);
@@ -89,7 +89,7 @@ export class Sound {
     this.last[name] = i;
     const src = this.ctx.createBufferSource();
     src.buffer = list[i];
-    src.playbackRate.value = 0.93 + Math.random() * 0.14;
+    src.playbackRate.value = (0.93 + Math.random() * 0.14) * rate;
     const g = this.ctx.createGain();
     g.gain.value = volume;
     const p = this.ctx.createStereoPanner();

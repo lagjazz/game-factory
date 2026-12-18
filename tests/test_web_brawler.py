@@ -295,3 +295,20 @@ def test_still_props_that_cast_no_shadow_are_baked_into_one_model(tmp_path, monk
     wb.pack_arena(g, tmp_path, tmp_path / "out")
     assert len(baked) == 1
     assert not (tmp_path / "out/old_wall.glb").exists() and (tmp_path / "out/sign.glb").exists()
+
+
+def test_the_hit_sparks_are_packed_from_the_library(tmp_path, monkeypatch):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+
+    def fake(ref, project):
+        p = lib / ref.split("/")[-1]
+        p.write_bytes(b"png")
+        return p
+
+    monkeypatch.setattr(wb, "resolve_ref", fake)
+    got = wb.pack_hit_fx(tmp_path / "out")
+    assert set(got) == set(wb.HIT_FX)
+    for name, url in got.items():
+        assert url == f"./assets/fx/{name}.png"
+        assert (tmp_path / "out" / f"{name}.png").read_bytes() == b"png"

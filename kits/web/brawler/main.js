@@ -40,12 +40,15 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   Object.assign(gf, { juice: [], trace: [], draws: 0 });
 
   const heard = {};
-  const say = (name, volume = 1, at = null, every = 0.03) => {
+  const say = (name, volume = 1, at = null, every = 0.03, rate = 1) => {
     if (!sound.ctx || gf.clock < (heard[name] ?? 0)) return;
     heard[name] = gf.clock + every;
     const s = at ? view.toScreen(at[0], at[1], at[2] ?? 1) : null;
-    sound.play(name, volume, s ? (s.x / innerWidth) * 2 - 1 : 0);
+    sound.play(name, volume, s ? (s.x / innerWidth) * 2 - 1 : 0, { rate });
   };
+  // each blow of a combo a step up a pentatonic scale (the juice spec's pitch escalation): the run climbs
+  const PENTA = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2];
+  const climb = (combo) => PENTA[Math.min(PENTA.length - 1, Math.max(0, (combo ?? 1) - 1))];
   let slow = 0; // seconds of slow motion left (the last blow of a fight)
 
   const handle = (e) => {
@@ -58,7 +61,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       // contact = hitstop = flash = effects, all on this step: the gate reads this record
       gf.juice.push({ frame: e.frame, render: gf.frames, tier: e.tier, stop: e.o.hitstop, want: TIERS[e.tier].stop + (e.counter ? 2 : 0) + (e.ko ? 4 : 0), flash: e.o.flash, key: e.key });
       if (gf.juice.length > 400) gf.juice.shift();
-      say(e.throw ? "throw" : HIT_SOUND[e.tier] ?? "light", e.tier === "light" ? 0.7 : 0.95, e.at);
+      say(e.throw ? "throw" : HIT_SOUND[e.tier] ?? "light", e.tier === "light" ? 0.7 : 0.95, e.at, 0.03, e.att === p ? climb(e.combo) : 1);
       if (!bot && (e.o === p || e.att === p)) rumble({ light: 0.25, medium: 0.45, heavy: 0.7, crit_finisher: 1 }[e.tier] ?? 0.3, e.o === p ? 180 : 90);
       if (e.tier !== "light" && Math.random() < 0.55) say("pain", e.o === p ? 0.55 : 0.6, e.at, 0.35);
       if (e.ko && e.o.team === "enemy" && (e.o.def.boss || sim.foes(p).length === 0)) slow = reduced ? 0 : 1.2;

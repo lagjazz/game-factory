@@ -165,3 +165,21 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; }
 .bw-pre > :not(.bw-screen) { visibility: hidden; }
 .bw-banner p.small { font-size: 18px; letter-spacing: 0.2em; }
 .bw-boons .pad-hint { opacity: 0.6; font-size: 0.85em; margin-top: 0.6em; }
+
+/* damage numbers: out of the blow, a bounce up, then gone */
+.bw-num { position: absolute; transform: translate(-50%, -50%); pointer-events: none; opacity: 0; font-weight: 900; font-style: italic;
+  font-size: 22px; color: #fff4e0; text-shadow: 0 0 6px #ff9a3a, 0 2px 0 #000, 0 0 2px #000; }
+.bw-num.medium { font-size: 28px; color: #ffe08a; }
+.bw-num.heavy { font-size: 36px; color: #ffc14a; text-shadow: 0 0 12px #ff6a00, 0 3px 0 #000; }
+.bw-num.crit_finisher { font-size: 46px; color: #fff; text-shadow: 0 0 16px #ffb000, 0 0 4px #ff3d00, 0 3px 0 #000; }
+.bw-num.counter { color: #ff6a5a; }
+.bw-num.hurt { font-size: 24px; color: #ff4a4a; text-shadow: 0 2px 0 #000; }
+.bw-num.go { animation: bw-num 0.75s cubic-bezier(0.2, 0.9, 0.3, 1) forwards; }
+@keyframes bw-num {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1.9); }
+  12% { opacity: 1; transform: translate(-50%, -90%) scale(0.9); }
+  24% { transform: translate(-50%, -110%) scale(1.1); }
+  70% { opacity: 1; transform: translate(-50%, -160%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -190%) scale(0.95); }
+}
+@media (prefers-reduced-motion: reduce) { .bw-num.go { animation-duration: 0.01s; } }

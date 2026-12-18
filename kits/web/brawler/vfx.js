@@ -194,7 +194,16 @@ function ribbonOf(scene) {
   return { mesh, pts: [], color: new THREE.Color(), heat: 0 };
 }
 
-export function makeVfx(scene, camera, reduced = false) {
+/** hitfx: the anime hit sparks (hitfx.js), or null. */
+export function makeVfx(scene, camera, reduced = false, hitfx = null) {
+  // which way on screen a blow going dir (radians in the sim's ground plane) points: the sparks follow it
+  const A = new THREE.Vector3();
+  const B = new THREE.Vector3();
+  const onScreen = (p, dir) => {
+    A.copy(p).project(camera);
+    B.set(p.x + Math.cos(dir), p.y, p.z - Math.sin(dir)).project(camera);
+    return Math.atan2((B.y - A.y), (B.x - A.x) * camera.aspect);
+  };
   const sparks = sparkLayer(scene);
   const dust = puffLayer(scene, false);
   const glow = puffLayer(scene, true);
@@ -244,14 +253,17 @@ export function makeVfx(scene, camera, reduced = false) {
         .add(new THREE.Vector3((Math.random() - 0.5) * 9 * spread, Math.random() * 6 - 1, (Math.random() - 0.5) * 9 * spread));
       sparks.emit(p, v, 0.2 + Math.random() * 0.45, 0.025 + Math.random() * 0.035, 4 + Math.random() * 4, pal.hot, pal.cool);
     }
-    // the white-hot core and a slower glow
+    // a small white-hot core; the star, the shapes and the rings are the anime sparks' (hitfx.js) when they are
+    // loaded. Big soft glows here, under the bloom, made a white globe that hid the blow
     const big = { light: 0.35, medium: 0.5, heavy: 0.72, crit_finisher: 1.0 }[tier] ?? 0.4;
-    glow.emit(p, new THREE.Vector3(), 0.1, big * 0.7, big * 1.4, [...pal.core, 1]);
-    glow.emit(p, d.clone().multiplyScalar(0.8), 0.26, big * 0.5, big * 2.0, [pal.hot[0] * 0.55, pal.hot[1] * 0.55, pal.hot[2] * 0.55, 1]);
-    // a star: two thin crossed streaks through the contact, the classic impact flash
-    glow.emit(p, new THREE.Vector3(), 0.07, big * 1.6, big * 2.4, [pal.core[0] * 0.35, pal.core[1] * 0.35, pal.core[2] * 0.35, 1]);
-    if (tier !== "light") rings.spawn(p, big * 0.15, big * (tier === "crit_finisher" ? 1.9 : 1.1), tier === "crit_finisher" ? 0.34 : 0.22, pal.hot, false, camera, 0.07);
-    if (tier === "heavy" || tier === "crit_finisher") rings.spawn(new THREE.Vector3(p.x, 0.04, p.z), 0.3, big * 2.4, 0.45, pal.hot.map((c) => c * 0.6), true, null, 0.05);
+    const soft = hitfx ? 0.45 : 1;
+    glow.emit(p, new THREE.Vector3(), 0.08, big * 0.5 * soft, big * 0.9 * soft, [...pal.core.map((c) => c * (hitfx ? 0.5 : 1)), 1]);
+    if (!hitfx) {
+      glow.emit(p, d.clone().multiplyScalar(0.8), 0.26, big * 0.5, big * 2.0, [pal.hot[0] * 0.55, pal.hot[1] * 0.55, pal.hot[2] * 0.55, 1]);
+      glow.emit(p, new THREE.Vector3(), 0.07, big * 1.6, big * 2.4, [pal.core[0] * 0.35, pal.core[1] * 0.35, pal.core[2] * 0.35, 1]);
+      if (tier !== "light") rings.spawn(p, big * 0.15, big * (tier === "crit_finisher" ? 1.9 : 1.1), tier === "crit_finisher" ? 0.34 : 0.22, pal.hot, false, camera, 0.07);
+    }
+    if (tier === "heavy" || tier === "crit_finisher") rings.spawn(new THREE.Vector3(p.x, 0.04, p.z), 0.3, big * 2.4, 0.45, pal.hot.map((c) => c * 0.35), true, null, 0.05);
     // the light sits outside the body, toward the camera, so it lights the fighters and not their insides
     const toCam = camera.position.clone().sub(p).normalize();
     light.position.copy(p).addScaledVector(toCam, 0.9);
@@ -274,18 +286,23 @@ export function makeVfx(scene, camera, reduced = false) {
     event(e, sim) {
       if (e.type === "hit") {
         const pal = tint(e.att);
-        burst(e.at, e.dir, e.counter ? (e.tier === "light" ? "medium" : "heavy") : e.tier, pal, e.ko ? 1.8 : 1);
+        const tier = e.counter ? (e.tier === "light" ? "medium" : "heavy") : e.tier;
+        burst(e.at, e.dir, tier, pal, e.ko ? 1.8 : 1);
+        hitfx?.spawn(e.ko ? "crit_finisher" : tier, v3(e.at), onScreen(v3(e.at), e.dir), pal);
         if (e.throw) puff([e.o.x, e.o.y, 0], 8, 0.8);
       } else if (e.type === "block") {
         // a block is a flat blue-white flash and a few sparks off the forearms
         const p = v3(e.at);
+        hitfx?.spawn("block", p, 0, PALETTE.plain);
         glow.emit(p, new THREE.Vector3(), 0.1, 0.25, 0.7, [1.2, 1.8, 2.6, 1]);
         rings.spawn(p, 0.12, 0.55, 0.16, [0.6, 0.9, 1.4], false, camera, 0.1);
         for (let i = 0; i < 8; i++) sparks.emit(p, new THREE.Vector3((Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6), 0.18, 0.012, 7, [1.6, 2.2, 3.0], [0.2, 0.4, 1.0]);
-      } else if (e.type === "land") puff([e.f.x, e.f.y, 0], e.heavy ? 12 : 4, e.heavy ? 1.0 : 0.5);
-      else if (e.type === "ko") {
+      } else if (e.type === "land") {
+        puff([e.f.x, e.f.y, 0], e.heavy ? 12 : 4, e.heavy ? 1.0 : 0.5);
+        if (e.heavy) hitfx?.dust(new THREE.Vector3(e.f.x, 0.4, -e.f.y));
+      } else if (e.type === "ko") {
         burst(e.at, e.dir, "crit_finisher", tint(e.att), 1.5);
-        rings.spawn(v3(e.at), 0.3, 2.8, 0.5, [2.0, 1.8, 1.5], false, camera, 0.05);
+        if (!hitfx) rings.spawn(v3(e.at), 0.3, 2.8, 0.5, [2.0, 1.8, 1.5], false, camera, 0.05);
       } else if (e.type === "clash") {
         burst(e.at, 0, "heavy", PALETTE.plain, 1.4);
         rings.spawn(v3(e.at), 0.2, 2.2, 0.36, [2.0, 2.0, 2.0], false, camera, 0.06);
@@ -313,6 +330,7 @@ export function makeVfx(scene, camera, reduced = false) {
       time += dt;
       for (const m of [sparks.mat, dust.mat, glow.mat]) m.uniforms.uTime.value = time;
       rings.update(dt);
+      hitfx?.update(dt);
       lightT -= dt;
       light.intensity = lightT > 0 ? light.intensity : light.intensity * Math.exp(-dt * 40);
       this.ribbons(sim);
@@ -439,6 +457,7 @@ export function makeVfx(scene, camera, reduced = false) {
     /** For the warm-up: one of each thing the fight makes as it goes (a ribbon, a fireball of each look), shown
      * now so its shader is built under the loading screen. Returns what takes them away again. */
     stand() {
+      const unhit = hitfx?.stand() ?? (() => {});
       const ribbon = ribbonOf(scene);
       ribbon.mesh.geometry.setDrawRange(0, 6);
       const shots = ["ember", "tide"].map((look, k) => ({ id: -1 - k, look, x: k, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }));
@@ -447,6 +466,7 @@ export function makeVfx(scene, camera, reduced = false) {
         scene.remove(ribbon.mesh);
         ribbon.mesh.geometry.dispose();
         this.shots(0, { projectiles: [] });
+        unhit();
       };
     },
 

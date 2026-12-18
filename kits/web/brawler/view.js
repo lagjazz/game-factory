@@ -8,6 +8,7 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import { gltf } from "../three/environment.js";
 import { makeBody } from "../three/fighters.js";
 import { makeVfx } from "./vfx.js";
+import { makeHitFx } from "./hitfx.js";
 import { TIERS } from "./rules.js";
 import { buildStreet } from "./street.js";
 
@@ -376,7 +377,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   say("Fighters");
   const files = {};
   await Promise.all(Object.values(chars).map(async (c) => (files[c.name] = await gltf.loadAsync(`./assets/chars/${c.glb}`))));
-  const vfx = makeVfx(scene, camera, reduced);
+  const hitfx = await makeHitFx(scene, camera, game.hitfx ?? {});
+  const vfx = makeVfx(scene, camera, reduced, hitfx);
 
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
@@ -409,6 +411,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   let time = 0;
   let close = null; // {f, until}: the camera leans in on a super or a finishing blow
   let current = sim;
+  const squash = new Map(); // fighter id -> {t, amount}
 
   const view = {
     renderer,
@@ -431,6 +434,11 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     },
     event(ev, s) {
       vfx.event(ev, s);
+      if (ev.type === "hit" && !reduced) {
+        // the struck body squashes along the blow and springs back (the spec's 弹性挤压形变)
+        const amount = { light: 0.05, medium: 0.08, heavy: 0.12, crit_finisher: 0.16 }[ev.tier] ?? 0.05;
+        squash.set(ev.o.id, { t: 0, amount: amount * (ev.counter ? 1.3 : 1) });
+      }
       if (ev.type === "hit" || ev.type === "block") {
         const t = TIERS[ev.tier] ?? TIERS.light;
         const scale = ev.type === "block" ? 0.45 : ev.o === s.player ? 1.2 : 1;
@@ -459,6 +467,15 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         const shiver = f.hitstop > 0 && ["hitstun", "blockstun", "launched", "knockdown", "ko", "dizzy"].includes(f.state) && !reduced ? 0.035 : 0;
         b.group.position.set(f.x + (Math.random() - 0.5) * shiver, f.z, -f.y + (Math.random() - 0.5) * shiver);
         b.draw(dt);
+        b.base ??= b.group.scale.x;
+        const sq = squash.get(f.id);
+        if (sq) {
+          sq.t += dt;
+          // wide and short at the blow, then a damped wobble back: lasts about a quarter second
+          const a = sq.amount * Math.exp(-sq.t * 14) * Math.cos(sq.t * 38);
+          b.group.scale.set(b.base * (1 + a), b.base * (1 - a), b.base * (1 + a));
+          if (sq.t > 0.35) (squash.delete(f.id), b.group.scale.setScalar(b.base));
+        }
       }
       for (const [id, b] of bodies) {
         if (s.fighters.some((f) => f.id === id)) continue;
