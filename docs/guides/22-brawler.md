@@ -35,7 +35,7 @@ gf web-serve $P                # 4. 自己玩
 | `movesets` | 招式表名 → 招式（见下） |
 | `player` | 主角是哪个 fighter；他的招式里至少要有一个 `special` 和一个 `super` |
 | `recover` | 过一关回多少血（0..1，默认 0.35） |
-| `arena` | `lighting`（`golden` `noon` `overcast` `moonlit`）、`radius`（格斗石台半径，米，≥4）、`floor` / `ground`（Poly Haven 贴图 id：石台、石柱顶）、`cliff`（崖深）、`clouds`（第一张是云海，其余是飘过的云团）、`props`（`model` `at [x, y, z]` `yaw`（度）`scale`） |
+| `arena` | `style`（`terrace` 默认，圆台；`street` 街巷，见下）、`lighting`（`golden` `noon` `overcast` `moonlit` `neon`）、`radius`（格斗石台半径，米，≥4）、`floor` / `ground`（Poly Haven 贴图 id：石台、石柱顶）、`cliff`（崖深）、`clouds`（第一张是云海，其余是飘过的云团）、`props`（`model` `at [x, y, z]` `yaw`（度）`scale`） |
 | `waves` | 一关一行：`name`，`enemies: [{fighter, count}]` 和/或 `boss` |
 | `boons` | 过关三选一的强化：`punch_damage`（拳肘伤害加成）`start_meter` `heal` `special_cancel`（必杀可取消成超必杀）`armor`（减伤，且削血不致死）`dash`（冲刺更远且无敌） |
 
@@ -59,6 +59,25 @@ gf web-serve $P                # 4. 自己玩
 
 招式打不打得中，看的是**烘焙出来的拳脚真实轨迹**（`chars/*.json` 里每个攻击动作的 `limbs` 和 `head`）：拳头在那一帧伸到哪、对手那一帧头有多高。所以蹲下真的躲得过高位拳，跳起来真的躲得过扫腿。回旋踢这种"脚落在身后"的动作，sim 会让人物先背过身再踢（`sim.js` 的 `contactOf`）。
 
+## 街巷场地 `"style": "street"`
+
+四面是楼的长方形院子（第一个例子：`projects/kowloon-night`，九龙寨城雨夜，由 `/mnt/ai/game-factory-data/arpg/tools/kowloon_layout.py` 生成）：
+
+| 字段 | 意思 |
+|---|---|
+| `bounds` | `[宽, 深]` 米，格斗范围（≥6），以原点为中心；人出不去 |
+| `yard` | `[宽, 深]` 铺地的范围（≥ bounds），楼和摊位站在 bounds 和 yard 之间 |
+| `camera` | `{"distance": 7–18, "pitch": 30–70}`：院子窄、墙要入画时把镜头拉远一点（九龙用 13 / 50°） |
+| `lights` | 最多 12 盏：`at` `color`（`#ff2bd6`）`power` `range`，`streak: true` 时湿地上画一条朝镜头的倒影 |
+| `cables` | 头顶电线，每条 `[x1, y1, z1, x2, y2, z2, 下垂米数]`；别高过镜头（约 11 米） |
+| `steam` | 冒蒸汽的点 `[x, y, z]`（锅、蒸笼） |
+| `rain` | 0（干）到 1（大雨）：雨丝和落地涟漪 |
+| props 的 `glow` / `glow_power` | 让模型自己的颜色发光（霓虹招牌、亮着的窗）；同一个模型同一种 glow 是一批 |
+| props 的 `cast: false` | 不投影、不发光的道具（墙、卷帘门、窗、垃圾）**在构建时烘焙成一个模型** `arena_static.glb`：同材质合并、相同贴图只存一份。九龙 300 多块墙从 70 多个 draw call 降到 24 个 |
+
+摆楼：模块朝向先用 `gf look` 看（九龙的墙模块正面朝本地 −x、沿本地 z 排；招牌正面朝 +z）。南面（镜头那边）不放墙。
+`lighting: "neon"`：月光很弱，场景靠灯和招牌照亮，泛光阈值低。
+
 ## 规则（`kits/web/brawler/`）
 
 | 文件 | 作用 |
@@ -68,6 +87,8 @@ gf web-serve $P                # 4. 自己玩
 | `sim.js` | 60 Hz、同 seed 同结果：取消、防御、投技、飞行道具（一次一个，对撞抵消）、浮空连段、倒地/起身无敌、波次、boon |
 | `ai.js` | 电脑：最多两个敌人同时上（其余绕圈），反应延迟随 `skill`，会防、会对空、会确反、会用超必杀；同一个必杀要歇一会儿，蓄力招要等蓄力时间，指令投很少用 |
 | `vfx.js` | 黑体冷却火花、白热核心、冲击环、0.9 米外的打击光、拳脚拖尾（同一条烘焙轨迹）、潮球/余烬枪、超必杀光柱、尘土 |
+| `arena.js` | 场地形状：圆（`radius`）或长方形（`bounds`）；限位、出生点、飞行道具出界，sim 和 view 共用 |
+| `street.js` | 街巷场地（`style: street`）：湿地面（水洼几乎是镜面、霓虹倒影拖影）、灯、头顶电线、雨和涟漪、摊位蒸汽 |
 | `view.js` | 石台（地砖做了磨损和泥土混合，避免一眼看出平铺）、石柱和悬崖、云海、道具（叶片贴图有透明就自动裁切）、跟随镜头（超必杀和 Boss KO 拉近）、震屏 + FOV 冲击 |
 
 接触帧 = 顿帧 = 闪白 = 特效：都在同一个 sim 步里发生，门禁逐个检查。

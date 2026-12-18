@@ -1,0 +1,245 @@
+// A street arena (arena.style "street"): a paved yard walled in by buildings, lit by signs and lamps, in the rain.
+// The walls, signs and clutter are ordinary arena props (view.js propsOf); this file adds what is not a model:
+// the wet floor and its reflections, the lamps, the cables strung overhead, rain and ripples, and steam from stalls.
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+const v3 = (x, y, z) => new THREE.Vector3(x, z, -y);
+
+function hash(n) {
+  const s = Math.sin(n * 127.1) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/** A soft round spot drawn once on a canvas: steam puffs and the glow of a light on wet ground. */
+function softTexture(stretch = 1) {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64 * stretch;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(32, 32 * stretch, 0, 32, 32 * stretch, 32);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.45, "rgba(255,255,255,0.35)");
+  grad.addColorStop(1, "rgba(255,255,255,0)");
+  g.setTransform(1, 0, 0, stretch, 0, 0);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/**
+ * The paved yard: worn concrete, dark and glossy where it is wet, nearly a mirror in the puddles. The puddles are
+ * slow noise in world space, so they lie still while the camera moves.
+ */
+function wetFloor(arena, stoneMaterial, renderer) {
+  const [w, d] = arena.yard;
+  const mat = stoneMaterial(arena.floor, renderer, arena.floor.size_m);
+  mat.envMapIntensity = 1.6;
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vYard;")
+      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvYard = position.xz;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+      varying vec2 vYard;
+      float wh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float wn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(wh(i), wh(i + vec2(1, 0)), f.x), mix(wh(i + vec2(0, 1)), wh(i + vec2(1, 1)), f.x), f.y); }
+      // warped sine blobs (value noise shows its grid as square puddle edges), frayed at the edge by finer sines
+      float puddle() {
+        vec2 p = vYard;
+        float n = sin(p.x * 0.55 + 1.7 * sin(p.y * 0.31)) + sin(p.y * 0.63 + 1.3 * sin(p.x * 0.27 + 1.0))
+          + 0.5 * sin((p.x + p.y) * 1.3 + 2.0 * sin(p.x * 0.7))
+          + 0.3 * sin(p.x * 3.7 + 2.0 * sin(p.y * 2.9)) * sin(p.y * 3.3 + 2.0 * sin(p.x * 2.3));
+        return smoothstep(0.75, 1.25, n);
+      }`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        diffuseColor.rgb *= mix(0.55, 0.4, puddle());`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor * 0.5, 0.13, puddle());`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        normal = normalize(mix(normal, nonPerturbedNormal, puddle() * 0.7));`);
+  };
+  const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+  geo.attributes.uv.array.forEach((v, i, a) => (a[i] = v * (i % 2 === 0 ? w : d)));
+  geo.setAttribute("uv1", geo.attributes.uv);
+  const floor = new THREE.Mesh(geo, mat);
+  floor.receiveShadow = true;
+  return floor;
+}
+
+/** Each lamp: a point light, and on the wet floor below it a long smear of its colour toward the camera. */
+function lampsOf(arena, scene) {
+  const glow = softTexture(1);
+  for (const l of arena.lights) {
+    const c = new THREE.Color(l.color);
+    const light = new THREE.PointLight(c, l.power, l.range ?? 12, 2);
+    light.position.copy(v3(...l.at));
+    scene.add(light);
+    if (!l.streak) continue;
+    // the camera looks north, so a reflection runs south from the foot of the light
+    const len = 2.2 + l.at[2] * 0.9;
+    const streak = new THREE.Mesh(new THREE.PlaneGeometry(1.4, len).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: glow, color: c, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: true }));
+    streak.position.copy(v3(l.at[0], l.at[1] - len * 0.42, 0.02));
+    streak.renderOrder = 2;
+    scene.add(streak);
+  }
+}
+
+/** Power and phone lines strung across the yard, sagging, all in one draw call. */
+function cablesOf(arena) {
+  if (!arena.cables.length) return null;
+  const parts = arena.cables.map(([x1, y1, z1, x2, y2, z2, sag], i) => {
+    const pts = [];
+    for (let k = 0; k <= 14; k++) {
+      const t = k / 14;
+      pts.push(v3(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, z1 + (z2 - z1) * t - sag * 4 * t * (1 - t)));
+    }
+    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 18, 0.016 + hash(i) * 0.014, 4, false);
+  });
+  const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ color: 0x0b0b0d, roughness: 0.45, metalness: 0.1 }));
+  mesh.castShadow = false;
+  return mesh;
+}
+
+/** Rain: streaks that fall in a box around the camera's focus, slanted by a little wind. One draw call. */
+function rainOf(amount, count) {
+  const n = Math.round(count * amount);
+  const pos = new Float32Array(n * 6);
+  const seed = new Float32Array(n * 2 * 3);
+  for (let i = 0; i < n; i++) {
+    const s = [hash(i * 1.7), hash(i * 3.3 + 1), hash(i * 5.9 + 2)];
+    for (let e = 0; e < 2; e++) {
+      pos.set([0, e, 0], (i * 2 + e) * 3);
+      seed.set(s, (i * 2 + e) * 3);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("seed", new THREE.BufferAttribute(seed, 3));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uCentre: { value: new THREE.Vector3() } },
+    vertexShader: `attribute vec3 seed; uniform float uTime; uniform vec3 uCentre; varying float vEnd;
+      void main() {
+        vec3 box = vec3(26.0, 16.0, 22.0);
+        float fall = 14.0 + seed.z * 6.0;
+        vec3 p = vec3(seed.x * box.x, mod(seed.y * box.y - uTime * fall, box.y), seed.z * box.z) - vec3(box.x * 0.5, 0.0, box.z * 0.5);
+        p.xz += uCentre.xz;
+        p.x += p.y * 0.12;
+        p += position.y * vec3(0.05, 0.42, 0.0);
+        vEnd = position.y;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `varying float vEnd;
+      void main() { gl_FragColor = vec4(0.7, 0.8, 1.0, 0.32 * vEnd); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const lines = new THREE.LineSegments(geo, mat);
+  lines.frustumCulled = false;
+  lines.renderOrder = 3;
+  return lines;
+}
+
+/** Rings where drops land: flat quads that grow and fade, each reborn somewhere new in the yard. */
+function ripplesOf(arena, count) {
+  const base = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const geo = new THREE.InstancedBufferGeometry().copy(base);
+  geo.instanceCount = count;
+  geo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(Float32Array.from({ length: count }, (_, i) => hash(i * 9.1)), 1));
+  const [w, d] = arena.yard;
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uArea: { value: new THREE.Vector2(w - 2, d - 2) } },
+    vertexShader: `attribute float aSeed; uniform float uTime; uniform vec2 uArea; varying vec2 vUv; varying float vPh;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main() {
+        float t = uTime * 1.4 + aSeed * 17.0;
+        float cyc = floor(t);
+        vPh = fract(t);
+        vec2 at = (vec2(h(vec2(cyc, aSeed * 91.0)), h(vec2(aSeed * 37.0, cyc))) - 0.5) * uArea;
+        vec3 p = position * (0.04 + vPh * 0.2) + vec3(at.x, 0.03, at.y);
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: `varying vec2 vUv; varying float vPh;
+      void main() {
+        float r = length(vUv - 0.5) * 2.0;
+        float ring = smoothstep(0.72, 0.86, r) * smoothstep(1.0, 0.88, r);
+        gl_FragColor = vec4(vec3(0.75, 0.85, 1.0), ring * (1.0 - vPh) * (1.0 - vPh) * 0.28);
+      }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 2;
+  return mesh;
+}
+
+/** Steam off woks and steamers: soft puffs that rise, swell and thin out. One draw call for all of them. */
+function steamOf(arena) {
+  if (!arena.steam.length) return null;
+  const per = 14;
+  const n = arena.steam.length * per;
+  const pos = new Float32Array(n * 3);
+  const seed = new Float32Array(n);
+  arena.steam.forEach((s, j) => {
+    for (let k = 0; k < per; k++) {
+      const i = j * per + k;
+      pos.set(v3(...s).toArray(), i * 3);
+      seed[i] = k / per + hash(i) * 0.05;
+    }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("seed", new THREE.BufferAttribute(seed, 1));
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uMap: { value: softTexture(1) }, uScale: { value: 400 } },
+    vertexShader: `attribute float seed; uniform float uTime; uniform float uScale; varying float vA;
+      void main() {
+        float ph = fract(uTime * 0.22 + seed);
+        vec3 p = position + vec3(sin(seed * 40.0 + uTime) * 0.12 * ph + ph * 0.3, ph * 1.8, cos(seed * 30.0) * 0.1 * ph);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vA = smoothstep(0.0, 0.15, ph) * (1.0 - ph);
+        gl_PointSize = uScale * (0.25 + ph * 0.75) / -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform sampler2D uMap; varying float vA;
+      void main() { gl_FragColor = vec4(vec3(0.85, 0.88, 0.95), texture2D(uMap, gl_PointCoord).a * vA * 0.32); }`,
+    transparent: true, depthWrite: false,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.renderOrder = 4;
+  return pts;
+}
+
+/**
+ * Build the street into the scene. Returns update(time, focus) for the moving parts.
+ * @param {(maps: object, renderer: THREE.WebGLRenderer, size: number) => THREE.Material} stoneMaterial
+ */
+export function buildStreet(arena, scene, renderer, stoneMaterial, { mobile = false, reduced = false } = {}) {
+  scene.add(wetFloor(arena, stoneMaterial, renderer));
+  lampsOf(arena, scene);
+  const cables = cablesOf(arena);
+  if (cables) scene.add(cables);
+  const moving = [];
+  if (arena.rain > 0) {
+    const rain = rainOf(arena.rain, mobile ? 1400 : 3600);
+    const ripples = ripplesOf(arena, Math.round((mobile ? 70 : 160) * arena.rain));
+    scene.add(rain, ripples);
+    moving.push((t, focus) => {
+      rain.material.uniforms.uTime.value = reduced ? t * 0.5 : t;
+      rain.material.uniforms.uCentre.value.copy(focus);
+      ripples.material.uniforms.uTime.value = t;
+    });
+  }
+  const steam = steamOf(arena);
+  if (steam) {
+    scene.add(steam);
+    moving.push((t) => {
+      steam.material.uniforms.uTime.value = t;
+      steam.material.uniforms.uScale.value = renderer.domElement.height * 0.55;
+    });
+  }
+  return (t, focus) => moving.forEach((m) => m(t, focus));
+}

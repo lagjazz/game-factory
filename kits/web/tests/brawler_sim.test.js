@@ -287,6 +287,21 @@ describe("brawler sim", () => {
     expect(sim.state).toBe("won");
   });
 
+  it("a street (rectangular bounds) holds the fighters and spawns enemies inside it", () => {
+    const street = { ...GAME, arena: { bounds: [14, 8] }, waves: [{ name: "Gang", enemies: [{ fighter: "dummy", count: 3 }] }] };
+    const sim = new BrawlSim(street, CHARS, 4);
+    sim.start();
+    for (const f of sim.fighters) {
+      expect(Math.abs(f.x)).toBeLessThanOrEqual(6.6);
+      expect(Math.abs(f.y)).toBeLessThanOrEqual(3.6);
+    }
+    sim.state = "fight";
+    Object.assign(sim.player, { x: 30, y: -30 });
+    run(sim, 1);
+    expect(sim.player.x).toBeCloseTo(6.6);
+    expect(sim.player.y).toBeCloseTo(-3.6);
+  });
+
   it("the same seed fights the same fight", () => {
     const play = (seed) => {
       const sim = new BrawlSim(GAME, CHARS, seed, { autoplay: true });

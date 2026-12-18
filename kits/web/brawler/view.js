@@ -1,4 +1,4 @@
-// How the fight looks (kits/web/brawler): a stone terrace on a karst pillar above a sea of cloud, at golden hour,
+// How the fight looks (kits/web/brawler): a stone terrace on a karst pillar above a sea of cloud (or a street, street.js),
 // seen from above at three-quarters; skinned fighters; the camera that follows the fight and punches with the blows.
 // Everything in the arena comes from assets/arena/ (factory/pipelines/web_brawler.py pack_arena).
 import * as THREE from "three";
@@ -9,6 +9,7 @@ import { gltf } from "../three/environment.js";
 import { makeBody } from "../three/fighters.js";
 import { makeVfx } from "./vfx.js";
 import { TIERS } from "./rules.js";
+import { buildStreet } from "./street.js";
 
 const DIR = "./assets/arena/";
 // sun colour, strength, sky light, fog colour, fog density, exposure, where the sun is (degrees from +x toward +y, and up)
@@ -17,6 +18,8 @@ const LOOK = {
   noon: { sun: 0xfff2e0, power: 4.2, sky: 0.8, fog: 0xbfd0de, dense: 0.006, exposure: 0.95, from: 215, up: 52 },
   overcast: { sun: 0xdfe6f0, power: 1.4, sky: 1.15, fog: 0x9aa4ae, dense: 0.012, exposure: 1.0, from: 200, up: 50 },
   moonlit: { sun: 0x9db8ff, power: 2.4, sky: 1.0, fog: 0x1a2436, dense: 0.02, exposure: 1.3, from: 205, up: 40 },
+  // a rainy night in a walled yard: a faint cold moon from high up; the signs and lamps do the lighting
+  neon: { sun: 0x8aa2ff, power: 0.7, sky: 0.3, fog: 0x0a0f1c, dense: 0.03, exposure: 1.2, from: 215, up: 68, night: 0x04060c, bloom: [1.35, 0.55] },
 };
 export const CAMERA = { fov: 36, pitch: 47, distance: 10.5, lift: 0.95 }; // a fighting game seen from above, not a map
 const v3 = (x, y, z) => new THREE.Vector3(x, z, -y);
@@ -227,17 +230,27 @@ function cutOut(map) {
 
 /** Props from the arena list, one instanced mesh per part, so six lamps are one draw call each part. */
 async function propsOf(arena, scene) {
+  // one batch per model and look: a sign that glows pink and the same sign glowing cyan are two batches
   const byGlb = new Map();
   for (const p of arena.props) {
-    if (!byGlb.has(p.glb)) byGlb.set(p.glb, []);
-    byGlb.get(p.glb).push(p);
+    const key = `${p.glb}|${p.glow ?? ""}|${p.glow_power ?? ""}|${p.cast ?? ""}`;
+    if (!byGlb.has(key)) byGlb.set(key, []);
+    byGlb.get(key).push(p);
   }
-  await Promise.all([...byGlb].map(async ([file, rows]) => {
+  const reach = arena.radius ?? Math.hypot(...(arena.yard ?? [20, 20])) / 2;
+  await Promise.all([...byGlb].map(async ([key, rows]) => {
+    const file = key.split("|")[0];
+    const { glow, glow_power: power, cast } = rows[0];
     const root = (await gltf.loadAsync(DIR + file)).scene;
     root.updateMatrixWorld(true);
     root.traverse((o) => {
       if (!o.isMesh) return;
-      const mat = o.material;
+      let mat = o.material;
+      // a sign or a lit window: its own colours, brightened, give the light (neon tubes bright, the backing dark)
+      if (glow) {
+        mat = mat.clone();
+        Object.assign(mat, { emissive: new THREE.Color(glow), emissiveMap: mat.map, emissiveIntensity: power ?? 4 });
+      }
       // leaves, needles and grass cards whose export lost their cut-out flag: their colour map still has the holes
       if (mat.alphaTest > 0 || mat.transparent || cutOut(mat.map)) Object.assign(mat, { alphaTest: 0.42, transparent: false, side: THREE.DoubleSide });
       const mesh = new THREE.InstancedMesh(o.geometry, mat, rows.length);
@@ -248,13 +261,27 @@ async function propsOf(arena, scene) {
           new THREE.Vector3().setScalar(p.scale ?? 1));
         mesh.setMatrixAt(i, m.copy(at).multiply(o.matrixWorld));
       });
-      const far = rows.every((p) => Math.hypot(p.at[0], p.at[1]) > arena.radius + 20);
-      mesh.castShadow = !far && !(mat.alphaTest > 0);
+      const far = rows.every((p) => Math.hypot(p.at[0], p.at[1]) > reach + 20);
+      mesh.castShadow = cast !== false && !far && !(mat.alphaTest > 0);
       mesh.receiveShadow = true;
       mesh.computeBoundingSphere();
       scene.add(mesh);
     });
   }));
+}
+
+/** The still props baked into one model by the build (walls, shutters, windows): drawn whole, shadows received only. */
+async function staticOf(arena, scene) {
+  if (!arena.static) return;
+  const root = (await gltf.loadAsync(DIR + arena.static)).scene;
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = false;
+    o.receiveShadow = true;
+    const mat = o.material;
+    if (mat.alphaTest > 0 || mat.transparent || cutOut(mat.map)) Object.assign(mat, { alphaTest: 0.42, transparent: false, side: THREE.DoubleSide });
+  });
+  scene.add(root);
 }
 
 async function skyOf(arena, scene, renderer, look) {
@@ -307,15 +334,19 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.3, 900);
   const arena = game.arena;
   const look = LOOK[arena.lighting] ?? LOOK.golden;
+  const cam = { ...CAMERA, ...(arena.camera ?? {}) }; // a walled street pulls the camera back to show its walls
   renderer.toneMappingExposure = look.exposure;
 
+  const street = arena.style === "street";
   say("Sky");
   await skyOf(arena, scene, renderer, look);
+  if (look.night) scene.background = new THREE.Color(look.night); // walled in at night: no sky to see
   scene.fog = new THREE.FogExp2(look.fog, look.dense);
   const sun = new THREE.DirectionalLight(look.sun, look.power);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 140 });
+  const half = street ? Math.max(...arena.yard) / 2 + 2 : 22;
+  Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 140 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.035;
   const a = THREE.MathUtils.degToRad(look.from);
@@ -323,15 +354,21 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   sun.position.set(Math.cos(a) * Math.cos(e) * 60, Math.sin(e) * 60, -Math.sin(a) * Math.cos(e) * 60);
   scene.add(sun, sun.target);
   // a cool fill from the opposite side, so the shadow side of a face is not black
-  const fill = new THREE.DirectionalLight(0x9fb8ff, 0.5);
+  const fill = new THREE.DirectionalLight(0x9fb8ff, street ? 0.15 : 0.5);
   fill.position.set(-sun.position.x, 25, -sun.position.z);
   scene.add(fill);
 
-  say("Stone terrace");
-  scene.add(floorOf(arena, renderer), pillarOf(arena, renderer));
-  const clouds = cloudsOf(arena, scene);
-  say("Temple and pines");
-  await propsOf(arena, scene);
+  let clouds = () => {};
+  if (street) {
+    say("Street");
+    clouds = buildStreet(arena, scene, renderer, stoneMaterial, { mobile, reduced });
+  } else {
+    say("Stone terrace");
+    scene.add(floorOf(arena, renderer), pillarOf(arena, renderer));
+    clouds = cloudsOf(arena, scene);
+  }
+  say("Props");
+  await Promise.all([propsOf(arena, scene), staticOf(arena, scene)]);
   say("Fighters");
   const files = {};
   await Promise.all(Object.values(chars).map(async (c) => (files[c.name] = await gltf.loadAsync(`./assets/chars/${c.glb}`))));
@@ -344,7 +381,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     Object.assign(ao.configuration, { aoRadius: 1.0, distanceFalloff: 1, intensity: 2.0, halfRes: true, gammaCorrection: false });
     composer.addPass(ao);
   }
-  composer.addPass(new EffectPass(camera, new BloomEffect({ intensity: 0.85, luminanceThreshold: 0.95, luminanceSmoothing: 0.25, mipmapBlur: true }),
+  const [bloom, threshold] = look.bloom ?? [0.85, 0.95];
+  composer.addPass(new EffectPass(camera, new BloomEffect({ intensity: bloom, luminanceThreshold: threshold, luminanceSmoothing: 0.25, mipmapBlur: true }),
     new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new HueSaturationEffect({ saturation: 0.08 }),
     new VignetteEffect({ darkness: 0.5, offset: 0.28 }), new SMAAEffect()));
 
@@ -358,9 +396,9 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   resize();
 
   let bodies = new Map();
-  const focus = new THREE.Vector3(0, CAMERA.lift, 0);
-  let distance = CAMERA.distance;
-  let pitch = THREE.MathUtils.degToRad(CAMERA.pitch);
+  const focus = new THREE.Vector3(0, cam.lift, 0);
+  let distance = cam.distance;
+  let pitch = THREE.MathUtils.degToRad(cam.pitch);
   let trauma = 0;
   let fovKick = 0;
   let fovVel = 0;
@@ -420,7 +458,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         bodies.delete(id);
       }
       vfx.update(dt, s);
-      clouds(time);
+      clouds(time, focus);
       this.aim(dt, s);
       renderer.info.reset();
       composer.render(dt);
@@ -431,8 +469,15 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       if (!p) {
         // the title: a slow turn around the terrace, the temple and the cloud sea
         const t = time * 0.05;
-        camera.position.set(Math.cos(t) * 17, 7.5, Math.sin(t) * 17);
-        camera.lookAt(0, 1.2, -3);
+        if (street) {
+          // walled in: sway across the yard from the open south side
+          camera.position.set(Math.sin(t * 2) * 3, 6.5, arena.bounds[1] / 2 + 6);
+          camera.lookAt(0, 2.2, -1);
+          focus.set(0, cam.lift, 0);
+        } else {
+          camera.position.set(Math.cos(t) * 17, 7.5, Math.sin(t) * 17);
+          camera.lookAt(0, 1.2, -3);
+        }
         renderer.info.reset();
         return;
       }
@@ -447,8 +492,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         cy = p.y * 0.6 + my * 0.4;
         spread = Math.max(...near.map((f) => Math.hypot(f.x - p.x, f.y - p.y)));
       }
-      let wantD = CAMERA.distance + Math.max(0, spread - 3) * 0.7;
-      let wantPitch = THREE.MathUtils.degToRad(CAMERA.pitch);
+      let wantD = cam.distance + Math.max(0, spread - 3) * 0.7;
+      let wantPitch = THREE.MathUtils.degToRad(cam.pitch);
       if (close && time < close.until) {
         cx = close.f.x;
         cy = close.f.y;
@@ -456,7 +501,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         wantPitch = THREE.MathUtils.degToRad(34);
       } else close = null;
       const k = 1 - Math.exp(-dt * (close ? 7 : 3.2));
-      focus.lerp(v3(cx, cy, CAMERA.lift), k);
+      focus.lerp(v3(cx, cy, cam.lift), k);
       distance += (wantD - distance) * k;
       pitch += (wantPitch - pitch) * k;
       // from the south, looking north at the temple

@@ -6,15 +6,21 @@ notation relative to the fighter's facing (236 = quarter circle forward), charge
 """
 from __future__ import annotations
 
+import json
 import re
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
 from factory.asset_lib import AssetLibError, resolve as resolve_ref
+from factory.config import PATHS
+from factory.workers.blender_worker import _run_blender_script
 from factory.workers.char_worker import _web_glb
 from factory.workers.polyhaven_worker import download_texture_set
 from factory.workers.web_env import SKIES, _sky, _texture
+
+_BAKE_SCRIPT = Path(__file__).resolve().parent.parent / "workers/arena_bake_blender.py"
 
 SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what the runtime plays
     "whiff": "slide_whoosh",
@@ -128,18 +134,68 @@ def _check_fighters(game: dict[str, Any]) -> None:
             raise BrawlerSpecError(f"the player's moves need at least one {need}")
 
 
+HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+STYLES = ("terrace", "street")  # terrace: a round floor on a cliff top; street: a rectangle walled in by buildings
+MAX_LIGHTS = 12
+
+
+def _num(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _points(arena: dict[str, Any], key: str, n: int, what: str) -> None:
+    rows = arena.get(key, [])
+    if not isinstance(rows, list) or any(not isinstance(r, list) or len(r) != n or not all(map(_num, r)) for r in rows):
+        raise BrawlerSpecError(f"arena.{key}: each row is {n} numbers ({what})")
+
+
+def _check_street(arena: dict[str, Any]) -> None:
+    b = arena.get("bounds")
+    if not isinstance(b, list) or len(b) != 2 or not all(_num(v) and v >= 6 for v in b):
+        raise BrawlerSpecError("arena.bounds is [width, depth] in metres of fighting floor, each 6 or more")
+    yard = arena.get("yard", b)
+    if not isinstance(yard, list) or len(yard) != 2 or not all(_num(v) and v >= w for v, w in zip(yard, b)):
+        raise BrawlerSpecError("arena.yard is [width, depth] of paved ground, at least the bounds")
+    lights = arena.get("lights", [])
+    if not isinstance(lights, list) or len(lights) > MAX_LIGHTS:
+        raise BrawlerSpecError(f"arena.lights: at most {MAX_LIGHTS} lamps (each costs every lit pixel)")
+    for i, li in enumerate(lights):
+        if not isinstance(li, dict) or len(li.get("at", [])) != 3 or not all(map(_num, li["at"])):
+            raise BrawlerSpecError(f"arena.lights[{i}] needs at [x, y, z]")
+        if not HEX.match(str(li.get("color", ""))):
+            raise BrawlerSpecError(f"arena.lights[{i}].color must be like #ff2bd6")
+        if not _num(li.get("power")) or li["power"] <= 0:
+            raise BrawlerSpecError(f"arena.lights[{i}].power must be above 0")
+    _points(arena, "cables", 7, "x1, y1, z1, x2, y2, z2, sag")
+    _points(arena, "steam", 3, "x, y, z")
+    rain = arena.get("rain", 0)
+    if not _num(rain) or not 0 <= rain <= 1:
+        raise BrawlerSpecError("arena.rain is 0 (dry) to 1 (a downpour)")
+
+
 def _check_arena(arena: Any) -> None:
     if not isinstance(arena, dict):
         raise BrawlerSpecError("arena must be an object")
+    style = arena.get("style", "terrace")
+    if style not in STYLES:
+        raise BrawlerSpecError(f"arena.style must be one of {', '.join(STYLES)}")
     if arena.get("lighting") not in SKIES:
         raise BrawlerSpecError(f"arena.lighting must be one of {', '.join(SKIES)}")
-    if not isinstance(arena.get("radius"), (int, float)) or arena["radius"] < 4:
+    if style == "street":
+        _check_street(arena)
+    elif not _num(arena.get("radius")) or arena["radius"] < 4:
         raise BrawlerSpecError("arena.radius (metres of fighting floor) must be 4 or more")
     if not isinstance(arena.get("floor"), str):
         raise BrawlerSpecError("arena.floor must be a Poly Haven texture id, e.g. medieval_blocks_05")
+    cam = arena.get("camera", {})
+    limits = {"distance": (7, 18), "pitch": (30, 70)}
+    if not isinstance(cam, dict) or any(k not in limits or not _num(v) or not limits[k][0] <= v <= limits[k][1] for k, v in cam.items()):
+        raise BrawlerSpecError("arena.camera may set distance (7-18 m) and pitch (30-70 degrees)")
     for i, p in enumerate(arena.get("props", [])):
         if "model" not in p or len(p.get("at", [])) != 3:
             raise BrawlerSpecError(f"arena.props[{i}] needs model and at [x, y, z]")
+        if "glow" in p and not HEX.match(str(p["glow"])):
+            raise BrawlerSpecError(f"arena.props[{i}].glow must be a colour like #ff2bd6 (it lights the model's own colours)")
 
 
 def _check_waves(game: dict[str, Any]) -> None:
@@ -192,21 +248,56 @@ def _source(ref: str, project: Path) -> Path:
         raise BrawlerSpecError(str(exc)) from exc
 
 
+def bake_static(rows: list[dict[str, Any]], dst: Path) -> None:
+    """Copies of models (rows: model path, at, yaw, scale) -> one browser GLB, its parts joined by material and its
+    textures shared: a street's few hundred wall modules then cost a handful of draw calls and one set of textures."""
+    tmp = dst.with_name(f".{dst.stem}_raw.glb")
+    job = dst.with_name(f".{dst.stem}_job.json")
+    job.write_text(json.dumps([{**r, "model": str(r["model"])} for r in rows]), encoding="utf-8")
+    try:
+        _run_blender_script(_BAKE_SCRIPT.read_text(encoding="utf-8"), [str(job), str(tmp)], timeout=1800)
+        cmd = [str(PATHS.gltf_transform_bin), "optimize", str(tmp), str(dst), "--compress", "meshopt", "--texture-compress", "webp",
+               "--texture-size", "1024", "--simplify", "false", "--join", "true", "--flatten", "true", "--palette", "false", "--instance", "false"]
+        run = subprocess.run(cmd, env=PATHS.tool_env(), capture_output=True, text=True, timeout=900)
+        if run.returncode != 0 or not dst.exists():
+            raise BrawlerSpecError(f"baking the still props failed:\n{(run.stdout + run.stderr)[-1500:]}")
+    finally:
+        tmp.unlink(missing_ok=True)
+        job.unlink(missing_ok=True)
+
+
 def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]:
     """The fighting floor's sky, stone and props -> out; returns what the runtime reads (assets/arena/...)."""
     arena = game["arena"]
     out.mkdir(parents=True, exist_ok=True)
     props = []
+    still = []  # cast no shadow and do not glow: baked into one model
     for i, p in enumerate(arena.get("props", [])):
         src = _source(p["model"], project)
         if not src.is_file():
             raise BrawlerSpecError(f"arena.props[{i}].model: no such file {p['model']}")
+        if p.get("cast") is False and "glow" not in p:
+            still.append({"model": src, "at": p["at"], "yaw": p.get("yaw", 0), "scale": p.get("scale", 1.0)})
+            continue
         dst, stamp = out / src.name, out / f".{src.stem}.from"
         want = f"{src.resolve()} {src.stat().st_mtime_ns}"
         if not dst.exists() or not stamp.exists() or stamp.read_text(encoding="utf-8") != want:
             _web_glb(src, dst)
             stamp.write_text(want, encoding="utf-8")
-        props.append({"glb": dst.name, "at": p["at"], "yaw": p.get("yaw", 0), "scale": p.get("scale", 1.0)})
+        row = {"glb": dst.name, "at": p["at"], "yaw": p.get("yaw", 0), "scale": p.get("scale", 1.0)}
+        props.append({**row, **{k: p[k] for k in ("glow", "glow_power", "cast") if k in p}})
+    static = None
+    if still:
+        dst, stamp = out / "arena_static.glb", out / ".arena_static.from"
+        want = json.dumps([{**r, "model": f"{r['model'].resolve()} {r['model'].stat().st_mtime_ns}"} for r in still])
+        if not dst.exists() or not stamp.exists() or stamp.read_text(encoding="utf-8") != want:
+            bake_static(still, dst)
+            stamp.write_text(want, encoding="utf-8")
+        static = dst.name
+    used = {p["glb"] for p in props} | ({static} if static else set())
+    for old in out.glob("*.glb"):  # models an earlier build packed that no row uses now
+        if old.name not in used:
+            old.unlink()
     floor = _floor_maps(arena["floor"])
     maps = {k: _texture(floor["maps"][k], out, 1024) for k in ("diff", "nor", "arm")}
     ground = None
@@ -220,6 +311,11 @@ def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]
             raise BrawlerSpecError(f"arena.clouds[{i}]: no such file {ref}")
         shutil.copy2(src, out / f"cloud_{i}{src.suffix.lower()}")
         clouds.append(f"cloud_{i}{src.suffix.lower()}")
-    return {"lighting": arena["lighting"], "radius": arena["radius"], "sky": _sky(arena["lighting"], out),
-            "floor": {**maps, "size_m": floor["size_m"]}, "ground": ground, "props": props, "clouds": clouds,
-            "cliff": arena.get("cliff", 30)}
+    packed = {"lighting": arena["lighting"], "sky": _sky(arena["lighting"], out),
+              "floor": {**maps, "size_m": floor["size_m"]}, "ground": ground, "props": props, "clouds": clouds,
+              **({"camera": arena["camera"]} if arena.get("camera") else {}), **({"static": static} if static else {})}
+    if arena.get("style") == "street":
+        return {**packed, "style": "street", "bounds": arena["bounds"], "yard": arena.get("yard", arena["bounds"]),
+                "lights": arena.get("lights", []), "cables": arena.get("cables", []), "steam": arena.get("steam", []),
+                "rain": arena.get("rain", 0)}
+    return {**packed, "style": "terrace", "radius": arena["radius"], "cliff": arena.get("cliff", 30)}

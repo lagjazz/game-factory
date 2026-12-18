@@ -25,6 +25,7 @@ SKIES = {
     "golden": "belfast_sunset_puresky",
     "overcast": "kloofendal_overcast_puresky",
     "moonlit": "kloppenheim_02_puresky",
+    "neon": "kloppenheim_02_puresky",  # a rainy night lit by signs: the sky only feeds faint reflections
 }
 MAX_SOURCE_MB = 130
 GRASS_CAP = 5000

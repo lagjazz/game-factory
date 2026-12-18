@@ -1,6 +1,7 @@
 // The fight, 60 steps a second, the same every time for the same seed (kits/web/brawler). Pure: no DOM, no three.
 // Blows land where the baked clip's fist or foot really is (char.clips[clip].limbs), on a body as tall as its head is
 // in that frame (char.clips[clip].head): a crouch ducks a high punch, a jump clears a sweep.
+import { arenaShape, clampInto, isOutside, reachOfArena, spawnAt } from "./arena.js";
 import { InputLog, ordered, relDigit, wanted } from "./inputs.js";
 import {
   BODY_R, CANCEL_AFTER, DASH, DIZZY, GRAVITY, HURT_R, JUGGLES, JUMP, KNOCKDOWN_LIE, LAUNCH, LENIENCY, METER_MAX,
@@ -53,7 +54,8 @@ export class BrawlSim {
     this.mods = { punch_damage: 0, start_meter: 0, armor: 0, special_cancel: false, dash: 0 };
     this.taken = [];
     this.stats = { hits: 0, blocks: 0, throws: 0, used: {}, maxCombo: 0, cleared: 0, ko: 0, supers: 0, clashes: 0 };
-    this.radius = game.arena?.radius ?? 9;
+    this.shape = arenaShape(game.arena);
+    this.radius = reachOfArena(this.shape);
     this.state = "title";
     this.wave = 0;
   }
@@ -61,7 +63,8 @@ export class BrawlSim {
   // ---------- flow ----------
 
   start() {
-    this.player = this.spawn(this.game.player, "player", 0, -4);
+    const [px, py] = clampInto(this.shape, 0, -4, 1.2);
+    this.player = this.spawn(this.game.player, "player", px, py);
     this.player.meter = this.mods.start_meter;
     this.beginWave(0);
   }
@@ -73,9 +76,8 @@ export class BrawlSim {
     const w = this.game.waves[i];
     const keys = [...(w.enemies ?? []).flatMap((e) => Array(e.count ?? 1).fill(e.fighter)), ...(w.boss ? [w.boss] : [])];
     keys.forEach((k, n) => {
-      const a = Math.PI / 2 + (n - (keys.length - 1) / 2) * 0.55;
-      const r = this.radius - 1.6;
-      this.spawn(k, "enemy", Math.cos(a) * r, Math.sin(a) * r);
+      const [x, y] = spawnAt(this.shape, n, keys.length);
+      this.spawn(k, "enemy", x, y);
     });
     this.player.target = null;
     this.state = "intro";
@@ -721,7 +723,7 @@ export class BrawlSim {
       p.x += p.vx * STEP;
       p.y += p.vy * STEP;
       p.life -= STEP;
-      if (p.life <= 0 || Math.hypot(p.x, p.y) > this.radius + 6) gone.add(p);
+      if (p.life <= 0 || isOutside(this.shape, p.x, p.y, 6)) gone.add(p);
     }
     for (const a of this.projectiles) {
       for (const b of this.projectiles) {
@@ -773,9 +775,7 @@ export class BrawlSim {
       }
     }
     for (const f of this.fighters) {
-      const r = Math.hypot(f.x, f.y);
-      const max = this.radius - 0.4;
-      if (r > max) ((f.x *= max / r), (f.y *= max / r));
+      [f.x, f.y] = clampInto(this.shape, f.x, f.y, 0.4);
       if (f.state === "ko" && f.z > 0) {
         f.vz -= GRAVITY * STEP;
         f.z = Math.max(0, f.z + f.vz * STEP);

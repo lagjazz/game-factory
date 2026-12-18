@@ -180,3 +180,116 @@ def test_a_move_may_lead_into_a_follow_up():
     g["movesets"]["hero"]["lone"] = {k: v for k, v in _move("jab", "", "follow").items() if k != "input"}
     with pytest.raises(wb.BrawlerSpecError, match="lone"):
         wb.validate(g)  # nothing leads into it
+
+
+def _street() -> dict:
+    g = _game()
+    g["arena"] = {
+        "style": "street", "lighting": "neon", "floor": "concrete_floor_worn_001", "bounds": [13, 9],
+        "yard": [17, 20],
+        "props": [{"model": "a.glb", "at": [0, 6, 0], "glow": "#ff2bd6", "glow_power": 5, "cast": False}],
+        "lights": [{"at": [-6, 2, 3], "color": "#ff2bd6", "power": 30, "range": 12, "streak": True}],
+        "cables": [[-8, 0, 6, 8, 2, 7, 0.8]],
+        "steam": [[-7, 1, 1.1]],
+        "rain": 1.0,
+    }
+    return g
+
+
+def test_a_street_arena_is_a_rectangle_with_lights():
+    wb.validate(_street())
+
+
+@pytest.mark.parametrize("key, value, words", [
+    ("style", "beach", "style"),
+    ("bounds", [3, 9], "bounds"),
+    ("bounds", 9, "bounds"),
+    ("lights", [{"at": [0, 0], "color": "#fff", "power": 3}], "lights"),
+    ("lights", [{"at": [0, 0, 3], "color": "pink", "power": 3}], "color"),
+    ("lights", [{"at": [0, 0, 3], "color": "#ffffff", "power": 0}], "power"),
+    ("lights", [{"at": [0, 0, 3], "color": "#ffffff", "power": 1}] * 13, "12"),
+    ("cables", [[0, 0, 6, 1, 1]], "cables"),
+    ("steam", [[0, 0]], "steam"),
+    ("rain", 3, "rain"),
+])
+def test_a_bad_street_value_is_named(key, value, words):
+    g = _street()
+    g["arena"][key] = value
+    with pytest.raises(wb.BrawlerSpecError, match=words):
+        wb.validate(g)
+
+
+def test_a_street_needs_no_radius_and_a_glow_must_be_a_colour():
+    g = _street()
+    assert "radius" not in g["arena"]
+    g["arena"]["props"][0]["glow"] = "hot"
+    with pytest.raises(wb.BrawlerSpecError, match="glow"):
+        wb.validate(g)
+
+
+def test_a_street_is_packed_with_its_lights_cables_and_glowing_props(tmp_path, monkeypatch):
+    src = tmp_path / "a.glb"
+    src.write_bytes(b"GLB")
+    monkeypatch.setattr(wb, "_web_glb", lambda a, b: b.write_bytes(a.read_bytes()))
+    monkeypatch.setattr(wb, "_floor_maps", lambda fid: {"maps": {k: str(src) for k in ("diff", "nor", "arm")}, "size_m": 2.0})
+    monkeypatch.setattr(wb, "_texture", lambda s, out, size: "t.webp")
+    monkeypatch.setattr(wb, "_sky", lambda lighting, out: {"hdr": "sky.hdr", "background": "sky.webp"})
+    g = _street()
+    arena = wb.pack_arena(g, tmp_path, tmp_path / "out")
+    assert arena["style"] == "street" and arena["bounds"] == [13, 9] and arena["yard"] == [17, 20]
+    assert arena["props"] == [{"glb": "a.glb", "at": [0, 6, 0], "yaw": 0, "scale": 1.0, "glow": "#ff2bd6", "glow_power": 5, "cast": False}]
+    assert arena["lights"] == g["arena"]["lights"] and arena["cables"] == g["arena"]["cables"]
+    assert arena["steam"] == [[-7, 1, 1.1]] and arena["rain"] == 1.0
+
+
+def test_a_street_may_pull_the_camera_back_within_reason(tmp_path, monkeypatch):
+    g = _street()
+    g["arena"]["camera"] = {"distance": 13, "pitch": 52}
+    wb.validate(g)
+    for bad in ({"distance": 40}, {"pitch": 89}, {"zoom": 2}):
+        g["arena"]["camera"] = bad
+        with pytest.raises(wb.BrawlerSpecError, match="camera"):
+            wb.validate(g)
+    src = tmp_path / "a.glb"
+    src.write_bytes(b"GLB")
+    monkeypatch.setattr(wb, "_web_glb", lambda a, b: b.write_bytes(a.read_bytes()))
+    monkeypatch.setattr(wb, "_floor_maps", lambda fid: {"maps": {k: str(src) for k in ("diff", "nor", "arm")}, "size_m": 2.0})
+    monkeypatch.setattr(wb, "_texture", lambda s, out, size: "t.webp")
+    monkeypatch.setattr(wb, "_sky", lambda lighting, out: {"hdr": "sky.hdr", "background": "sky.webp"})
+    g["arena"]["camera"] = {"distance": 13}
+    assert wb.pack_arena(g, tmp_path, tmp_path / "out")["camera"] == {"distance": 13}
+
+
+def test_still_props_that_cast_no_shadow_are_baked_into_one_model(tmp_path, monkeypatch):
+    """A street's walls are hundreds of module copies: baked into one model they draw in a handful of calls."""
+    src = tmp_path / "wall.glb"
+    src.write_bytes(b"GLB")
+    sign = tmp_path / "sign.glb"
+    sign.write_bytes(b"SIGN")
+    monkeypatch.setattr(wb, "_web_glb", lambda a, b: b.write_bytes(a.read_bytes()))
+    monkeypatch.setattr(wb, "_floor_maps", lambda fid: {"maps": {k: str(src) for k in ("diff", "nor", "arm")}, "size_m": 2.0})
+    monkeypatch.setattr(wb, "_texture", lambda s, out, size: "t.webp")
+    monkeypatch.setattr(wb, "_sky", lambda lighting, out: {"hdr": "sky.hdr", "background": "sky.webp"})
+    baked = []
+
+    def fake_bake(rows, dst):
+        baked.append(rows)
+        dst.write_bytes(b"BAKED")
+    monkeypatch.setattr(wb, "bake_static", fake_bake)
+    g = _street()
+    g["arena"]["props"] = [
+        {"model": str(src), "at": [0, 6, 0], "yaw": 90, "cast": False},
+        {"model": str(src), "at": [3.6, 6, 0], "yaw": 90, "cast": False},
+        {"model": str(sign), "at": [0, 6, 3], "glow": "#ff2bd6", "cast": False},
+        {"model": str(sign), "at": [1, 1, 0]},
+    ]
+    arena = wb.pack_arena(g, tmp_path, tmp_path / "out")
+    assert [r["at"] for r in baked[0]] == [[0, 6, 0], [3.6, 6, 0]]
+    assert baked[0][0]["model"] == src and baked[0][0]["yaw"] == 90 and baked[0][0]["scale"] == 1.0
+    assert arena["static"] == "arena_static.glb" and (tmp_path / "out/arena_static.glb").read_bytes() == b"BAKED"
+    assert [p["glb"] for p in arena["props"]] == ["sign.glb", "sign.glb"]
+    # the same rows from the same files: not baked again; models no row uses any more are swept out
+    (tmp_path / "out/old_wall.glb").write_bytes(b"OLD")
+    wb.pack_arena(g, tmp_path, tmp_path / "out")
+    assert len(baked) == 1
+    assert not (tmp_path / "out/old_wall.glb").exists() and (tmp_path / "out/sign.glb").exists()
