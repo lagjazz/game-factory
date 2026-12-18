@@ -1,0 +1,71 @@
+/* The operation's screens: a field map on a dark table, olive and brass. */
+.op { position: fixed; inset: 0; z-index: 60; background: radial-gradient(ellipse at 40% 30%, #1e211b, #0b0c0a 75%); color: #e6e2d3; font: 500 15px/1.4 "Segoe UI", system-ui, sans-serif; cursor: default; overflow: auto; }
+.op h1 { font-size: 30px; letter-spacing: 0.12em; text-transform: uppercase; margin: 0; color: #f1ddae; }
+.op h2 { font-size: 12px; letter-spacing: 0.18em; text-transform: uppercase; color: #a39a7c; margin: 14px 0 6px; }
+.op button { font: inherit; color: inherit; background: #2a2b23; border: 1px solid #4b4a3a; border-radius: 4px; padding: 6px 10px; cursor: pointer; }
+.op button:hover { border-color: #d9b35a; }
+.op .none { color: #8a8570; font-style: italic; }
+
+.op .warmap { display: grid; grid-template-columns: 1fr 380px; grid-template-rows: auto 1fr; gap: 14px 22px; padding: 22px 28px; min-height: 100%; box-sizing: border-box; }
+.op .warmap header { grid-column: 1 / 3; }
+.op .warmap header p { margin: 4px 0 0; color: #b5ae95; max-width: 900px; }
+.op .board { position: relative; }
+.op .map { width: min(100%, calc(100vh - 190px)); aspect-ratio: 1 / 1; display: block; margin: 0 auto; border: 1px solid #3a392d; border-radius: 6px; box-shadow: 0 10px 40px #000a; }
+.op .map .river { fill: none; stroke: #2d4450; stroke-width: 3.2; opacity: 0.7; }
+.op .map .road { stroke: #6d6650; stroke-width: 0.6; stroke-dasharray: 1.4 1; }
+.op .map .road.held { stroke: #9bc27a; stroke-dasharray: none; }
+.op .map .node circle { fill: #3a3a33; stroke: #6b6a5a; stroke-width: 0.5; }
+.op .map .node text { font-size: 2.5px; fill: #d8d2bb; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 0.5px; }
+.op .map .node .threat { font-size: 2.2px; fill: #c9a24a; }
+.op .map .node .best { font-size: 3px; fill: #f2d47e; text-anchor: start; font-weight: 700; }
+.op .map .node.taken circle { fill: #4f7a3a; stroke: #a6d27f; }
+.op .map .node.open { cursor: pointer; }
+.op .map .node.open circle { fill: #8a6a22; stroke: #ffd56b; animation: op-pulse 1.4s ease-in-out infinite; }
+.op .map .node.contested { cursor: pointer; }
+.op .map .node.contested circle { fill: #7a2a1d; stroke: #ff7a5c; animation: op-pulse 0.9s ease-in-out infinite; }
+.op .map .node.final circle { stroke-width: 0.9; }
+@keyframes op-pulse { 50% { stroke-width: 1.4; } }
+.op .tip { margin-top: 10px; min-height: 1.4em; color: #cfc7a8; }
+.op aside { overflow: auto; max-height: calc(100vh - 140px); }
+.op aside .row { display: grid; grid-template-columns: 1fr auto; gap: 16px; }
+.op .gun { display: inline-block; margin: 0 6px 6px 0; padding: 3px 8px; border-radius: 3px; background: #33342a; border: 1px solid #555440; font-size: 13px; }
+.op .parts { font-size: 26px; font-weight: 700; color: #f1ce73; }
+.op .soldier { border: 1px solid #3e3d31; border-radius: 5px; padding: 8px 10px; margin-bottom: 8px; background: #1b1c17cc; }
+.op .soldier.hurt { opacity: 0.75; border-color: #6b2f25; }
+.op .soldier .who { display: flex; justify-content: space-between; }
+.op .soldier .who em { color: #c9a24a; font-style: normal; font-size: 13px; }
+.op .soldier .xp { height: 4px; background: #000; margin: 5px 0; border-radius: 2px; overflow: hidden; }
+.op .soldier .xp i { display: block; height: 100%; background: #c9a24a; }
+.op .skill { display: inline-block; font-size: 12px; padding: 1px 6px; margin: 2px 4px 0 0; border-radius: 3px; background: #2f4128; color: #cde8b8; }
+.op .wound { color: #ff9b84; font-size: 13px; margin-top: 4px; }
+.op .wound button { margin-left: 6px; font-size: 12px; padding: 2px 6px; }
+.op .rankup { margin-top: 6px; display: grid; gap: 4px; color: #ffd56b; font-size: 13px; }
+.op .rankup button { text-align: left; display: grid; }
+.op .rankup small { color: #b8b096; }
+.op .log { margin: 0; padding-left: 18px; color: #b9b29a; font-size: 13px; }
+.op .reset { margin-top: 16px; font-size: 12px; opacity: 0.7; }
+
+.op .brief, .op .debrief { max-width: 980px; margin: 0 auto; padding: 40px 28px; }
+.op .brief .sub { color: #b5ae95; margin: 6px 0 10px; }
+.op .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.op .card { display: grid; gap: 8px; text-align: left; padding: 16px; min-height: 150px; align-content: start; background: linear-gradient(#2b2a22, #1b1b16); border-width: 2px; }
+.op .card b { font-size: 18px; color: #f1ddae; }
+.op .card em { color: #c9a24a; font-style: normal; font-size: 13px; }
+.op .card.on, .op .who.on { border-color: #ffd56b; box-shadow: 0 0 0 1px #ffd56b, 0 0 24px #ffd56b33; }
+.op .pickrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.op .pickrow .who { display: block; width: 100%; text-align: left; margin-bottom: 6px; }
+.op .pickrow small { color: #a39a7c; }
+.op .actions { display: flex; justify-content: space-between; margin-top: 26px; }
+.op .actions .go { background: #6b5320; border-color: #ffd56b; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; padding: 10px 28px; }
+
+.op .debrief { text-align: center; cursor: pointer; }
+.op .grade { font-size: 120px; font-weight: 800; line-height: 1.1; margin: 10px 0; text-shadow: 0 0 40px currentColor; }
+.op .gS { color: #ffd56b; } .op .gA { color: #b8e27f; } .op .gB { color: #8cc9e8; } .op .gC { color: #d7c6a0; } .op .gD { color: #c99a7f; } .op .gx { color: #8a8570; }
+.op .bars { display: grid; gap: 6px; max-width: 520px; margin: 0 auto; }
+.op .bars div { display: grid; grid-template-columns: 120px 1fr 50px; gap: 10px; align-items: center; text-align: left; }
+.op .bars i { height: 8px; background: #000; border-radius: 4px; overflow: hidden; }
+.op .bars b { display: block; height: 100%; background: linear-gradient(90deg, #8a6a22, #ffd56b); }
+.op .spoils { font-size: 18px; color: #f1ce73; margin-top: 18px; }
+.op .promo { color: #b8e27f; }
+.op .debrief .log { display: inline-block; text-align: left; }
+.op .debrief .go { margin-top: 24px; color: #ffd27a; }

@@ -24,7 +24,7 @@ const near = (a, x, y) => Math.hypot(a.x - x, a.y - y);
 /** How fast u grows sure it has seen o (per second); 0 when o cannot be seen at all. */
 export function noticeRate(sim, u, o) {
   const d = near(u, o.x, o.y);
-  const range = (u.def.sight ?? SIGHT.range) * (sim.stance(o) === "crouch" ? SIGHT.crouch : 1) * (o.moving || o.roll ? 1 : SIGHT.still);
+  const range = (u.def.sight ?? SIGHT.range) * (o.def.stealth ?? 1) * (sim.stance(o) === "crouch" ? SIGHT.crouch : 1) * (o.moving || o.roll ? 1 : SIGHT.still);
   const loud = sim.time - o.firedAt < 0.3 && d < (u.def.sight ?? SIGHT.range) * 1.2; // a muzzle flash is seen by anyone looking
   if (d > range && !loud) return 0;
   const off = Math.abs(Math.atan2(Math.sin(Math.atan2(o.y - u.y, o.x - u.x) - u.yaw), Math.cos(Math.atan2(o.y - u.y, o.x - u.x) - u.yaw)));

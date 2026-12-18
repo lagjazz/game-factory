@@ -213,4 +213,18 @@ for (level = 1; level <= COUNT; level++) {
   results.push({ ...(COUNT > 1 && { level, title: game.title }), wins: headless.wins, novice_wins: headless.novice_wins, fights: headless.fights, games: headless.good.map(({ result, seconds, kills, lowest_hp, accuracy, grenades, stopped_at }) => ({ result, seconds, kills, lowest_hp, accuracy, grenades, ...(stopped_at && { stopped_at }) })), ...browser });
 }
 const played = COUNT > 1 ? { levels: results } : results[0];
-console.log(JSON.stringify({ ...played, feet, aim, shots, notes, problems, ok: problems.length === 0 }));
+// the operation (war map, a new map each sortie): op/check.mjs
+let operation;
+if (whole.operation) {
+  const { checkOperation } = await load("op/check.mjs");
+  const { chromium } = quick ? {} : await import("playwright");
+  const server = quick ? null : await serve(join(project, "dist"));
+  const browser = quick ? null : await chromium.launch({ args: CHROME });
+  try {
+    operation = await checkOperation({ project, shots, whole, url: server && `http://127.0.0.1:${server.address().port}/`, browser, problems, notes });
+  } finally {
+    await browser?.close();
+    server?.close();
+  }
+}
+console.log(JSON.stringify({ ...played, ...(operation && { operation }), feet, aim, shots, notes, problems, ok: problems.length === 0 }));

@@ -16,19 +16,56 @@ const GUN = { rifle: ["rifle", 0.75, 0.03, 0.35], shotgun: ["shotgun", 0.95, 0.2
 const STRUCK = { body: "flesh", wall: "concrete", ground: "dirt", vehicle: "metal" }; // what a bullet sounds like on what it hit
 
 export async function run(whole, gf, loading = { say() {}, done() {} }) {
+  // ?op: the operation (war map, a new map each sortie, squad): op/run.js. Without it, the campaign.
+  if (whole.operation && query.has("op")) return (await import("./op/run.js")).runOperation(whole, gf, loading, playLevel, envOf);
   // levels: game.json is level 1, each of its "levels" a later one; ?level=N picks one, winning opens the next
   const count = levelCount(whole);
   const level = Math.min(count, Math.max(1, Math.floor(Number(query.get("level") ?? 1)) || 1));
   const game = levelOf(whole, level);
   Object.assign(gf, { level, levels: count });
+  loading.say("Map");
+  const env = await envOf(level - 1);
+  const bot = query.has("bot");
+  const heading = count > 1 ? `Level ${level} of ${count}: ${game.title}` : game.title;
+  const op = whole.operation && !bot ? "\n\nOr press O for the OPERATION: a war map, a new map every sortie, a squad that grows." : "";
+  await playLevel(game, env, gf, loading, {
+    heading,
+    intro: (game.intro ?? "") + op,
+    onKey: (e) => {
+      if (whole.operation && e.code === "KeyO") location.search = "?op";
+    },
+    // the end: the next level (a fresh page: its ground, light and town load clean), or this one again
+    after: async (result, sim, hud) => {
+      const acc = sim.stats.shots ? Math.round((sim.stats.hits / sim.stats.shots) * 100) : 0;
+      const minutes = `${Math.floor(sim.time / 60)}:${String(Math.round(sim.time % 60)).padStart(2, "0")}`;
+      const next = result === "win" && level < count && !bot ? levelOf(whole, level + 1) : null;
+      const go = next ? `Click for level ${level + 1}: ${next.title}` : result === "win" && count > 1 && level === count ? "All levels won. Click to play this one again" : "Click to play again";
+      await hud.show(result === "win" ? (count > 1 ? `Level ${level} secured` : "Area secured") : "Killed in action", `Time ${minutes}   Kills ${sim.stats.kills}   Accuracy ${acc}%   Grenades ${sim.stats.grenades}`, go);
+      if (!next) return "again";
+      const q = new URLSearchParams(location.search);
+      q.set("level", String(level + 1));
+      location.search = q.toString();
+      return "leave";
+    },
+  });
+}
+
+/** The ground and light of level n (0-based), as gf web-build baked it. */
+export async function envOf(n) {
+  const answer = await fetch(`./assets/env/${n}/env.json`);
+  if (!answer.ok) throw new Error(`env.json: ${answer.status}`);
+  return { ...(await answer.json()), dir: `./assets/env/${n}/` };
+}
+
+/**
+ * Play one map: the view, sound, hud and the 60 Hz loop. `after(result, sim, hud)` is awaited at the end; it returns
+ * "again" (the same map, the next seed) or "leave" (the page goes elsewhere).
+ */
+export async function playLevel(game, env, gf, loading, { heading, intro, after, onKey }) {
   let seed = Number(query.get("seed") ?? 1);
   let sim = new Shooter(game, seed);
   const bot = query.has("bot");
   const stage = document.getElementById("stage");
-  loading.say("Map");
-  const answer = await fetch(`./assets/env/${level - 1}/env.json`);
-  if (!answer.ok) throw new Error(`env.json: ${answer.status}`);
-  const env = { ...(await answer.json()), dir: `./assets/env/${level - 1}/` };
   const view = await createView(stage, game, sim, env, loading.say);
   const sound = new Sound(game.sounds);
   const thump = makeThump(sound);
@@ -64,7 +101,7 @@ export async function run(whole, gf, loading = { say() {}, done() {} }) {
     mods?.event?.(e, sim);
     const p = sim.player;
     if (e.type === "shot") {
-      const [name, vol, every, punch] = GUN[e.weapon] ?? ["enemy", 0.5, 0.06, 0.25];
+      const [name, vol, every, punch] = GUN[e.weapon] ?? GUN[e.weapon.replace(/_drop$/, "")] ?? ["enemy", 0.5, 0.06, 0.25];
       const mine = e.u === p;
       say(name, mine ? vol : vol * 0.85, e.at, mine ? every : every * 1.5);
       if (mine || closeness(e.at, 25) > 0.3) thump.play(punch, mine ? 0.9 : closeness(e.at, 25) * 0.6);
@@ -128,23 +165,17 @@ export async function run(whole, gf, loading = { say() {}, done() {} }) {
       hud.pickup("Magazine", e.got, view.toScreen(e.at[0], e.at[1], 2.2));
       say("pickup", 0.6, null, 0.3);
     }
+    if (e.type === "intel") {
+      hud.pickup("Intel", ["Enemy papers: more parts at the end"], view.toScreen(e.at[0], e.at[1], 2.2));
+      say("pickup", 0.8, null, 0.3);
+    }
     if (e.type === "win" || e.type === "lose") finish(e.type);
   };
   const finish = (gf.finish = (result) => {
-    gf.results.push({ result, seconds: Math.round(sim.time), hp: Math.round(sim.player.hp), kills: sim.stats.kills, shots: sim.stats.shots, hits: sim.stats.hits });
+    gf.results.push({ result, seconds: Math.round(sim.time), hp: Math.round(sim.player.hp), kills: sim.stats.kills, shots: sim.stats.shots, hits: sim.stats.hits, intel: sim.stats.intel });
     setTimeout(async () => {
       running = false;
-      const acc = sim.stats.shots ? Math.round((sim.stats.hits / sim.stats.shots) * 100) : 0;
-      const minutes = `${Math.floor(sim.time / 60)}:${String(Math.round(sim.time % 60)).padStart(2, "0")}`;
-      const next = result === "win" && level < count && !bot ? levelOf(whole, level + 1) : null;
-      const go = next ? `Click for level ${level + 1}: ${next.title}` : result === "win" && count > 1 && level === count ? "All levels won. Click to play this one again" : "Click to play again";
-      await hud.show(result === "win" ? (count > 1 ? `Level ${level} secured` : "Area secured") : "Killed in action", `Time ${minutes}   Kills ${sim.stats.kills}   Accuracy ${acc}%   Grenades ${sim.stats.grenades}`, go);
-      if (next) {
-        const q = new URLSearchParams(location.search);
-        q.set("level", String(level + 1));
-        location.search = q.toString(); // a fresh page: the next level's ground, light and town load clean
-        return;
-      }
+      if ((await after(result, sim, hud)) === "leave") return;
       sim = gf.sim = new Shooter(game, ++seed);
       view.reset(sim);
       running = true;
@@ -184,8 +215,9 @@ export async function run(whole, gf, loading = { say() {}, done() {} }) {
   Object.assign(gf, { sim, view, clock: 0, ready: true });
   loading.done();
   const help = "WASD move   Mouse aim   Left button fire   Right button hold: aim a grenade, release: throw\nStop behind low cover and you crouch in it. C crouches anywhere, or stands you up in cover (crouched you are slower and hard to see)   Space roll   Shift hold: sprint (no shooting while you sprint)\nR reload   1-4 / Q change gun (guns lie in cases on the way: walk over one)   F send your squad where you point (F near you: follow)   Wheel zoom   P pause\n\nRead the enemy by how he stands: upright with his gun low, looking about, he has not seen you. A yellow ? means he is getting suspicious; a red ! means you are found and he is calling his friends: he crouches, raises his gun and keeps his eyes on you.";
-  const heading = count > 1 ? `Level ${level} of ${count}: ${game.title}` : game.title;
-  if (!bot) await hud.show(heading, [game.intro, help].filter(Boolean).join("\n\n"), "Click to start");
+  if (onKey) addEventListener("keydown", onKey);
+  if (!bot) await hud.show(heading, [intro, help].filter(Boolean).join("\n\n"), "Click to start");
+  if (onKey) removeEventListener("keydown", onKey);
   else hud.screen.hidden = true;
   sound.unlock().catch((e) => gf.errors.push(`sound: ${e}`));
   sound.loop("ambience", 0.18);

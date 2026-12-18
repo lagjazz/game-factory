@@ -122,6 +122,20 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     scene.add(box, tag);
     return { a, box, tag };
   });
+  // the intel case (operation mode): a small briefcase with a violet ring and a beacon, deep in enemy ground
+  const intel = sim.intel ? (() => {
+    const { x, y } = sim.intel;
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, 0.16).translate(0, 0.21, 0), weathered(new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.45, metalness: 0.3 })));
+    box.position.set(x, lift(x, y), -y);
+    box.rotation.y = x * 0.7;
+    box.castShadow = true;
+    const tag = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.85, 32).rotateX(-Math.PI / 2), glow(new THREE.Color(1.6, 0.5, 2.6)));
+    tag.position.set(x, lift(x, y) + 0.05, -y);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 7, 8, 1, true).translate(0, 3.5, 0), new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 0.4, 2.2), transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false }));
+    beam.position.copy(box.position);
+    scene.add(box, tag, beam);
+    return { box, tag, beam };
+  })() : null;
   const exit = game.exit ? new THREE.Mesh(new THREE.CylinderGeometry(game.exit[2] ?? 3, game.exit[2] ?? 3, 6, 48, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 1.6, 0.9), transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false, toneMapped: false })) : null;
   if (exit) {
     exit.position.set(game.exit[0], lift(game.exit[0], game.exit[1]) + 3, -game.exit[1]);
@@ -438,6 +452,10 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       }
       for (const c of crates) c.tag.material.opacity = 0.5 + 0.4 * Math.sin(sim.time * 4);
       for (const c of cases) c.box.visible = c.tag.visible = !c.a.taken;
+      if (intel) {
+        intel.box.visible = intel.tag.visible = intel.beam.visible = !sim.intel?.taken;
+        intel.tag.material.opacity = 0.55 + 0.4 * Math.sin(sim.time * 5);
+      }
       if (exit) exit.visible = sim.fights.every((f) => f.state === "clear");
       fx.update(dt);
       gunfx.update(dt);

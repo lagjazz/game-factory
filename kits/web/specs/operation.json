@@ -1,0 +1,417 @@
+{
+ "title": "Ashfall Front",
+ "intro": "The front runs through the river towns. Take the strongholds one by one: every sortie is a new map, every card a gamble, every soldier someone you will want back.",
+ "armory": [
+  "rifle"
+ ],
+ "briefs": {
+  "outskirts": {
+   "size": [
+    -76,
+    -38,
+    76,
+    38
+   ],
+   "rows": [
+    [
+     {
+      "type": "street",
+      "length": 16
+     },
+     {
+      "type": "checkpoint",
+      "length": 32,
+      "fight": {
+       "trooper": 2
+      },
+      "name": "Roadblock",
+      "pickup": "shotgun",
+      "rooms": 1
+     },
+     {
+      "type": "street",
+      "length": 16,
+      "supply": true
+     },
+     {
+      "type": "street",
+      "length": 28,
+      "fight": {
+       "trooper": 2
+      },
+      "name": "Shopfronts",
+      "rooms": 2
+     }
+    ],
+    [
+     {
+      "type": "street",
+      "length": 14,
+      "supply": true
+     },
+     {
+      "type": "yard",
+      "length": 34,
+      "fight": {
+       "trooper": 3
+      },
+      "name": "Goods Yard",
+      "rooms": 1
+     },
+     {
+      "type": "street",
+      "length": 16,
+      "pickup": "sniper"
+     },
+     {
+      "type": "square",
+      "length": 40,
+      "fight": {
+       "trooper": 3
+      },
+      "name": "Fountain Square",
+      "rooms": 1,
+      "supply": true
+     }
+    ]
+   ]
+  },
+  "quarter": {
+   "size": [
+    -84,
+    -58,
+    84,
+    58
+   ],
+   "rows": [
+    [
+     {
+      "type": "street",
+      "length": 16
+     },
+     {
+      "type": "checkpoint",
+      "length": 32,
+      "fight": {
+       "trooper": 2
+      },
+      "name": "Barricade",
+      "pickup": "shotgun",
+      "rooms": 1
+     },
+     {
+      "type": "street",
+      "length": 16
+     },
+     {
+      "type": "yard",
+      "length": 32,
+      "fight": {
+       "trooper": 2
+      },
+      "name": "Depot",
+      "rooms": 1
+     }
+    ],
+    [
+     {
+      "type": "street",
+      "length": 14,
+      "supply": true
+     },
+     {
+      "type": "street",
+      "length": 26,
+      "fight": {
+       "trooper": 2,
+       "heavy": 1
+      },
+      "name": "Tram Stop",
+      "rooms": 1
+     },
+     {
+      "type": "street",
+      "length": 16,
+      "pickup": "sniper"
+     },
+     {
+      "type": "square",
+      "length": 42,
+      "fight": {
+       "trooper": 3
+      },
+      "later": {
+       "count": 2
+      },
+      "name": "Church Square",
+      "rooms": 1
+     }
+    ],
+    [
+     {
+      "type": "street",
+      "length": 16,
+      "pickup": "launcher",
+      "supply": true
+     },
+     {
+      "type": "street",
+      "length": 24,
+      "fight": {
+       "trooper": 3
+      },
+      "name": "Bridgehead",
+      "rooms": 2
+     },
+     {
+      "type": "street",
+      "length": 14,
+      "supply": true
+     },
+     {
+      "type": "square",
+      "length": 44,
+      "fight": {
+       "trooper": 3
+      },
+      "name": "Town Hall",
+      "supply": true,
+      "rooms": 1
+     }
+    ]
+   ]
+  },
+  "stronghold": {
+   "size": [
+    -84,
+    -58,
+    84,
+    58
+   ],
+   "rows": [
+    [
+     {
+      "type": "street",
+      "length": 16
+     },
+     {
+      "type": "checkpoint",
+      "length": 32,
+      "fight": {
+       "trooper": 3
+      },
+      "name": "Outer Gate",
+      "pickup": "shotgun",
+      "rooms": 1
+     },
+     {
+      "type": "street",
+      "length": 16,
+      "supply": true
+     },
+     {
+      "type": "yard",
+      "length": 32,
+      "fight": {
+       "trooper": 3
+      },
+      "name": "Motor Pool",
+      "rooms": 1
+     }
+    ],
+    [
+     {
+      "type": "street",
+      "length": 14,
+      "supply": true
+     },
+     {
+      "type": "street",
+      "length": 26,
+      "fight": {
+       "trooper": 2,
+       "heavy": 1
+      },
+      "name": "Barracks Row",
+      "rooms": 1
+     },
+     {
+      "type": "street",
+      "length": 16,
+      "pickup": "sniper"
+     },
+     {
+      "type": "square",
+      "length": 42,
+      "fight": {
+       "trooper": 4
+      },
+      "later": {
+       "count": 2
+      },
+      "name": "Parade Ground",
+      "rooms": 1
+     }
+    ],
+    [
+     {
+      "type": "street",
+      "length": 16,
+      "pickup": "launcher",
+      "supply": true
+     },
+     {
+      "type": "street",
+      "length": 24,
+      "fight": {
+       "trooper": 3
+      },
+      "name": "Inner Wall",
+      "rooms": 2
+     },
+     {
+      "type": "street",
+      "length": 14,
+      "supply": true
+     },
+     {
+      "type": "yard",
+      "length": 44,
+      "fight": {
+       "tank": 1,
+       "trooper": 2
+      },
+      "name": "Keep",
+      "supply": true,
+      "rooms": 1
+     }
+    ]
+   ]
+  }
+ },
+ "nodes": [
+  {
+   "id": "yard",
+   "name": "Rail Yard",
+   "at": [
+    10,
+    72
+   ],
+   "links": [
+    "mill",
+    "town"
+   ],
+   "brief": "outskirts",
+   "threat": 1,
+   "start": true,
+   "reward": {
+    "weapon": "shotgun"
+   }
+  },
+  {
+   "id": "mill",
+   "name": "Paper Mill",
+   "at": [
+    26,
+    30
+   ],
+   "links": [
+    "yard",
+    "bridge"
+   ],
+   "brief": "outskirts",
+   "threat": 1,
+   "lighting": "night",
+   "reward": {
+    "parts": 3
+   }
+  },
+  {
+   "id": "town",
+   "name": "Old Town",
+   "at": [
+    34,
+    62
+   ],
+   "links": [
+    "yard",
+    "bridge",
+    "market"
+   ],
+   "brief": "quarter",
+   "threat": 2,
+   "reward": {
+    "weapon": "sniper"
+   }
+  },
+  {
+   "id": "bridge",
+   "name": "Iron Bridge",
+   "at": [
+    52,
+    38
+   ],
+   "links": [
+    "mill",
+    "town",
+    "depot"
+   ],
+   "brief": "quarter",
+   "threat": 2,
+   "reward": {
+    "weapon": "launcher"
+   }
+  },
+  {
+   "id": "market",
+   "name": "Night Market",
+   "at": [
+    58,
+    76
+   ],
+   "links": [
+    "town",
+    "citadel"
+   ],
+   "brief": "quarter",
+   "threat": 2,
+   "lighting": "night",
+   "reward": {
+    "parts": 5
+   }
+  },
+  {
+   "id": "depot",
+   "name": "Fuel Depot",
+   "at": [
+    74,
+    26
+   ],
+   "links": [
+    "bridge",
+    "citadel"
+   ],
+   "brief": "stronghold",
+   "threat": 3,
+   "reward": {
+    "parts": 6
+   }
+  },
+  {
+   "id": "citadel",
+   "name": "The Citadel",
+   "at": [
+    88,
+    60
+   ],
+   "links": [
+    "market",
+    "depot"
+   ],
+   "brief": "stronghold",
+   "threat": 3,
+   "final": true,
+   "needs": 2
+  }
+ ]
+}

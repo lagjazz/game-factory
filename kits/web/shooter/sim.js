@@ -44,13 +44,14 @@ export class Shooter {
     this.time = 0;
     this.result = null;
     this.order = null; // where the squad was sent; null = follow the player
-    this.stats = { kills: 0, shots: 0, hits: 0, hurt: 0, grenades: 0, damage: {} };
+    this.stats = { kills: 0, shots: 0, hits: 0, hurt: 0, grenades: 0, damage: {}, intel: false };
     this.nextId = 1;
     this.events = [];
     this.player = this.spawn(game.player.unit ?? "player", "us", game.player.at);
     for (const a of game.allies ?? []) this.spawn(a.unit ?? "ally", "us", a.at);
     this.supplies = (game.supplies ?? []).map(([x, y]) => ({ x, y, taken: false }));
     this.arms = (game.pickups ?? []).map(({ at: [x, y], weapon }) => ({ x, y, weapon, taken: false })); // guns found on the way
+    this.intel = game.intel ? { x: game.intel[0], y: game.intel[1], taken: false } : null; // the case of papers off the way (operation mode)
     this.fights = (game.fights ?? []).map((f, i) => ({ ...f, i, state: "waiting", since: 0, later: (f.later ?? []).map((l) => ({ ...l, done: false })) }));
     for (const f of this.fights) for (const g of f.groups ?? []) this.spawnGroup(g, f, g.at);
   }
@@ -203,6 +204,12 @@ export class Shooter {
       } else [p.guns[i].mag, p.guns[i].spare] = [w.mag ?? 0, w.ammo ?? Infinity]; // the same gun again: full
       this.swap(p, i);
       this.events.push({ type: "arm", at: [a.x, a.y], weapon: a.weapon, slot: i + 1 });
+    }
+    const i = this.intel;
+    if (i && !i.taken && p.alive && Math.hypot(p.x - i.x, p.y - i.y) < 1.3) {
+      i.taken = true;
+      this.stats.intel = true;
+      this.events.push({ type: "intel", at: [i.x, i.y] });
     }
     for (const d of this.drops) {
       if (d.taken || Math.hypot(p.x - d.x, p.y - d.y) > 1.2) continue;

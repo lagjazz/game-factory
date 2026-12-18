@@ -334,7 +334,8 @@ def build_game(project: Path) -> dict[str, Any]:
         report["props"] = sorted(props["props"])
         if props["missing"]:
             report["props_not_made_yet"] = props["missing"]
-        if any(level["map"].get("town") for level in levels):  # a generated town: scanned plaster and brick, Blender windows and doors
+        # a generated town (gf level-make, or the operation's maps drawn in the browser): scanned plaster and brick, Blender windows and doors
+        if game.get("operation") or any(level["map"].get("town") for level in levels):
             report["town_kit"] = sorted(build_town_kit(assets / "town")["pieces"])
     elif tower_defence:
         for i, level in enumerate(web_td.level_games(game)):  # each level its own ground, sky and plants

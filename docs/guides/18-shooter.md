@@ -32,6 +32,38 @@ gf web-check $P/合集                         # 每一关都检查一遍，问�
 - 玩的时候：打赢一关，结束画面写 "Click for level 2: Old Town"，点一下进下一关（页面重新加载，地面、光照、城镇都换新的）。地址后加 `?level=2` 直接玩第 2 关。
 - 门禁截图按关分开：`shots/level1_fight_1.png`、`shots/level2_fight_1.png`……
 
+## 战区（反复玩）`operation`
+
+一场战役打完就没了；`operation` 让同一个游戏值得反复开（设计见 `docs/ASHFALL_REPLAY_DESIGN.md`）。
+标题画面按 **O**（或地址加 `?op`）进战区：
+
+- **战区地图**：5–7 个据点连成网，打下相邻的才能打下一个；最终据点要先拿下它 `needs` 个邻居。打赢的据点给奖励（新枪进军械库、零件）。
+- **每次出击都是新地图**：按据点的 `brief`（几行 `fight`/`walk`）现场生成路线，用机器人快检过了才给你打（`sortie.js` 的 `playable`，最多试 12 个种子）。
+- **战前三选一情报卡**（`op/cards.js`）：夜战、装甲、老兵、孤身、空投、补给、侦察，风险越大奖励倍数越高。
+- **撤离评级** S/A/B/C/D（用时、命中率、受伤、队友存活、情报箱），评级决定经验和零件。
+- **小队**：3 人起，有名字和军衔，升级时二选一技能（快手/掷弹兵、硬汉/幽灵、神枪手/飞毛腿）；受伤要歇几次出击，或花零件治。
+- **反击**：打下两个以上据点后，敌人可能反扑一个，限期内夺回，不然丢掉。
+- 存档在浏览器（`localStorage` 的 `gf-op:<标题>`），刷新还在；`?op&fresh` 重开，`?op&bot` 让机器人自己打（门禁用）。
+
+写法：照 `kits/web/specs/operation.json` 抄，放进合集 game.json 的 `"operation"`：
+
+```json
+"operation": {
+  "title": "Ashfall Front",
+  "armory": ["rifle"],
+  "briefs": { "outskirts": [ {"fight": {...}}, {"walk": {...}} ] },
+  "nodes": [
+    {"id": "yard", "name": "Rail Yard", "at": [12, 80], "links": ["mill", "town"], "brief": "outskirts", "threat": 1, "start": true, "reward": {"weapon": "shotgun"}},
+    {"id": "citadel", "name": "The Citadel", "at": [85, 12], "links": ["depot", "market"], "brief": "stronghold", "threat": 3, "final": true, "needs": 2}
+  ]
+}
+```
+
+- `threat` 1–3：敌人更准、反应更快（不加血）；零件 × threat。`lighting` 写了就用那种光照（必须是某一关用过的）。
+- `gf web-build` 检查：id 不重复、`links` 双向、`brief` 存在、正好一个 `final`、至少一个 `start`、奖励的枪在 `weapons` 里。
+- `gf web-check` 多一段 `operation`：每个据点 × 4 个种子生成地图、每个威胁等级机器人打 2 次（看胜率和评级分布），
+  再在真浏览器里走一遍 地图 → 简报 → 出击 → 撤离评级 → 刷新存档还在，截图 `shots/op_1..5.png`。
+
 ## 禁令
 
 - 不要改 `kits/web/shooter/` 里的代码来调难度，只改 game.json。

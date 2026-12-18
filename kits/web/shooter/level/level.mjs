@@ -5,10 +5,7 @@
 //   node src/shooter/level/level.mjs dress PROJECT        a hand-made map dressed like the towns (redress.js)
 import { readFileSync, writeFileSync, mkdirSync, existsSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
-import { makeTown } from "./town.js";
-import { placeFights } from "./fights.js";
-import { makeRoute } from "./route.js";
-import { withClosedEdges } from "./edges.js";
+import { buildLevel as build } from "./build.js";
 import { scoreMap } from "./score.js";
 import { redress } from "./redress.js";
 import { makeNav, solidsOf } from "../map.js";
@@ -16,17 +13,6 @@ import { planSvg } from "./plan.js";
 
 const [cmd, project, out] = process.argv.slice(2);
 const read = (f) => JSON.parse(readFileSync(join(project, f), "utf8"));
-// a brief with "rows" is a winding route (route.js); with "zones", one street
-// roads that run off the map get a barricade across them (edges.js)
-const build = (brief, units) => {
-  if (brief.rows) {
-    const { town, made } = makeRoute(brief, units);
-    return { town, made: withClosedEdges(made) };
-  }
-  const town = makeTown(brief);
-  const { nav, ...made } = placeFights(brief, town, units);
-  return { town, made: withClosedEdges(made) };
-};
 const game = read("game.json");
 
 if (cmd === "make") {

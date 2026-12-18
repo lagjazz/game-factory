@@ -222,7 +222,93 @@ def join(games: list[dict[str, Any]]) -> dict[str, Any]:
 DEFAULTS = {"lighting": "dusk", "allies": [], "supplies": [], "pickups": [], "grenade": {}}
 
 
+CELLS = ("street", "checkpoint", "square", "yard")
+NODE = ("id", "name", "at", "links", "brief", "threat", "lighting", "reward", "start", "final", "needs", "level", "intro")
+
+
+def _check_brief(name: str, b: Any, game: dict[str, Any]) -> None:
+    where = f"operation.briefs.{name}"
+    if not isinstance(b, dict) or not isinstance(b.get("rows"), list) or not b["rows"]:
+        raise ShooterSpecError(f'{where}: a winding route, {{"size": [W, S, E, N], "rows": [[cells...], ...]}} (gf guide 20)')
+    size = b.get("size")
+    if not (isinstance(size, list) and len(size) == 4 and all(isinstance(v, (int, float)) for v in size)):
+        raise ShooterSpecError(f"{where}.size: [west, south, east, north] in metres")
+    for r, row in enumerate(b["rows"]):
+        if not isinstance(row, list) or not row:
+            raise ShooterSpecError(f"{where}.rows[{r}]: a list of cells")
+        for c, cell in enumerate(row):
+            cw = f"{where}.rows[{r}][{c}]"
+            if not isinstance(cell, dict) or cell.get("type") not in CELLS:
+                raise ShooterSpecError(f"{cw}.type {cell.get('type') if isinstance(cell, dict) else cell!r}: one of {', '.join(CELLS)}")
+            for unit in (cell.get("fight") or {}):
+                if unit not in game["units"]:
+                    raise ShooterSpecError(f"{cw}.fight: {unit!r} is not in units ({', '.join(game['units'])})")
+            if "pickup" in cell and cell["pickup"] not in game["weapons"]:
+                raise ShooterSpecError(f"{cw}.pickup {cell['pickup']!r} is not in weapons")
+
+
+def _check_operation(op: Any, game: dict[str, Any]) -> None:
+    """The war map of operation mode (op/ in the kit): briefs to draw maps from, and strongholds linked by roads."""
+    if not isinstance(op, dict):
+        raise ShooterSpecError('operation: {"briefs": {...}, "nodes": [...]} (gf guide 18)')
+    _need("operation", op, "briefs", "nodes")
+    _only("operation", op, ("title", "intro", "armory", "briefs", "nodes"))
+    if not isinstance(op["briefs"], dict) or not op["briefs"]:
+        raise ShooterSpecError("operation.briefs: at least one brief")
+    for name, b in op["briefs"].items():
+        _check_brief(name, b, game)
+    for w in op.get("armory", ["rifle"]):
+        if w not in game["weapons"]:
+            raise ShooterSpecError(f"operation.armory: {w!r} is not in weapons ({', '.join(game['weapons'])})")
+    nodes = op["nodes"]
+    if not isinstance(nodes, list) or len(nodes) < 2:
+        raise ShooterSpecError("operation.nodes: two strongholds or more")
+    ids = [n.get("id") if isinstance(n, dict) else None for n in nodes]
+    for i in ids:
+        if ids.count(i) > 1:
+            raise ShooterSpecError(f"operation.nodes: id {i!r} is used twice")
+    lights = {g.get("lighting", "dusk") for g in level_games(game)}
+    for k, n in enumerate(nodes):
+        where = f"operation.nodes[{k}] ({n.get('id')})"
+        _need(where, n, "id", "name", "at", "links", "brief")
+        _only(where, n, NODE)
+        at = n["at"]
+        if not (isinstance(at, list) and len(at) == 2 and all(isinstance(v, (int, float)) and 0 <= v <= 100 for v in at)):
+            raise ShooterSpecError(f"{where}.at: [x, y] on the war map, each 0 to 100")
+        for link in n["links"]:
+            if link not in ids:
+                raise ShooterSpecError(f"{where}.links: {link!r} is not a node")
+            other = nodes[ids.index(link)]
+            if n["id"] not in other.get("links", []):
+                raise ShooterSpecError(f"{where}.links: the road to {link!r} must go both ways (add {n['id']!r} to its links)")
+        if n["brief"] not in op["briefs"]:
+            raise ShooterSpecError(f"{where}.brief {n['brief']!r} is not in operation.briefs ({', '.join(op['briefs'])})")
+        _number(f"{where}.threat", n.get("threat", 1), 1, 3)
+        light = n.get("lighting", "dusk")
+        _call(web_td._one_of, f"{where}.lighting", light, web_td.LIGHTING)
+        if light not in lights:
+            raise ShooterSpecError(f"{where}.lighting {light!r}: no level of the game is lit so, and the sortie borrows a level's ground and sky; add a level with \"lighting\": \"{light}\"")
+        reward = n.get("reward", {})
+        if not isinstance(reward, dict):
+            raise ShooterSpecError(f'{where}.reward: {{"weapon": "shotgun"}} and/or {{"parts": 4}}')
+        if "weapon" in reward and reward["weapon"] not in game["weapons"]:
+            raise ShooterSpecError(f"{where}.reward.weapon {reward['weapon']!r} is not in weapons")
+        if "parts" in reward:
+            _number(f"{where}.reward.parts", reward["parts"], 0, 50)
+        if "needs" in n and not (isinstance(n["needs"], int) and 1 <= n["needs"] <= len(n["links"])):
+            raise ShooterSpecError(f"{where}.needs: how many of its {len(n['links'])} neighbours must be taken first")
+    if sum(1 for n in nodes if n.get("start")) < 1:
+        raise ShooterSpecError('operation.nodes: one needs "start": true (where the war begins)')
+    if sum(1 for n in nodes if n.get("final")) != 1:
+        raise ShooterSpecError('operation.nodes: exactly one needs "final": true (taking it wins the war)')
+
+
 def validate(game: dict[str, Any]) -> None:
+    if "operation" in game:
+        rest = {k: v for k, v in game.items() if k != "operation"}
+        validate(rest)
+        _check_operation(game["operation"], rest)
+        return
     levels = game.get("levels", [])
     if not isinstance(levels, list):
         raise ShooterSpecError('levels must be a list of later levels, such as [{"title": "Old Town", "map": {...}, "fights": [...]}]')
