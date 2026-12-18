@@ -15,7 +15,8 @@ export const HEAR = { shot: 16, boom: 26 }; // gunfire and blasts carry this far
 export const CALL = { range: 22, delay: 0.7 }; // a shout reaches friends this far, after this long
 // a friend in a firefight this close brings one over to help; further off one stays put. Its own squad all come,
 // from other squads only the `most` nearest (per fight), so a fight grows a little, it does not swallow the next one
-export const HELP = { range: 24, most: 2 };
+// `walk`: and it must be able to walk there in this many metres (a wall between two streets keeps the other street out)
+export const HELP = { range: 24, most: 2, walk: 30 };
 export const SUSPECT = 0.35; // past this they turn and look, then walk over to look
 
 const near = (a, x, y) => Math.hypot(a.x - x, a.y - y);
@@ -104,6 +105,7 @@ export function callHelp(sim) {
     const fight = u.fight ?? sim;
     const near1 = sim.units
       .filter((v) => v !== u && v.alive && !v.alert && v.side === u.side && !v.def.vehicle && near(v, u.x, u.y) <= HELP.range)
+      .filter((v) => canWalkTo(sim, v, u))
       .sort((p, q) => near(p, u.x, u.y) - near(q, u.x, u.y));
     for (const v of near1) {
       const outsider = v.fight !== u.fight;
@@ -118,4 +120,20 @@ export function callHelp(sim) {
       if (v.fight) sim.wake(v.fight);
     }
   }
+}
+
+/** Can v walk to u in HELP.walk metres? A path search, so the answer is kept for a few seconds. */
+function canWalkTo(sim, v, u) {
+  const kept = v.brain.helpWalk;
+  if (kept && kept.to === u && sim.time - kept.at < 3) return kept.ok;
+  const pts = sim.nav.path(v.x, v.y, u.x, u.y);
+  let len = 0;
+  let [x, y] = [v.x, v.y];
+  for (const [px, py] of pts) {
+    len += Math.hypot(px - x, py - y);
+    [x, y] = [px, py];
+  }
+  const ok = pts.length > 0 && len <= HELP.walk;
+  v.brain.helpWalk = { to: u, at: sim.time, ok };
+  return ok;
 }

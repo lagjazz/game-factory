@@ -92,10 +92,11 @@ def run_check(project: Path, shots: Path, quick: bool = False) -> dict:
     game = json.loads(spec.read_text(encoding="utf-8")) if spec.is_file() else {}
     kind = game.get("kind")
     part = {"td": "td/check.mjs", "shooter": "shooter/check.mjs", "fps": "fps/check.mjs"}.get(kind, "check.mjs")
-    # a shooter's gate plays every level, and a long route's games last longer
+    # a shooter's gate plays every level, and a long route's games last longer: 16 bot games of up to 250 s a fight,
+    # about a tenth of that in real time on a 30-enemy route (Night Quarter took ~30 min for 6 fights)
     levels = [game, *game.get("levels", [])] if kind == "shooter" else [game]
     fights = sum(len(level.get("fights", game.get("fights", []))) for level in levels)
-    return _node(project, part, [str(project), str(shots), *(["quick"] if quick else [])], timeout=900 * len(levels) + 150 * fights)
+    return _node(project, part, [str(project), str(shots), *(["quick"] if quick else [])], timeout=900 * len(levels) + 400 * fights)
 
 
 def stale_dist(project: Path) -> Path | None:

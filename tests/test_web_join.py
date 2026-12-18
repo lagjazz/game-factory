@@ -58,7 +58,7 @@ def test_the_gate_gets_more_time_for_each_level(tmp_path, monkeypatch):
 
     monkeypatch.setattr(web_commands.subprocess, "run", lambda cmd, **k: seen.update(k) or Done())
     web_commands.run_check(tmp_path, tmp_path / "shots")
-    assert seen["timeout"] == 900 * 3 + 150 * (2 + 2 + 6)  # level 2 keeps level 1's fights
+    assert seen["timeout"] == 900 * 3 + 400 * (2 + 2 + 6)  # level 2 keeps level 1's fights; 16 bot games of up to 250 s a fight
 
 
 def test_map_dress_runs_the_level_tool_and_keeps_the_old_game(tmp_path, monkeypatch):

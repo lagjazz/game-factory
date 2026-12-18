@@ -219,6 +219,27 @@ describe("sight, stealth and calls", () => {
     expect(Math.hypot(c.x - 55, c.y)).toBeLessThan(1.5);
     expect(c.alert).toBe(false);
   });
+  it("help comes only from those who can walk there: a friend close but behind a long wall stays put", () => {
+    const g = quiet({
+      // a high wall between two streets, open only far off at its east end
+      map: { size: [-30, -20, 60, 20], roads: {}, cover: [[-4, -2, -4, 2], [-30, 5, 50, 5, "high"]] },
+      player: { unit: "p", at: [-12, 0] },
+      units: { p: { hp: 1e6, speed: 4, weapon: "rifle" }, foe: { hp: 40, speed: 3, weapon: "rifle" } },
+      fights: [
+        { name: "a", zone: [-20, -20, 0, 5], groups: [{ unit: "foe", at: [-2, 0], face: 180 }] },
+        { name: "b", zone: [-20, 5, 0, 20], groups: [{ unit: "foe", at: [-2, 15], face: 90 }] },
+      ],
+    });
+    const s = new Shooter(g, 1);
+    const [a, b] = s.units.filter((u) => u.side === "them");
+    Object.assign(b.brain, { glance: b.face, glanceUntil: 1e9 });
+    a.alert = true;
+    a.aware = 1;
+    a.brain.last = { o: s.player, x: s.player.x, y: s.player.y, at: 0 };
+    run(s, {}, 3);
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(24); // near as the crow flies
+    expect(b.alert).toBe(false); // but a 100 m walk round the wall
+  });
   it("a hit staggers; a fallen foe leaves a magazine the player can pick up", () => {
     const g = quiet({ weapons: { rifle: { ...W.rifle, ammo: 40 } }, fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [-8, 0] }] }] });
     const s = new Shooter(g, 1);
