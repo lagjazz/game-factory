@@ -1,0 +1,65 @@
+#stage { cursor: none; }
+#hud { position: fixed; inset: 0; pointer-events: none; font: 600 15px/1.3 "Segoe UI", system-ui, sans-serif; color: #e9eef0; text-shadow: 0 1px 2px #000a; user-select: none; }
+#hud .me { position: absolute; left: 22px; top: 18px; width: 300px; }
+#hud .hp { height: 14px; border-radius: 3px; background: #0009; box-shadow: inset 0 0 0 1px #fff3; overflow: hidden; }
+#hud .hp i { display: block; height: 100%; width: 100%; background: linear-gradient(#7de0c2, #2fa486); transition: width 0.15s; }
+#hud .hp i.low { background: linear-gradient(#ff8b6e, #c3321c); }
+#hud .mates { margin-top: 8px; display: grid; gap: 5px; }
+#hud .mate { display: grid; grid-template-columns: 82px 1fr; align-items: center; gap: 8px; font-size: 12px; }
+#hud .mate i { display: block; height: 6px; border-radius: 2px; background: #a8c67c; }
+#hud .mate.down { opacity: 0.4; }
+#hud .order { font-size: 12px; color: #ffd27a; }
+#hud .goal { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); font-size: 16px; letter-spacing: 0.04em; padding: 6px 16px; background: #0006; border-radius: 4px; }
+#hud .arms { position: absolute; right: 26px; bottom: 22px; text-align: right; }
+#hud .gun b { display: block; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #c7d3d6; }
+#hud .gun span { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+#hud .gun span.empty { color: #ff7a5c; }
+#hud .reload { display: block; height: 3px; background: #fff2; margin-top: 2px; }
+#hud .reload i { display: block; height: 100%; width: 0; background: #ffd27a; }
+#hud .nades { margin-top: 6px; font-size: 20px; display: flex; gap: 8px; justify-content: flex-end; align-items: center; }
+#hud .nade-icon { width: 12px; height: 15px; border-radius: 6px 6px 5px 5px; background: #8c9470; box-shadow: inset 0 3px 0 #545a40; }
+#hud .other { font-size: 12px; color: #b8c2c4; margin-top: 4px; white-space: pre; }
+#hud .cross { position: absolute; left: 0; top: 0; width: 0; height: 0; --gap: 8px; }
+#hud .cross > i { position: absolute; background: #f4fff9; box-shadow: 0 0 2px #000; }
+#hud .cross > i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: calc(-1 * var(--gap) - 9px); }
+#hud .cross > i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--gap); }
+#hud .cross > i:nth-child(3) { width: 9px; height: 2px; top: -1px; left: calc(-1 * var(--gap) - 9px); }
+#hud .cross > i:nth-child(4) { width: 9px; height: 2px; top: -1px; left: var(--gap); }
+#hud .mark { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; opacity: 0; background: linear-gradient(45deg, transparent 45%, #fff 45%, #fff 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #fff 45%, #fff 55%, transparent 55%); }
+#hud .mark.kill { filter: drop-shadow(0 0 3px #ff3b20) sepia(1) saturate(8) hue-rotate(-30deg); transform: scale(1.4); }
+#hud .hurt { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, transparent 55%, #b0100088 100%); }
+#hud .banner { position: absolute; top: 24%; left: 50%; transform: translate(-50%, -10px); font-size: 28px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0; transition: opacity 0.3s, transform 0.3s; }
+#hud .banner.on { opacity: 1; transform: translate(-50%, 0); }
+#hud .banner.big { font-size: 40px; color: #ffcf6e; }
+#hud .toast { position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%); font-size: 15px; opacity: 0; transition: opacity 0.25s; }
+#hud .toast.on { opacity: 1; }
+#hud .screen { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: radial-gradient(#0a0c10cc, #000e); pointer-events: auto; cursor: pointer; }
+#hud .screen[hidden] { display: none; }
+#hud .screen h1 { font-size: 52px; letter-spacing: 0.1em; text-transform: uppercase; margin: 0 0 14px; }
+#hud .screen .text { max-width: 640px; white-space: pre-line; color: #c9d2d4; font-weight: 500; }
+#hud .screen .go { margin-top: 26px; color: #ffd27a; }
+#hud .gun span.low { color: #ffd27a; }
+#hud .marks .mark-over { position: absolute; left: 0; top: 0; font-weight: 800; text-shadow: 0 0 6px #000, 0 1px 2px #000; transition: transform 0.05s; }
+#hud .mark-over.found { font-size: 34px; color: #ff4a2e; }
+#hud .mark-over.unsure { font-size: 28px; color: #ffd24a; opacity: calc(0.35 + var(--fill) * 0.65); }
+#hud .mark-over.loading { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #9fe8c8; }
+#hud .dirs { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+#hud .dirs i { position: absolute; left: -140px; top: -140px; width: 280px; height: 280px; border-radius: 50%; border-right: 6px solid #ff3a1f; filter: drop-shadow(0 0 6px #ff2a10); clip-path: polygon(50% 50%, 100% 25%, 100% 75%); }
+#hud .stealth { position: absolute; left: 22px; bottom: 22px; display: grid; gap: 4px; font-size: 12px; letter-spacing: 0.1em; }
+#hud .stealth b { font-size: 14px; color: #c7d3d6; }
+#hud .stealth .eye { display: block; width: 150px; height: 6px; background: #0009; border-radius: 3px; overflow: hidden; box-shadow: inset 0 0 0 1px #fff2; }
+#hud .stealth .eye i { display: block; height: 100%; width: 0; background: #ffd24a; transition: width 0.15s; }
+#hud .stealth.hunted .eye i { background: #ff4a2e; }
+#hud .stealth.hidden em { color: #8fd9b6; }
+#hud .stealth.unsure em { color: #ffd24a; }
+#hud .stealth.hunted em { color: #ff4a2e; }
+#hud .stealth.fight em { color: #c7d3d6; }
+#hud .stealth em { font-style: normal; }
+#hud .marks .bar-over { position: absolute; left: 0; top: 0; height: 5px; background: #000b; border: 1px solid #0008; border-radius: 2px; overflow: hidden; }
+#hud .bar-over i { display: block; height: 100%; background: linear-gradient(#ff8a5c, #d23a1c); transition: width 0.12s; }
+#hud .bar-over.fresh { box-shadow: 0 0 6px #fff; }
+#hud .other span.on { color: #ffd27a; }
+#hud .pickup { position: absolute; transform: translate(-50%, -100%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 14px; background: rgba(12, 16, 20, 0.78); border: 1px solid rgba(120, 230, 170, 0.55); border-radius: 6px; pointer-events: none; animation: pickup 3.2s ease-out forwards; white-space: nowrap; }
+#hud .pickup b { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #8be8b6; }
+#hud .pickup span { font-size: 18px; font-weight: 600; color: #f2f5f2; }
+@keyframes pickup { 0% { opacity: 0; margin-top: 12px; } 8% { opacity: 1; margin-top: 0; } 80% { opacity: 1; margin-top: -26px; } 100% { opacity: 0; margin-top: -34px; } }

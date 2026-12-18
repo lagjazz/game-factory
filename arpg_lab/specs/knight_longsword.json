@@ -1,0 +1,21 @@
+{
+  "model": "lib:chars/knight.glb",
+  "height": 1.85,
+  "weapon": { "model": "lib:weapons/frostblade_greatsword.glb", "length": 1.35 },
+  "clips": {
+    "idle": "lib:anims/longsword_pro/Longs_Idle1.fbx",
+    "run": "lib:anims/longsword_pro/Longs_RunFwd.fbx",
+    "jump": "lib:anims/longsword_pro/Longs_Jump_Platformer_Start.fbx",
+    "dodge": "lib:anims/longsword_pro/Longs_Dodge_Fwd.fbx",
+    "hurt": "lib:anims/longsword_pro/Longs_Hit_L.fbx",
+    "hurt_l": "lib:anims/longsword_pro/Longs_Hit_L.fbx",
+    "hurt_r": "lib:anims/longsword_pro/Longs_Hit_R.fbx",
+    "hurt_back": "lib:anims/longsword_pro/Longs_Hit_Back.fbx",
+    "hurt_up": "lib:anims/longsword_pro/Longs_Hit_U.fbx",
+    "death": "lib:anims/longsword_pro/Longs_Death_L.fbx",
+    "attack1": { "fbx": "lib:anims/longsword_pro/Longs_Attack_R.fbx", "attack": true },
+    "attack2": { "fbx": "lib:anims/longsword_pro/Longs_Attack_L.fbx", "attack": true },
+    "attack3": { "fbx": "lib:anims/longsword_pro/Longs_Attack_D.fbx", "attack": true },
+    "heavy": { "fbx": "lib:anims/longsword_pro/Longs_Attack_Thrust.fbx", "attack": true, "windup": 0.42, "recover": 0.55 }
+  }
+}

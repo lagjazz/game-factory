@@ -1,0 +1,15 @@
+{
+  "model": "lib:chars/goblin_naked.glb",
+  "height": 1.32,
+  "weapon": { "model": "lib:weapons/goblin_sword.glb", "length": 0.75 },
+  "clips": {
+    "idle": "lib:anims/goblin_anim/Anim_Goblin_body_idle.fbx",
+    "run": "lib:anims/goblin_anim/Anim_Goblin_body_run.fbx",
+    "jump": "lib:anims/goblin_anim/Anim_Goblin_body_jump.fbx",
+    "dodge": "lib:anims/goblin_anim/Anim_Goblin_body_run.fbx",
+    "hurt": "lib:anims/goblin_anim/Anim_Goblin_body_idle_defense_hit.fbx",
+    "death": "lib:anims/goblin_anim/Anim_Goblin_body_die_a.fbx",
+    "attack1": { "fbx": "lib:anims/goblin_anim/Anim_Goblin_body_attack_slash.fbx", "attack": true },
+    "attack2": { "fbx": "lib:anims/goblin_anim/Anim_Goblin_body_attack.fbx", "attack": true }
+  }
+}

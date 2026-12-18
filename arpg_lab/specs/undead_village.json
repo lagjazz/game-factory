@@ -1,0 +1,557 @@
+{
+  "level": "/Game/GF/Maps/UndeadVillage",
+  "lighting": "moonlit",
+  "cameras": {
+    "hero": {
+      "at": [
+        0,
+        -26,
+        7.0
+      ],
+      "look": [
+        0,
+        2,
+        0.6
+      ],
+      "fov": 52
+    }
+  },
+  "surfaces": {
+    "earth": {
+      "id": "forrest_ground_01"
+    }
+  },
+  "slots": {
+    "wall": "earth"
+  },
+  "ground": {
+    "surface": "earth"
+  },
+  "pieces": [],
+  "models": {
+    "house_01": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_House_01.glb",
+    "house_02": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_House_02.glb",
+    "house_03": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_House_03.glb",
+    "house_04": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_House_04.glb",
+    "house_05": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_House_05.glb",
+    "mill": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Mill_01.glb",
+    "well": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Well_01.glb",
+    "arbor": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Arbor_01.glb",
+    "coffin": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Coffin_01.glb",
+    "fence": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_MetalFence_03.glb",
+    "tree_dead": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Tree_01.glb",
+    "tree_dead_2": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Tree_05.glb",
+    "spruce": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Spruce_01.glb",
+    "spruce_2": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Spruce_03.glb",
+    "stump": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Stump_02.glb",
+    "rock": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Rock_01.glb",
+    "rock_2": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Rock_04.glb",
+    "bush": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Bush_02.glb",
+    "barrel": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Barrel_01.glb",
+    "box": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Box_01.glb",
+    "chest": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Chest_01.glb",
+    "cart": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Cart_01.glb",
+    "bench": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Bench_01.glb",
+    "lantern": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_LanternPost_01.glb",
+    "lantern_2": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_LanternPost_03.glb",
+    "torch": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Torch_01.glb",
+    "torch_2": "/mnt/ai/apps/asset-library/env/undead-village/glb/SM_Torch_03.glb"
+  },
+  "scatter": [
+    {
+      "model": "spruce",
+      "area": [
+        -24,
+        -24,
+        24,
+        24
+      ],
+      "count": 10,
+      "seed": 7,
+      "keep_out": [
+        [
+          -13,
+          -13,
+          13,
+          13
+        ]
+      ]
+    },
+    {
+      "model": "spruce_2",
+      "area": [
+        -22,
+        -22,
+        22,
+        22
+      ],
+      "count": 7,
+      "seed": 11,
+      "keep_out": [
+        [
+          -13,
+          -13,
+          13,
+          13
+        ]
+      ]
+    },
+    {
+      "model": "tree_dead",
+      "area": [
+        -20,
+        -20,
+        20,
+        20
+      ],
+      "count": 5,
+      "seed": 3,
+      "keep_out": [
+        [
+          -11,
+          -11,
+          11,
+          11
+        ]
+      ]
+    },
+    {
+      "model": "tree_dead_2",
+      "area": [
+        -20,
+        -20,
+        20,
+        20
+      ],
+      "count": 4,
+      "seed": 5,
+      "keep_out": [
+        [
+          -11,
+          -11,
+          11,
+          11
+        ]
+      ]
+    },
+    {
+      "model": "stump",
+      "area": [
+        -18,
+        -18,
+        18,
+        18
+      ],
+      "count": 4,
+      "seed": 9,
+      "keep_out": [
+        [
+          -9,
+          -9,
+          9,
+          9
+        ]
+      ]
+    },
+    {
+      "model": "rock",
+      "area": [
+        -18,
+        -18,
+        18,
+        18
+      ],
+      "count": 6,
+      "seed": 13,
+      "keep_out": [
+        [
+          -8,
+          -8,
+          8,
+          8
+        ]
+      ]
+    },
+    {
+      "model": "rock_2",
+      "area": [
+        -18,
+        -18,
+        18,
+        18
+      ],
+      "count": 5,
+      "seed": 17,
+      "keep_out": [
+        [
+          -8,
+          -8,
+          8,
+          8
+        ]
+      ]
+    },
+    {
+      "model": "bush",
+      "area": [
+        -20,
+        -20,
+        20,
+        20
+      ],
+      "count": 16,
+      "seed": 19,
+      "keep_out": [
+        [
+          -10,
+          -10,
+          10,
+          10
+        ]
+      ]
+    },
+    {
+      "model": "barrel",
+      "area": [
+        -19,
+        -16,
+        19,
+        16
+      ],
+      "count": 6,
+      "seed": 23,
+      "keep_out": [
+        [
+          -9,
+          -9,
+          9,
+          9
+        ]
+      ]
+    },
+    {
+      "model": "box",
+      "area": [
+        -19,
+        -16,
+        19,
+        16
+      ],
+      "count": 5,
+      "seed": 29,
+      "keep_out": [
+        [
+          -9,
+          -9,
+          9,
+          9
+        ]
+      ]
+    },
+    {
+      "model": "coffin",
+      "area": [
+        7,
+        8,
+        15,
+        16
+      ],
+      "count": 3,
+      "seed": 31
+    },
+    {
+      "model": "arbor",
+      "area": [
+        8,
+        9,
+        15,
+        15
+      ],
+      "count": 2,
+      "seed": 37
+    },
+    {
+      "model": "well",
+      "area": [
+        -7,
+        1,
+        -4,
+        4
+      ],
+      "count": 1,
+      "seed": 41
+    }
+  ],
+  "props": [
+    {
+      "model": "house_01",
+      "at": [
+        23,
+        -19,
+        0
+      ],
+      "yaw": -30
+    },
+    {
+      "model": "house_02",
+      "at": [
+        -25,
+        -16,
+        0
+      ],
+      "yaw": 45
+    },
+    {
+      "model": "house_03",
+      "at": [
+        -29,
+        14,
+        0
+      ],
+      "yaw": -20
+    },
+    {
+      "model": "house_04",
+      "at": [
+        28,
+        9,
+        0
+      ],
+      "yaw": 200
+    },
+    {
+      "model": "house_05",
+      "at": [
+        -20,
+        -28,
+        0
+      ],
+      "yaw": 115
+    },
+    {
+      "model": "mill",
+      "at": [
+        12,
+        28,
+        0
+      ],
+      "yaw": 160
+    },
+    {
+      "model": "cart",
+      "at": [
+        12,
+        -9,
+        0
+      ],
+      "yaw": 15
+    },
+    {
+      "model": "chest",
+      "at": [
+        -13,
+        -6,
+        0
+      ],
+      "yaw": 80
+    },
+    {
+      "model": "bench",
+      "at": [
+        -3,
+        7,
+        0
+      ],
+      "yaw": -90
+    },
+    {
+      "model": "fence",
+      "at": [
+        6,
+        7.2,
+        0
+      ],
+      "yaw": 0,
+      "repeat": {
+        "count": 8,
+        "step": [
+          1.35,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "model": "fence",
+      "at": [
+        15.4,
+        7.2,
+        0
+      ],
+      "yaw": 90,
+      "repeat": {
+        "count": 7,
+        "step": [
+          0,
+          1.35,
+          0
+        ]
+      }
+    },
+    {
+      "model": "lantern",
+      "at": [
+        -9,
+        -8,
+        0
+      ],
+      "yaw": 0
+    },
+    {
+      "model": "lantern_2",
+      "at": [
+        10,
+        -7,
+        0
+      ],
+      "yaw": 0
+    },
+    {
+      "model": "lantern",
+      "at": [
+        4,
+        10.5,
+        0
+      ],
+      "yaw": 0
+    },
+    {
+      "model": "lantern_2",
+      "at": [
+        -10,
+        10,
+        0
+      ],
+      "yaw": 0
+    },
+    {
+      "model": "torch",
+      "at": [
+        6,
+        -5,
+        0
+      ],
+      "yaw": 0
+    },
+    {
+      "model": "torch_2",
+      "at": [
+        -6,
+        5.5,
+        0
+      ],
+      "yaw": 0
+    },
+    {
+      "model": "torch",
+      "at": [
+        12.2,
+        1.5,
+        0
+      ],
+      "yaw": 0
+    },
+    {
+      "model": "torch_2",
+      "at": [
+        -12,
+        -2.5,
+        0
+      ],
+      "yaw": 0
+    }
+  ],
+  "lights": [
+    {
+      "at": [
+        -9,
+        -8,
+        2.6
+      ],
+      "candela": 30,
+      "kelvin": 2000
+    },
+    {
+      "at": [
+        10,
+        -7,
+        2.6
+      ],
+      "candela": 30,
+      "kelvin": 2000
+    },
+    {
+      "at": [
+        4,
+        10.5,
+        2.6
+      ],
+      "candela": 30,
+      "kelvin": 2000
+    },
+    {
+      "at": [
+        -10,
+        10,
+        2.6
+      ],
+      "candela": 30,
+      "kelvin": 2000
+    },
+    {
+      "at": [
+        6,
+        -5,
+        1.8
+      ],
+      "candela": 22,
+      "kelvin": 1900
+    },
+    {
+      "at": [
+        -6,
+        5.5,
+        1.8
+      ],
+      "candela": 22,
+      "kelvin": 1900
+    },
+    {
+      "at": [
+        12.2,
+        1.5,
+        1.8
+      ],
+      "candela": 22,
+      "kelvin": 1900
+    },
+    {
+      "at": [
+        -12,
+        -2.5,
+        1.8
+      ],
+      "candela": 22,
+      "kelvin": 1900
+    },
+    {
+      "at": [
+        12,
+        28,
+        4.5
+      ],
+      "candela": 40,
+      "kelvin": 2100
+    }
+  ]
+}

@@ -1,0 +1,232 @@
+/* Iron Rift — Tactical Sunset Container Terminal FPS HUD & UI */
+.ir-root {
+  position: fixed; inset: 0; pointer-events: none; z-index: 20;
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  color: #eef2f5; user-select: none; -webkit-user-select: none;
+}
+
+/* Sharp blood-red screen-edge vignette at low health (NO blur, NO chromatic split, NO double vision) */
+.ir-vignette {
+  position: fixed; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(ellipse at center, transparent 54%, rgba(168, 12, 18, 0.72) 92%, rgba(115, 4, 10, 0.94) 100%);
+  transition: opacity 0.14s ease-out;
+}
+.ir-armor-flash {
+  position: fixed; inset: 0; pointer-events: none; opacity: 0;
+  box-shadow: inset 0 0 85px rgba(74, 180, 255, 0.75);
+  transition: opacity 0.22s ease-out;
+}
+.ir-overdrive-rim {
+  position: fixed; inset: 0; pointer-events: none; opacity: 0;
+  box-shadow: inset 0 0 65px rgba(255, 168, 42, 0.55);
+  transition: opacity 0.2s ease;
+}
+.ir-particles { position: fixed; inset: 0; pointer-events: none; }
+
+/* Dynamic Hip Crosshair (hides automatically when aiming through real 3D rifle red-dot or shotgun iron sights) */
+.ir-crosshair {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 34px; height: 34px; transition: opacity 0.1s;
+}
+.ir-crosshair span {
+  position: absolute; background: rgba(245, 248, 250, 0.9);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.85);
+}
+.ir-crosshair .t { left: 16px; top: 3px; width: 2px; height: 8px; }
+.ir-crosshair .b { left: 16px; bottom: 3px; width: 2px; height: 8px; }
+.ir-crosshair .l { top: 16px; left: 3px; width: 8px; height: 2px; }
+.ir-crosshair .r { top: 16px; right: 3px; width: 8px; height: 2px; }
+.ir-hitmark {
+  position: fixed; left: 50%; top: 50%; width: 26px; height: 26px;
+  transform: translate(-50%, -50%) scale(0.8); opacity: 0; pointer-events: none;
+  transition: opacity 0.08s, transform 0.08s;
+}
+.ir-hitmark.show { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+.ir-hitmark.crit svg { stroke: #ff9f2e; }
+.ir-hitmark svg { width: 100%; height: 100%; stroke: #ffffff; stroke-width: 2.5; }
+
+/* Readable Directional Damage Arcs */
+.ir-dmg-arcs { position: fixed; left: 50%; top: 50%; width: 220px; height: 220px; transform: translate(-50%, -50%); pointer-events: none; }
+.ir-dmg-arc {
+  position: absolute; inset: 0; border-radius: 50%;
+  border: 6px solid transparent; border-top-color: rgba(255, 56, 48, 0.92);
+  filter: drop-shadow(0 0 6px rgba(255, 40, 30, 0.7));
+}
+
+/* Top Tactical Bar */
+.ir-top {
+  position: fixed; top: 14px; left: 18px; right: 18px;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+}
+.ir-pill {
+  background: rgba(14, 18, 24, 0.76); border: 1px solid rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(6px); border-radius: 6px; padding: 8px 14px;
+  display: flex; align-items: center; gap: 14px; font-size: 13px; letter-spacing: 0.04em;
+}
+.ir-pill strong { color: #ffae42; font-size: 15px; }
+
+/* Boss Health Bar */
+.ir-bossbar {
+  position: fixed; top: 64px; left: 50%; transform: translateX(-50%);
+  width: min(520px, 78vw); background: rgba(14, 16, 22, 0.84);
+  border: 1px solid rgba(255, 130, 50, 0.45); border-radius: 6px; padding: 8px 12px;
+  display: none;
+}
+.ir-bossbar.show { display: block; }
+.ir-bossbar .row { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; margin-bottom: 5px; color: #ffbe6b; }
+.ir-bossbar .track { height: 10px; background: rgba(255,255,255,0.12); border-radius: 4px; overflow: hidden; }
+.ir-bossbar .fill { height: 100%; background: linear-gradient(90deg, #e03c28, #ff9d3b); width: 100%; transition: width 0.1s; }
+
+/* Style Rank & Action Feed (Right Side) */
+.ir-style {
+  position: fixed; right: 20px; top: 76px; text-align: right;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+}
+.ir-rank {
+  font-size: 46px; font-weight: 900; line-height: 1; letter-spacing: -0.02em;
+  color: #ffc24d; text-shadow: 0 3px 14px rgba(255, 132, 24, 0.55);
+}
+.ir-style-label { font-size: 11px; letter-spacing: 0.18em; color: #c8d2dc; text-transform: uppercase; }
+.ir-style-feed { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; font-size: 12px; font-weight: 700; color: #ffd98a; }
+
+/* Killfeed (FFA / Wave callouts) */
+.ir-killfeed {
+  position: fixed; left: 18px; top: 68px; display: flex; flex-direction: column; gap: 4px;
+  font-size: 12px; font-weight: 600;
+}
+.ir-killfeed .line {
+  background: rgba(14, 18, 24, 0.72); border-left: 3px solid #ff9c3b;
+  padding: 4px 10px; border-radius: 3px;
+}
+
+/* Bottom HUD: Vitals (Left) & Weapons / Overdrive (Right) */
+.ir-bottom {
+  position: fixed; bottom: 18px; left: 20px; right: 20px;
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 16px;
+}
+.ir-vitals {
+  background: rgba(14, 18, 24, 0.78); border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 8px; padding: 12px 14px; width: 270px;
+}
+.ir-bar-row { margin-bottom: 8px; }
+.ir-bar-row:last-child { margin-bottom: 0; }
+.ir-bar-hdr { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+.ir-bar-track { height: 9px; background: rgba(255,255,255,0.12); border-radius: 4px; overflow: hidden; }
+.ir-bar-fill { height: 100%; transition: width 0.08s; }
+.ir-bar-fill.hp { background: linear-gradient(90deg, #d83636, #42e07c); }
+.ir-bar-fill.armor { background: linear-gradient(90deg, #2c88e0, #6ee2ff); }
+.ir-bar-fill.over { background: linear-gradient(90deg, #ff8424, #ffe066); }
+.ir-status-tag { font-size: 11px; color: #6ee2ff; letter-spacing: 0.08em; }
+.ir-status-tag.warn { color: #ff6252; }
+
+.ir-weapons {
+  background: rgba(14, 18, 24, 0.78); border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 8px; padding: 12px 16px; text-align: right; min-width: 260px;
+}
+.ir-ammo-big { font-size: 32px; font-weight: 800; line-height: 1; }
+.ir-ammo-big span { font-size: 16px; color: #9aa7b4; font-weight: 600; }
+.ir-wslots { display: flex; gap: 6px; justify-content: flex-end; margin-top: 8px; }
+.ir-wslot {
+  font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 4px;
+  background: rgba(255,255,255,0.08); color: #9aa7b4; border: 1px solid transparent;
+}
+.ir-wslot.active { background: rgba(255, 162, 52, 0.22); color: #ffd48a; border-color: #ff9f38; }
+
+/* Fullscreen Overlays (Title, Pause, Augment Picker, Game Over) */
+.ir-overlay {
+  position: fixed; inset: 0; pointer-events: auto; z-index: 40;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(10, 13, 18, 0.78); backdrop-filter: blur(8px);
+  padding: 24px; text-align: center;
+}
+.ir-overlay.title-bg {
+  background-size: cover; background-position: center;
+  box-shadow: inset 0 0 0 2000px rgba(10, 14, 20, 0.62);
+  backdrop-filter: none;
+}
+.ir-overlay[hidden] { display: none; }
+.ir-title {
+  font-size: clamp(38px, 6vw, 68px); font-weight: 900; letter-spacing: 0.12em;
+  margin: 0 0 8px; color: #fff5e6; text-shadow: 0 6px 28px rgba(0, 0, 0, 0.85);
+}
+.ir-sub { max-width: 640px; color: #cfd8e3; font-size: 14px; line-height: 1.55; margin-bottom: 22px; }
+.ir-btn-row { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+.ir-btn {
+  pointer-events: auto; cursor: pointer; font-weight: 800; font-size: 14px; letter-spacing: 0.08em;
+  padding: 13px 26px; border-radius: 6px; border: 1px solid rgba(255, 168, 66, 0.55);
+  background: linear-gradient(180deg, #df6e22, #a84214); color: #fff;
+  text-transform: uppercase; transition: transform 0.1s, filter 0.12s;
+}
+.ir-btn:hover { filter: brightness(1.14); transform: translateY(-1px); }
+.ir-btn.sec {
+  background: rgba(24, 32, 42, 0.88); border-color: rgba(255, 255, 255, 0.25); color: #e4ecf2;
+}
+.ir-controls-hint {
+  margin-top: 22px; font-size: 12px; color: #a7b4c2; max-width: 720px; line-height: 1.65;
+  background: rgba(12, 16, 22, 0.72); padding: 10px 16px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);
+}
+
+/* Stackable Augment Picker Cards */
+.ir-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; width: min(760px, 92vw); margin-top: 16px; }
+.ir-card {
+  pointer-events: auto; cursor: pointer; text-align: left;
+  background: rgba(18, 24, 32, 0.92); border: 1px solid rgba(255, 168, 66, 0.35);
+  border-radius: 8px; padding: 16px; transition: transform 0.12s, border-color 0.12s;
+}
+.ir-card:hover { transform: translateY(-3px); border-color: #ffb84d; }
+.ir-card h3 { margin: 0 0 6px; font-size: 16px; color: #ffc766; }
+.ir-card p { margin: 0; font-size: 13px; color: #c8d3de; line-height: 1.45; }
+
+/* Landscape Mobile Touch Controls */
+.ir-touch { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+.ir-touch.active { display: block; }
+.ir-stick {
+  position: fixed; left: 24px; bottom: 96px; width: 112px; height: 112px; border-radius: 50%;
+  background: rgba(255,255,255,0.08); border: 2px solid rgba(255,255,255,0.22); pointer-events: auto;
+  display: grid; place-items: center;
+}
+.ir-knob { width: 44px; height: 44px; border-radius: 50%; background: rgba(255, 180, 72, 0.75); }
+.ir-lookpad { position: fixed; right: 0; top: 0; bottom: 0; width: 52vw; pointer-events: auto; }
+.ir-tbtns {
+  position: fixed; right: 18px; bottom: 96px; display: grid; grid-template-columns: repeat(3, 56px); gap: 8px;
+  pointer-events: auto;
+}
+.ir-tbtns button {
+  height: 44px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.28);
+  background: rgba(16, 22, 30, 0.72); color: #fff; font-weight: 800; font-size: 11px;
+}
+.ir-tbtns button.big { grid-column: span 2; background: rgba(224, 92, 32, 0.85); }
+.ir-tbtns button.accent { background: rgba(255, 168, 42, 0.85); color: #14181e; }
+
+/* Floating 3D-projected Damage & HEADSHOT Popups (compact tactical typography) */
+.ir-float-layer { position: fixed; inset: 0; pointer-events: none; z-index: 22; overflow: hidden; }
+.ir-floater {
+  position: fixed; left: 0; top: 0; font-weight: 800; font-size: 11px; letter-spacing: 0.04em;
+  color: rgba(244, 247, 251, 0.92); text-shadow: 0 1px 4px rgba(0,0,0,0.9); will-change: transform, opacity;
+}
+.ir-floater.weak { color: #ffbe4d; font-size: 12px; }
+.ir-floater.head {
+  color: #ffd85c; font-size: 13px; letter-spacing: 0.06em;
+  text-shadow: 0 0 8px rgba(255, 72, 32, 0.85), 0 1px 4px #000;
+}
+.ir-floater.kill { font-size: 14px; }
+.ir-hitmark.head svg { stroke: #ffd84a; filter: drop-shadow(0 0 5px #ff3b24); transform: scale(1.25); }
+
+/* Zero-overlap compact HUD for landscape mobile touch viewports (e.g. 844x390) */
+@media (max-width: 960px), (pointer: coarse) {
+  .ir-top { top: 6px; left: 10px; right: 10px; }
+  .ir-pill { padding: 4px 9px; font-size: 11px; gap: 8px; }
+  .ir-style { top: 40px; right: 10px; transform: scale(0.7); transform-origin: top right; }
+  .ir-bottom { left: 50%; right: auto; transform: translateX(-50%); bottom: 6px; gap: 10px; align-items: flex-end; }
+  .ir-vitals { width: 175px; padding: 6px 9px; }
+  .ir-bar-row { margin-bottom: 4px; }
+  .ir-bar-hdr { font-size: 9px; }
+  .ir-weapons { min-width: 175px; padding: 6px 9px; }
+  .ir-ammo-big { font-size: 20px; }
+  .ir-weapons > div:nth-child(2) { display: none; }
+  .ir-wslot { font-size: 9px; padding: 2px 5px; }
+  .ir-stick { left: 16px; bottom: 26px; width: 98px; height: 98px; }
+  .ir-knob { width: 38px; height: 38px; }
+  .ir-tbtns { right: 12px; bottom: 22px; grid-template-columns: repeat(3, 50px); gap: 6px; }
+  .ir-tbtns button { height: 36px; font-size: 10px; }
+}
