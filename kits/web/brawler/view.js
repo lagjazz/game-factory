@@ -530,9 +530,38 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       sun.target.position.copy(focus).setY(0);
       sun.position.set(focus.x + Math.cos(a) * Math.cos(e) * 60, Math.sin(e) * 60, focus.z - Math.sin(a) * Math.cos(e) * 60);
     },
-    /** Compile every shader now, not at the first super. */
+    /** Before play, under the loading screen: every shader built and every texture on the card, so the first
+     * fighter, fireball or blow does not freeze the game while the browser makes them (seconds on Windows, where
+     * ANGLE turns each shader into Direct3D). One body of each character and one fireball of each look are shown
+     * with everything hidden, then taken away. */
     async warm() {
+      const stand = () => {
+        const extra = Object.values(chars).map((c) =>
+          makeBody(files[c.name], { def: {}, height: c.height, char: c, clip: "idle", t: 0, yaw: 0, onGround: true }, scene));
+        const shots = ["ember", "tide"].map((look, k) => ({ id: -1 - k, look, x: k, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }));
+        vfx.shots(0, { projectiles: shots });
+        const undo = [];
+        scene.traverse((o) => {
+          if (!o.visible) (undo.push(() => (o.visible = false)), (o.visible = true));
+          if (o.isInstancedMesh && o.count === 0) (undo.push(() => (o.count = 0)), (o.count = 1));
+          if (o.frustumCulled) (undo.push(() => (o.frustumCulled = true)), (o.frustumCulled = false));
+        });
+        return () => {
+          for (const u of undo) u();
+          for (const b of extra) b.remove();
+          vfx.shots(0, { projectiles: [] });
+        };
+      };
+      // the game loop runs while compileAsync waits and would take the fireballs away, so stand them up twice
+      let away = stand();
       await renderer.compileAsync(scene, camera);
+      away();
+      away = stand();
+      scene.traverse((o) => {
+        for (const m of [o.material].flat()) if (m) for (const t of Object.values(m)) if (t?.isTexture) renderer.initTexture(t);
+      });
+      composer.render(0.016); // shadows and the screen passes too
+      away();
     },
   };
   return view;

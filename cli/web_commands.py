@@ -143,9 +143,20 @@ def web_serve(project: Path, port: int, lan: bool):
     dist = project / "dist"
     if not dist.is_dir():
         raise click.ClickException(f"no {dist}; run: gf web-build {project}")
+    from factory.workers.web_serve import make_server
+
     host = "0.0.0.0" if lan else "127.0.0.1"
-    click.echo(f"http://{host}:{port}/")
-    subprocess.run(["python3", "-m", "http.server", str(port), "--bind", host, "--directory", str(dist)], check=False)
+    try:
+        server = make_server(project, host, port)
+    except OSError as exc:
+        raise click.ClickException(f"port {port} is taken ({exc.strerror}): add --port with another number, e.g. --port {port + 4}") from exc
+    click.echo(f"http://{host}:{port}/   stall reports go to {project / 'perf.log'}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
 
 
 def _numbers(text: str | None) -> list[int] | None:

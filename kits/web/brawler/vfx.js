@@ -205,6 +205,16 @@ export function makeVfx(scene, camera, reduced = false) {
   let time = 0;
   const ribbons = new Map(); // fighter id + limb -> ribbon
   const orbs = new Map(); // projectile id -> mesh
+  const shotLights = [0, 1].map(() => {
+    const l = new THREE.PointLight(0xffffff, 0, 5, 2);
+    scene.add(l);
+    return l;
+  });
+  const freeLight = (l) => {
+    if (!l) return;
+    l.intensity = 0;
+    l.userData.busy = false;
+  };
   const orbGeo = new THREE.SphereGeometry(1, 24, 16);
   const lanceGeo = new THREE.ConeGeometry(0.5, 1, 18, 1, true).rotateZ(-Math.PI / 2);
   const shellMat = (color) => new THREE.ShaderMaterial({
@@ -391,14 +401,21 @@ export function makeVfx(scene, camera, reduced = false) {
           const core = new THREE.Mesh(orbGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(...pal.hot.map((c) => c * 0.55)) }));
           core.scale.setScalar(ember ? 0.08 : 0.1);
           g.add(shell, core);
-          const pl = new THREE.PointLight(new THREE.Color(...pal.hot.map((c) => c / 3.4)), 6, 5, 2);
-          g.add(pl);
+          // lights come from a fixed pool: adding a light to the scene recompiles every lit material,
+          // which on Windows (ANGLE/D3D) is a stall of seconds
+          const light = shotLights.find((l) => !l.userData.busy);
+          if (light) {
+            light.userData.busy = true;
+            light.color.setRGB(...pal.hot.map((c) => c / 3.4));
+            light.intensity = 6;
+          }
           scene.add(g);
-          orbs.set(p.id, (o = { g, mat, shell }));
+          orbs.set(p.id, (o = { g, mat, shell, light }));
         }
         const yaw = Math.atan2(p.vy, p.vx);
         o.g.position.set(p.x, p.z, -p.y);
         o.g.rotation.set(0, yaw, 0);
+        o.light?.position.copy(o.g.position);
         if (ember) o.shell.scale.set(p.size * 3.2, p.size * 0.8, p.size * 0.8);
         else o.shell.scale.setScalar(p.size * (1 + 0.08 * Math.sin(time * 30)));
         o.mat.uniforms.uTime.value = time;
@@ -414,6 +431,7 @@ export function makeVfx(scene, camera, reduced = false) {
         if (live.has(id)) continue;
         scene.remove(o.g);
         o.mat.dispose();
+        freeLight(o.light);
         orbs.delete(id);
       }
     },
@@ -421,7 +439,10 @@ export function makeVfx(scene, camera, reduced = false) {
     reset() {
       for (const r of ribbons.values()) scene.remove(r.mesh);
       ribbons.clear();
-      for (const o of orbs.values()) scene.remove(o.g);
+      for (const o of orbs.values()) {
+        scene.remove(o.g);
+        freeLight(o.light);
+      }
       orbs.clear();
     },
   };

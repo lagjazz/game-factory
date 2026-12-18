@@ -16,7 +16,7 @@ const invQ = (q) => [-q[0], -q[1], -q[2], q[3]];
 
 /**
  * One character's inertializer over its bones (THREE.Object3D with .quaternion and .position). Each frame:
- * mixer.update(dt), then apply(dt). Call jump() just before the frame in which the clip changes.
+ * mix(mixer, dt) (not mixer.update), then apply(dt). Call jump() just before the frame in which the clip changes.
  */
 export class Inertia {
   constructor(bones, { halflife = HALFLIFE, moved = [] } = {}) {
@@ -32,6 +32,23 @@ export class Inertia {
     this.before = null;
     this.lastDt = 1 / 60;
     this.pending = false;
+    this.clip = null; // each bone as the clip left it last frame, before anything was added on top
+  }
+
+  /** mixer.update(dt) for this body: use it in place of calling the mixer. three's mixer writes a bone only when the clip's value changed, so on a screen
+   * faster than the game's steps (180 Hz against 60) a bone would keep last frame's drawn pose, offsets, leg turns
+   * and foot fixes included, and get them all again on top: bodies flew off and limbs spun. Put the clip's pose back
+   * first, so what the mixer leaves alone is the clip's, and only the clip's. */
+  mix(mixer, dt) {
+    if (this.clip) {
+      const [qs, ps] = this.clip;
+      this.bones.forEach((b, i) => {
+        b.quaternion.fromArray(qs[i]);
+        b.position.fromArray(ps[i]);
+      });
+    }
+    mixer.update(dt);
+    this.clip = [this.bones.map((b) => b.quaternion.toArray()), this.bones.map((b) => b.position.toArray())];
   }
 
   /** The clip changes this frame: fade out the difference from what was on screen. */
@@ -41,6 +58,7 @@ export class Inertia {
 
   apply(dt) {
     const { bones } = this;
+    dt = Math.max(dt, 1e-4); // two frames at one timestamp: no speed from a zero step
     if (this.pending && this.shown) this.capture(dt);
     this.pending = false;
     const before = this.shown;

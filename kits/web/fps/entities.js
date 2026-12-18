@@ -387,7 +387,8 @@ export class FpsEntities {
       if (frozen) {
         e.localHitstop = Math.max(0, e.localHitstop - dt);
       } else if (e.mixer) {
-        e.mixer.update(dt);
+        if (e.inertia) e.inertia.mix(e.mixer, dt);
+        else e.mixer.update(dt);
         if (e.inertia) e.inertia.apply(dt);
         // Strictly prevent hurt/transition clips from launching hips into the air!
         const hb = e.bodyObj?.userData?.hipsBone;

@@ -2,8 +2,9 @@
 // {sx, sy, run, crouch, jump, guard, dash, move}. Pure; random numbers come from the sim's seed.
 //
 // skill (0..1) sets how fast it reacts, how often it guards, punishes and cancels into specials;
-// aggro (0..1) how much it presses forward. Only two enemies at a time take a turn at the player
-// ("attack tokens"); the rest circle at a distance, so a crowd reads as a crowd, not a pile.
+// aggro (0..1) how much it presses forward. Only two enemies at a time close in on the player ("attack tokens"); the
+// rest circle at a distance, so a crowd reads as a crowd, not a pile. And of those two only one swings at a time, with
+// a breath between turns, and none at a hero still blinking from getting up: two at once pin a hero to the floor.
 import { METER_MAX, wrap } from "./rules.js";
 import { contactOf } from "./sim.js";
 
@@ -11,6 +12,8 @@ const TOKENS = 2;
 const CIRCLE = 3.6; // metres the waiting enemies keep
 const THINK = 9; // frames between plans
 const SHOT_GAP = 150; // frames between one fighter's fireballs
+const KNOCK_GAP = 300; // frames between two knockdown moves from the whole pack at the hero, and before the first one
+const TURN_GAP = 40; // frames after one foe's move ends before another foe may start one at the hero (less with aggro)
 
 /** How far ahead a move reaches (metres, the fighter's size), from where its fist or foot really goes. */
 export function reachOf(f, key) {
@@ -77,6 +80,36 @@ function pick(sim, f, keys, weight) {
 
 /** The intent for fighter f this step. */
 export function decide(sim, f) {
+  const it = think(sim, f);
+  sim.lastKnock ??= sim.frame; // the pack opens with blows, not a charge that floors the hero at once
+  const floors = it.move && f.team === "enemy" && f.moves[it.move]?.on_hit === "knockdown" && sim.targetOf(f) === sim.player;
+  if (floors && sim.frame - (sim.lastKnock ?? -1e9) < KNOCK_GAP) delete it.move; // the pack floors the hero now and then
+  if (it.move && f.team === "enemy" && f.state !== "attack" && !myTurn(sim, f)) {
+    delete it.move;
+    it.guard = it.guard ?? false;
+  }
+  if (it.move && f.team === "enemy" && f.state !== "attack") {
+    sim.turnTaken = f;
+    if (floors) sim.lastKnock = sim.frame;
+  }
+  return it;
+}
+
+/** May foe f start a move at the hero now? Not while another foe is in one, nor soon after, nor at a hero just up. */
+function myTurn(sim, f) {
+  const p = sim.player;
+  if (sim.targetOf(f) !== p) return true;
+  if (p.invuln > 0 || p.state === "getup") return false;
+  const busy = sim.fighters.find((o) => o !== f && o.team === "enemy" && o.state === "attack");
+  if (busy) {
+    sim.turnEnds = sim.frame;
+    return false;
+  }
+  const gap = TURN_GAP * (1.4 - (f.def.ai?.aggro ?? 0.6));
+  return sim.turnTaken === f || sim.frame - (sim.turnEnds ?? -1e9) >= gap;
+}
+
+function think(sim, f) {
   const ai = f.def.ai ?? { skill: 0.9, aggro: 0.7 };
   const skill = f.team === "player" ? (sim.opts.skill ?? 0.9) : ai.skill ?? 0.5;
   const aggro = f.team === "player" ? 0.8 : ai.aggro ?? 0.6;

@@ -195,7 +195,7 @@ export function makeBody(src, f, scene) {
           a.time = stride;
         } else if (a) a.time = Math.min(f.t * f.char.clips[name].rate, a.getClip().duration - 1e-3);
         was = { x: group.position.x, z: group.position.z };
-        mixer.update(0);
+        inertia.mix(mixer, 0);
         inertia.apply(dt);
         group.rotation.y = f.yaw + Math.PI / 2;
         turned = damper(turned, stepping ? way.angle : 0, 0.06, dt);

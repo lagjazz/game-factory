@@ -57,6 +57,12 @@ export class FpsWeapons {
     this.grenadeObjs = [];
     this.explosions = [];
     this.debris = [];
+    // blast lights come from a fixed pool: a new light recompiles every lit material (seconds on Windows/D3D)
+    this.blastLights = [0, 1, 2].map(() => {
+      const l = new THREE.PointLight(0xff8c38, 0, 9, 1.8);
+      scene.add(l);
+      return l;
+    });
 
     this._shellGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.045, 6);
     this._brassMat = new THREE.MeshStandardMaterial({ color: 0xd8a642, roughness: 0.35, metalness: 0.8 });
@@ -333,9 +339,17 @@ export class FpsWeapons {
       new THREE.MeshBasicMaterial({ color: 0xff7b28, transparent: true, opacity: 0.88, depthWrite: false })
     );
     core.position.copy(pos);
-    const light = new THREE.PointLight(0xff8c38, 35, radius * 3, 1.8);
+    // take a free pool light, else the oldest blast's
+    let light = this.blastLights.find((l) => !this.explosions.some((ex) => ex.light === l));
+    if (!light) {
+      const oldest = this.explosions.find((ex) => ex.light);
+      light = oldest.light;
+      oldest.light = null;
+    }
+    light.distance = radius * 3;
+    light.intensity = 35;
     light.position.copy(pos).add(new THREE.Vector3(0, 0.6, 0));
-    this.scene.add(ring, core, light);
+    this.scene.add(ring, core);
     this.explosions.push({ ring, core, light, age: 0, life: 0.42, radius });
     for (let i = 0; i < 10; i++) {
       const p = new THREE.Mesh(this._debrisGeo, this._debrisMat);
@@ -553,9 +567,10 @@ export class FpsWeapons {
       ex.ring.material.opacity = Math.max(0, 1 - t);
       ex.core.scale.setScalar(1 + t * ex.radius * 0.7);
       ex.core.material.opacity = Math.max(0, (1 - t) * 0.85);
-      ex.light.intensity = Math.max(0, (1 - t) * 35);
+      if (ex.light) ex.light.intensity = Math.max(0, (1 - t) * 35);
       if (ex.age >= ex.life) {
-        this.scene.remove(ex.ring, ex.core, ex.light);
+        this.scene.remove(ex.ring, ex.core);
+        if (ex.light) ex.light.intensity = 0;
         this.explosions.splice(i, 1);
       }
     }

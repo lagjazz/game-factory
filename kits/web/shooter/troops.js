@@ -205,7 +205,7 @@ export function makeTroop(scene, kit, guns, u) {
         natural: kit.natural,
       });
       play(move);
-      mixer.update(dt);
+      inertia.mix(mixer, dt);
       if (u.alive && GUN_DOWN.has(move.clip)) holdAim();
       // the body must face where it will be drawn before the legs turn in the world
       g.rotation.y = facing + Math.PI / 2;

@@ -6,12 +6,14 @@ import { Input } from "./input.js";
 import { Sound } from "./audio.js";
 import { Hud } from "./hud.js";
 import { makeLoading } from "./loading.js";
+import { startPerf } from "./perf.js";
 
 const query = new URLSearchParams(location.search);
 const gf = (window.__gf = { ready: false, frames: 0, errors: [], results: [], events: {} });
 addEventListener("error", (e) => gf.errors.push(String(e.message)));
 addEventListener("unhandledrejection", (e) => gf.errors.push(String(e.reason?.stack ?? e.reason)));
 const loading = makeLoading(document.getElementById("loading"));
+startPerf(gf); // stall reports to gf web-serve (perf.log)
 
 const json = async (url) => {
   const r = await fetch(url);

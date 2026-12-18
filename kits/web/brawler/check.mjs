@@ -219,6 +219,42 @@ const FAKE_PAD = () => {
   navigator.getGamepads = () => [pad, null, null, null];
 };
 
+// A 180 Hz screen: the page's frames come three to each of the game's 60 steps, as on a fast gaming monitor.
+const FAST_SCREEN = () => {
+  let queue = [];
+  setInterval(() => {
+    const now = performance.now();
+    const due = queue;
+    queue = [];
+    for (const cb of due) cb(now);
+  }, 1000 / 180);
+  window.requestAnimationFrame = (cb) => (queue.push(cb), queue.length);
+};
+
+/** Bodies on a fast screen: frames between the game's steps once piled the pose on itself and the fighters flew off
+ * (the mixer writes a bone only when its clip moved). Every hips bone must stay within its body. */
+async function fastScreen(open, until, shot) {
+  const f = await open("?bot=1&seed=2", FAST_SCREEN);
+  await until(f.page, () => window.__gf.sim.state === "fight");
+  const worst = await f.page.evaluate(async () => {
+    let far = 0;
+    const t0 = performance.now();
+    while (performance.now() - t0 < 6000) {
+      await new Promise((r) => setTimeout(r, 7));
+      window.__gf.view.scene.traverse((o) => {
+        if (!o.isBone || !/Hips$/.test(o.name)) return;
+        const d = o.position.length();
+        far = Math.max(far, Number.isFinite(d) ? d : 1e9);
+      });
+    }
+    return { far, fps: Math.round(window.__gf.frames / window.__gf.clock) };
+  });
+  checks.fast_screen = { hips_m: +worst.far.toFixed(2), fps: worst.fps };
+  if (worst.far > 3) problems.push(`at ${worst.fps} fps a fighter's hips went ${worst.far.toFixed(1)} m from its body`);
+  await shot(f.page, "12_fast_screen");
+  await f.ctx.close();
+}
+
 /** A person's hands: from the title into the fight, moving, striking, getting up, choosing a boon - by keyboard and
  * by an Xbox pad. The computer-played runs never press a key, so without this a dead control goes unnoticed. */
 async function hands(open, until, shot) {
@@ -354,6 +390,8 @@ async function browser() {
       await shot(b.page, "05_super_blows");
     } else problems.push("no super in Chrome within a minute with three bars");
     await b.ctx.close();
+
+    await fastScreen(open, until, shot);
 
     const c = await open("?bot=1&seed=3&wave=3");
     await until(c.page, () => window.__gf.sim.wave === 2 && window.__gf.sim.state === "intro", null, 20000);

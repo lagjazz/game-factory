@@ -346,6 +346,30 @@ describe("brawler ai", () => {
     expect(reachOf(p, "palm")).toBeGreaterThan(10);
   });
 
+  it("foes take turns at the hero: one swings at a time, none at a hero just up", () => {
+    const pack = { ...GAME, fighters: { ...GAME.fighters, dummy: { ...GAME.fighters.dummy, ai: { skill: 0.9, aggro: 1 } } },
+      waves: [{ name: "Pair", enemies: [{ fighter: "dummy", count: 2 }] }] };
+    for (const seed of [1, 2, 3]) {
+      const sim = new BrawlSim(pack, CHARS, seed);
+      sim.start();
+      let both = 0;
+      let onWaking = 0;
+      let downs = 0;
+      for (let i = 0; i < 60 * 12; i++) {
+        const p = sim.player;
+        const was = p.state;
+        sim.step({}); // the hero stands still
+        for (const e of sim.drain()) if (e.type === "startup" && e.f.team === "enemy" && sim.player.invuln > 0) onWaking++;
+        if (sim.player.state === "knockdown" && was !== "knockdown") downs++;
+        if (sim.fighters.filter((f) => f.team === "enemy" && f.state === "attack").length > 1) both++;
+        if (sim.state === "lost") break;
+      }
+      expect(both).toBe(0);
+      expect(onWaking).toBe(0);
+      expect(downs).toBeLessThanOrEqual(3); // in 12 s standing still: hurt, not pinned to the floor
+    }
+  });
+
   it("the autoplaying player fights through the waves and uses its specials", () => {
     let wins = 0;
     const used = new Set();
