@@ -196,6 +196,28 @@ def test_bake_collects_the_files(char, tmp_path, monkeypatch):
     assert sorted(p.name for p in out.iterdir()) == ["hero.glb", "hero.json", "hero_a1.webp", "hero_idle.webp"]
 
 
+def test_an_elbow_turned_about_its_own_axis_is_a_problem(char, tmp_path, monkeypatch):
+    out = tmp_path / "out"
+
+    def blender(script, args, timeout):
+        clips = {"idle": {"duration": 1, "elbow": 20}, "jab": {"duration": 1, "window": [0.2, 0.4], "reach": 1, "elbow": 140}}
+        (out / "bake.json").write_text(json.dumps({"clips": clips, "grip_agreement": 1}))
+        (out / "hero_raw.glb").write_text("")
+
+    monkeypatch.setattr(char_worker, "_run_blender_script", blender)
+    monkeypatch.setattr(char_worker, "_web_glb", lambda src, dst: dst.write_text("glb"))
+    report = char_worker.bake_character(char, out)
+    assert report["problems"] == [char_worker.twisted({"jab": 140})]
+    assert "jab" in report["problems"][0] and "idle" not in report["problems"][0]
+    assert "elbow" not in json.loads((out / "hero.json").read_text())["clips"]["jab"]  # the game does not need it
+
+
+def test_twisted_names_only_clips_over_the_limit():
+    assert char_worker.twisted({}) is None
+    assert char_worker.twisted({"a": 90}) is None
+    assert "b 120°" in char_worker.twisted({"a": 30, "b": 120})
+
+
 # ---- scenery ---------------------------------------------------------------
 
 

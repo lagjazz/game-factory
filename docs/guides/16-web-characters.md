@@ -58,6 +58,11 @@ gf weapon-prep $D/w_raw.glb $D/weapon.glb --length 1.1 --grip 0.12
 | `hands do not hold one handle` | 加 `"grip_from": "greatsword_idle_great_sword_idle.fbx"` |
 | `cut off at the edge` | 加 `"sprites": {"span": 5.5}` |
 | `no motion called` | 文件名写错 |
+| `the forearm turns about its own axis past 90°` | 前臂皮肤拧成麻花了，烘焙结果不能用。报错里会写出是哪几个动作，换掉它们，或者检查这个动作包的骨架 |
+
+动作包的静止姿势和人物不一样也能用。比如 Unreal 动作包的静止姿势是举手护架，我们的人物是 T 字形。
+烘焙器从躯干往指尖一节一节对齐：子骨头先跟着父骨头转，再补上自己那一段。前臂绕自身轴的转动挪到手腕上，前臂扭转骨分担一半，跟 Unreal 的做法一样。
+所以肘部只做弯曲，不会自转。每个动作都会量一遍手臂各段的自转角，超过 90° 就报上表那条错，`gf web-build` 会停下来。
 
 拿枪的士兵（俯视射击）：人物 JSON 加 `"hold": "gun"`，武器用 `gf gun-prep` 做，只需要 `idle` `run` `hurt` `death`，不要 `attack`。见 `gf guide 18`。
 

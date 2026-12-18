@@ -9,7 +9,7 @@ import sys
 
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Quaternion, Vector
 
 JOB = json.load(open(sys.argv[sys.argv.index("--") + 1]))
 sys.path.insert(0, JOB["workers"])  # the script runs from a temp copy
@@ -85,8 +85,52 @@ def bone_named(arm, name):
     return next(b.name for b in arm.data.bones if key(b.name) == name.lower())
 
 
+def depth(bone):
+    d = 0
+    while bone.parent:
+        bone, d = bone.parent, d + 1
+    return d
+
+
+def twist_drivers(arm, mapped):
+    """Lower-arm twist bones: (twist bone, its parent, the hand beside it). They turn half as far as the hand does
+    about the forearm, the way Unreal drives them; the clip's own twist keys are not used."""
+    out = []
+    for b in arm.data.bones:
+        if "twist" in key(b.name) and "lowerarm" in key(b.name) and b.parent:
+            hand = next((c for c in b.parent.children if c.name in mapped and "twist" not in key(c.name)), None)
+            if hand:
+                out.append((b.name, b.parent, hand))
+    return out
+
+
+def wrist_roll(drivers, q):
+    """A forearm's turn about its own axis moves to the wrist: the hand ends up exactly where it was, the elbow stays a
+    hinge, and twist_half spreads the turn along the forearm. Pronation lives near the wrist; at the elbow it wrings."""
+    for _, fa, hand in drivers:
+        if fa.name not in q or hand.name not in q:
+            continue
+        swing, angle = q[fa.name].to_swing_twist("Y")
+        roll = Quaternion((0, 1, 0), angle)
+        mh = (fa.matrix_local.inverted() @ hand.matrix_local).to_quaternion()
+        q[fa.name] = swing
+        q[hand.name] = mh.inverted() @ roll @ mh @ q[hand.name]
+
+
+def twist_half(arm, drivers, q):
+    for tw, fa, hand in drivers:
+        mh = (fa.matrix_local.inverted() @ hand.matrix_local).to_quaternion()
+        turn = (mh @ q.get(hand.name, Quaternion()) @ mh.inverted()).to_swing_twist("Y")[1]
+        mt = (fa.matrix_local.inverted() @ arm.data.bones[tw].matrix_local).to_quaternion()
+        q[tw] = mt.inverted() @ Quaternion((0, 1, 0), turn * 0.5) @ mt
+
+
 def retarget(arm, fbx):
-    """Poses of one FBX clip on our rig: [(hips offset in metres, {bone: quaternion})], one entry per source frame."""
+    """Poses of one FBX clip on our rig: [(hips offset in metres, {bone: quaternion})], one entry per source frame.
+
+    The clip's rest pose need not be ours (Unreal packs rest in a guard, ours in a T-pose). Each source bone is first
+    swung onto our rest direction from the trunk outwards, a child inheriting its parent's swing: per-bone shortest
+    swings would leave upper arm and forearm with unrelated rolls, and the forearm skin wrings like a towel."""
     before = set(bpy.data.objects)
     bpy.ops.import_scene.fbx(filepath=fbx, automatic_bone_orientation=False, ignore_leaf_bones=True)
     new = [o for o in bpy.data.objects if o not in before]
@@ -97,18 +141,21 @@ def retarget(arm, fbx):
     tm = arm.matrix_world.to_3x3().normalized()
     sm = src.matrix_world.to_3x3().normalized()
     tgt = {key(b.name): b.name for b in arm.data.bones}
-    pairs = [b for b in src.data.bones if key(b.name) in tgt]
+    pairs = sorted((b for b in src.data.bones if key(b.name) in tgt and "twist" not in key(b.name)), key=depth)
     names = {b.name for b in pairs}
     trest = {t: (tm @ arm.data.bones[t].matrix_local.to_3x3()).normalized() for t in tgt.values()}
-    srest, align, parent = {}, {}, {}
-    for b in pairs:
+    srest, align, parent, swing = {}, {}, {}, {}
+    for b in pairs:  # parents first
         r = (sm @ b.matrix_local.to_3x3()).normalized()
         srest[b.name] = r.inverted()
-        align[b.name] = trest[tgt[key(b.name)]].col[1].rotation_difference(r.col[1]).to_matrix()
         p = b.parent
         while p is not None and p.name not in names:
             p = p.parent
         parent[b.name] = p.name if p else None
+        inherited = swing[p.name] if p else Matrix.Identity(3)
+        swing[b.name] = (inherited @ r.col[1]).rotation_difference(trest[tgt[key(b.name)]].col[1]).to_matrix() @ inherited
+        align[b.name] = swing[b.name].inverted()
+    drivers = twist_drivers(arm, {tgt[key(b.name)] for b in pairs})
     hips_s, hips_t = bone_named(src, "Hips"), bone_named(arm, "Hips")
     rest_s = src.matrix_world @ src.data.bones[hips_s].head_local
     ratio = (arm.matrix_world @ arm.data.bones[hips_t].head_local).z / max(rest_s.z, 1e-6)
@@ -120,14 +167,39 @@ def retarget(arm, fbx):
         for b in pairs:
             t = tgt[key(b.name)]
             rel = dW[parent[b.name]].inverted() @ dW[b.name] if parent[b.name] else dW[b.name]
-            r = (trest[t].inverted() @ rel @ trest[t]).to_quaternion()
+            q[t] = (trest[t].inverted() @ rel @ trest[t]).to_quaternion()
+        wrist_roll(drivers, q)
+        twist_half(arm, drivers, q)
+        for t, r in q.items():
             if t in prev and r.dot(prev[t]) < 0:
-                r = -r
-            q[t] = prev[t] = r
+                q[t] = r = -r
+            prev[t] = r
         poses.append(((src.matrix_world @ src.pose.bones[hips_s].head - rest_s) * ratio, q))
     for o in new:
         bpy.data.objects.remove(o, do_unlink=True)
     return poses
+
+
+def turn_about(arm, child, parent):
+    """Degrees `child` turns about its own axis against `parent`, from the rest pose (posed now)."""
+    c, p = arm.pose.bones[child], arm.pose.bones[parent]
+    rest = (p.bone.matrix_local.inverted() @ c.bone.matrix_local).to_quaternion()
+    now = (p.matrix.inverted() @ c.matrix).to_quaternion()
+    return abs(math.degrees((now @ rest.inverted()).to_swing_twist("Y")[1]))
+
+
+def elbow_turn(arm, drivers):
+    """The largest turn about its own axis between neighbouring pieces of skin on the arms: upper arm to forearm, and
+    forearm to hand, shared by the twist bone when there is one. Past 90 degrees the skin wrings like a towel."""
+    worst, twisted = 0.0, {fa.name: tw for tw, fa, _ in drivers}
+    for side in ("Left", "Right"):
+        try:
+            up, fa, hand = (bone_named(arm, side + n) for n in ("Arm", "ForeArm", "Hand"))
+        except StopIteration:
+            continue
+        wrist = turn_about(arm, hand, fa) - (turn_about(arm, twisted[fa], fa) if fa in twisted else 0)
+        worst = max(worst, turn_about(arm, fa, up), abs(wrist))
+    return worst
 
 
 def set_pose(arm, pose):
@@ -369,6 +441,7 @@ def split_root(poses, keep):
 
 
 def process(arm, meshes):
+    drivers = twist_drivers(arm, {b.name for b in arm.data.bones})
     first = retarget(arm, JOB["grip_fbx"])
     weapon, top, agree = attach_weapon(arm, first) if JOB.get("weapon") else (None, 0, 1)
     clips = {}
@@ -412,6 +485,11 @@ def process(arm, meshes):
                 row["reach"] = round(max(math.hypot(*tip[i][:2]) + root[i][0] * 0 for i in range(win[0], win[1] + 1)), 2)
             if root:
                 row |= {"root": root, "fps": FPS * speed}
+            elbow = 0.0
+            for p in part:
+                set_pose(arm, p)
+                elbow = max(elbow, elbow_turn(arm, drivers))
+            row["elbow"] = round(elbow)
             if fist:  # how high the head is: crouching ducks a high blow, a jump clears a low one
                 head = arm.pose.bones[bone_named(arm, "Head")]
                 row["head"] = []

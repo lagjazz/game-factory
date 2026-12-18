@@ -162,6 +162,18 @@ def _web_glb(src: Path, dst: Path) -> None:
         raise RuntimeError(f"gltf-transform failed:\n{(run.stdout + run.stderr)[-1500:]}")
 
 
+ELBOW_LIMIT = 90  # degrees an elbow may turn about its own axis; past this the forearm skin wrings like a towel
+
+
+def twisted(elbows: dict[str, float]) -> str | None:
+    """The problem to report for clips whose elbow turns too far about its own axis, or None."""
+    bad = {k: v for k, v in elbows.items() if v > ELBOW_LIMIT}
+    if not bad:
+        return None
+    worst = ", ".join(f"{k} {round(v)}°" for k, v in sorted(bad.items(), key=lambda kv: -kv[1]))
+    return f"the forearm turns about its own axis past {ELBOW_LIMIT}° (the skin wrings like a towel): {worst}"
+
+
 def bake_character(spec: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     """Write <name>.json, <name>.glb and, if asked, the sheets. Returns the JSON plus a list of problems."""
     out = out_dir.resolve()
@@ -175,6 +187,7 @@ def bake_character(spec: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     _run_blender_script(_BLENDER.read_text(encoding="utf-8"), [str(job_file)], timeout=5400)
     report = json.loads((out / "bake.json").read_text(encoding="utf-8"))
     name = job["name"]
+    elbows = {k: v.pop("elbow") for k, v in report["clips"].items() if "elbow" in v}
     data: dict[str, Any] = {"name": name, "height": job["height"], "glb": f"{name}.glb", "clips": report["clips"]}
     if job["sprites"]:
         data["sprites"] = _pack_sprites(job, report, out)
@@ -185,6 +198,8 @@ def bake_character(spec: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     problems = []
     if job["weapon"] and job["hold"] == "blade" and report["grip_agreement"] < 0.75:
         problems.append("grip_from: the hands do not hold one handle; use a two-handed idle clip")
+    if twisted(elbows):
+        problems.append(twisted(elbows))
     if data.get("sprites", {}).get("warning"):
         problems.append(data["sprites"]["warning"])
     attacks = {k: {"window": v["window"], "seconds": v["duration"], "reach_m": v["reach"]} for k, v in data["clips"].items() if "window" in v}
