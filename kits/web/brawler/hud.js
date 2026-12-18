@@ -2,6 +2,7 @@
 // bar, small bars over thugs, the combo counter, round and VS banners, the super's name, K.O., boon cards, the move
 // list, an input display, and the title and end screens. Plain DOM.
 import "./style.css";
+import { A, LEFT, MENU, RIGHT, watcher } from "./pad.js";
 import { METER_MAX } from "./rules.js";
 
 const ARROW = { 1: "↙", 2: "↓", 3: "↘", 4: "←", 5: "", 6: "→", 7: "↖", 8: "↑", 9: "↗" };
@@ -68,7 +69,7 @@ export class Hud {
       ${group("super", "Super arts")}${group("special", "Special moves")}${group("throw", "Throw")}${group("normal", "Normals")}
       <p class="note">Motions are relative to where you face your target: → is toward it. ↓↘→ means sweep the stick from your side round to the foe.
       A blow that lands can be cancelled into a special or a super. Hold away from the foe to guard; crouch to guard low; overheads must be guarded standing.</p>
-      <p class="go">M or click to close</p></div>`;
+      <p class="go">M, R3 or click to close</p></div>`;
     this.q("[data-moves]").onclick = () => this.toggleMoves(false);
   }
 
@@ -236,18 +237,43 @@ export class Hud {
     box.hidden = false;
     box.innerHTML = `<h2>Choose a boon <small>keeps for the rest of the trial</small></h2><div class="cards">${choices.map((b, i) => `
       <button class="card" data-pick="${esc(b.id)}"><kbd>${i + 1}</kbd><b>${esc(b.name)}</b><p>${esc(b.text)}</p></button>`).join("")}</div>
-      ${taken.length ? `<p class="have">Taken: ${taken.map((id) => esc(this.game.boons.find((b) => b.id === id)?.name ?? id)).join(" · ")}</p>` : ""}`;
+      ${taken.length ? `<p class="have">Taken: ${taken.map((id) => esc(this.game.boons.find((b) => b.id === id)?.name ?? id)).join(" · ")}</p>` : ""}
+      <p class="pad-hint">Pad: ◀ ▶ to choose, Ⓐ to take</p>`;
+    const cards = [...box.querySelectorAll("[data-pick]")];
+    let at = 0;
+    cards[0]?.focus();
     return new Promise((done) => {
-      this.pick = (i) => {
-        if (choices[i]) finish(choices[i].id);
-      };
       const finish = (id) => {
         box.hidden = true;
         this.pick = null;
+        stop();
         done(id);
       };
-      box.querySelectorAll("[data-pick]").forEach((el) => (el.onclick = () => finish(el.dataset.pick)));
+      this.pick = (i) => {
+        if (choices[i]) finish(choices[i].id);
+      };
+      cards.forEach((el) => (el.onclick = () => finish(el.dataset.pick)));
+      const stop = this.padLoop((fresh) => {
+        if (fresh.has(LEFT) || fresh.has(RIGHT)) {
+          at = (at + (fresh.has(RIGHT) ? 1 : cards.length - 1)) % cards.length;
+          cards[at].focus();
+        }
+        if (fresh.has(A)) finish(cards[at].dataset.pick);
+      });
     });
+  }
+
+  /** Calls fn with the pad buttons newly pressed, every frame, until the returned stop() is called. */
+  padLoop(fn) {
+    const fresh = watcher();
+    let live = true;
+    const tick = () => {
+      if (!live) return;
+      fn(fresh());
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    return () => (live = false);
   }
 
   /** A full screen: the title, a result. Resolves on a click or a key. */
@@ -257,17 +283,20 @@ export class Hud {
     s.innerHTML = html;
     s.hidden = false;
     return new Promise((done) => {
+      let stop = () => {};
       const go = (e) => {
         if (e.type === "keydown" && !["Enter", "Space"].includes(e.code)) return;
-        if (e.target.closest?.("[data-nogo]")) return;
+        if (e.target?.closest?.("[data-nogo]")) return;
         removeEventListener("keydown", go);
         s.removeEventListener("click", go);
+        stop();
         s.hidden = true;
         done();
       };
       setTimeout(() => {
         addEventListener("keydown", go);
         s.addEventListener("click", go);
+        stop = this.padLoop((fresh) => (fresh.has(A) || fresh.has(MENU)) && go({ type: "pad" })); // Ⓐ or Menu
       }, 300);
     });
   }
@@ -288,9 +317,13 @@ export class Hud {
           <li><kbd>U</kbd> <kbd>I</kbd> light / heavy punch · <kbd>J</kbd> <kbd>K</kbd> light / heavy kick</li>
           <li><kbd>C</kbd> crouch · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · tap twice: dash</li>
           <li><kbd>L</kbd> or hold away from the foe: guard · <kbd>Tab</kbd> next target</li>
-          <li><kbd>M</kbd> full move list · <kbd>Esc</kbd> pause · gamepad works too</li></ul></div>
+          <li><kbd>M</kbd> full move list · <kbd>Esc</kbd> pause</li></ul>
+        <h3>Xbox controller</h3><ul class="keys">
+          <li>left stick / d-pad move · <kbd>X</kbd> <kbd>Y</kbd> light / heavy punch · <kbd>A</kbd> <kbd>B</kbd> light / heavy kick</li>
+          <li><kbd>LB</kbd> jump · <kbd>RB</kbd> guard · <kbd>LT</kbd> crouch · <kbd>RT</kbd> run · <kbd>View</kbd> next target</li>
+          <li><kbd>Menu</kbd> pause · <kbd>R3</kbd> move list · any button while down: quick rise</li></ul></div>
         <div><h3>${esc(p.name)} — signature moves</h3><ul class="star">${star}</ul></div>
       </div>
-      <p class="go">Click or press Enter to begin the trial</p></div>`, "title").then(() => this.root.classList.remove("bw-pre"));
+      <p class="go">Click, press Enter or Ⓐ to begin the trial</p></div>`, "title").then(() => this.root.classList.remove("bw-pre"));
   }
 }

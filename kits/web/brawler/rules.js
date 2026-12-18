@@ -13,7 +13,11 @@ export const GRAVITY = 20; // m/s², a little floaty, like a fighting game
 export const JUMP = { up: 6.8, forward: 3.2 };
 export const LAUNCH = { up: 7.2, back: 1.6 };
 export const JUGGLES = 3; // hits a launched fighter can still take before it only falls
-export const KNOCKDOWN_LIE = 34; // frames on the ground before getting up
+export const KNOCKDOWN_LIE = 34; // frames on the ground before getting up (foes: a beat-'em-up lets them lie)
+// The hero's knockdown. Mocap falls and rises run 2 s each, a fighting game's whole knockdown about one: the hero's
+// clips play faster, a button while down skips the lying and rises faster still, and the hero who stands up is
+// untouchable for a second (a beat-em-up blink: several foes would knock one straight down again). Foes keep the slow clips and the short wake (8 frames): the room to punish a knockdown.
+export const DOWN = { fall: 2.0, rise: 2.2, quick: 2.8, lie: 12, wake: 60, foeWake: 8 };
 export const DIZZY = 150; // frames dizzy
 export const STUN_DECAY_AFTER = 70; // frames without being hit before the stun gauge drains
 export const METER_MAX = 300; // three bars

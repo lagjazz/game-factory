@@ -4,7 +4,7 @@
 import { arenaShape, clampInto, isOutside, reachOfArena, spawnAt } from "./arena.js";
 import { InputLog, ordered, relDigit, wanted } from "./inputs.js";
 import {
-  BODY_R, CANCEL_AFTER, DASH, DIZZY, GRAVITY, HURT_R, JUGGLES, JUMP, KNOCKDOWN_LIE, LAUNCH, LENIENCY, METER_MAX,
+  BODY_R, CANCEL_AFTER, DASH, DIZZY, GRAVITY, HURT_R, JUGGLES, JUMP, KNOCKDOWN_LIE, DOWN, LAUNCH, LENIENCY, METER_MAX,
   STEP, STRIKE_R, STUN_DECAY_AFTER, SUPER_FREEZE, THROW_REACH, TIERS, rng, scaled, toCapsule, toWorld, wrap,
 } from "./rules.js";
 import { decide, started } from "./ai.js";
@@ -287,7 +287,8 @@ export class BrawlSim {
 
   playerIntent(f, c) {
     const digit = f.input.now?.d ?? 5;
-    const intent = { sx: c.sx ?? 0, sy: c.sy ?? 0, run: !!c.run, crouch: !!c.crouch, jump: !!c.jump, guard: !!c.guard || [4, 1, 7].includes(digit) };
+    const intent = { sx: c.sx ?? 0, sy: c.sy ?? 0, run: !!c.run, crouch: !!c.crouch, jump: !!c.jump, guard: !!c.guard || [4, 1, 7].includes(digit),
+      rise: !!(c.pressed?.length || c.jump) }; // any button while down: quick rise
     // a double tap is a dash: forward, back or to a side
     if (digit !== 5 && f.tap.prev === 5) {
       if (digit === f.tap.d && this.frame - f.tap.at <= 12) intent.dash = digit;
@@ -348,12 +349,17 @@ export class BrawlSim {
       case "hitstun": case "blockstun":
         if (--f.stunFrames <= 0) this.recover(f);
         break;
-      case "knockdown":
-        if (f.st > (row?.duration ?? 1.5) * 60 * 0.75 + KNOCKDOWN_LIE) this.setState(f, "getup", "getup");
+      case "knockdown": {
+        if (it.rise) f.quick = true;
+        const down = f.t >= (row?.duration ?? 1.5) * 0.75; // the fall is over: lying
+        f.lie = down ? (f.lie ?? 0) + 1 : 0;
+        if (down && (f.lie > (f === this.player ? DOWN.lie : KNOCKDOWN_LIE) || f.quick)) this.setState(f, "getup", "getup");
         break;
+      }
       case "getup":
         if (f.t >= (f.char.clips.getup?.duration ?? 1) - 0.05) {
-          f.invuln = 8;
+          f.invuln = f === this.player ? DOWN.wake : DOWN.foeWake;
+          f.quick = false;
           this.setState(f, "idle", "idle");
         }
         break;
@@ -363,7 +369,9 @@ export class BrawlSim {
       default:
         break;
     }
-    if (!STEPS.has(f.clip)) f.t = LOOPS.has(f.clip) ? (f.t + STEP) % dur : Math.min(f.t + STEP, dur);
+    const hero = f === this.player;
+    const rate = !hero ? 1 : f.state === "knockdown" ? DOWN.fall : f.state === "getup" ? (f.quick ? DOWN.quick : DOWN.rise) : 1;
+    if (!STEPS.has(f.clip)) f.t = LOOPS.has(f.clip) ? (f.t + STEP) % dur : Math.min(f.t + STEP * rate, dur);
   }
 
   free(f, it, toT, tgt) {

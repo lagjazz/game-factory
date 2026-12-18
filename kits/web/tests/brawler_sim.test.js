@@ -196,6 +196,31 @@ describe("brawler sim", () => {
     expect(d.state === "knockdown" || d.state === "getup").toBe(true);
   });
 
+  it("a knocked-down hero is back on his feet quickly, and sooner with a button", () => {
+    const standUp = (script) => {
+      const { sim, p } = duel(6);
+      sim.setState(p, "knockdown", "knockdown");
+      for (let i = 0; i < 400; i++) {
+        sim.step(script(i));
+        if (p.state === "idle") return i / 60;
+      }
+      return Infinity;
+    };
+    const lying = standUp(() => idle);
+    expect(lying).toBeLessThan(1.8); // the fake clips: a 2 s fall and a 1.6 s rise, played faster
+    expect(standUp((i) => (i % 6 === 0 ? press("LK") : idle))).toBeLessThan(lying - 0.2); // quick rise
+  });
+
+  it("one who just got up cannot be knocked straight back down", () => {
+    const { sim, p } = duel(6);
+    sim.setState(p, "knockdown", "knockdown");
+    for (let i = 0; i < 400 && p.state !== "idle"; i++) sim.step(idle);
+    for (let i = 0; i < 24; i++) {
+      expect(sim.untouchable(p)).toBe(true); // 0.4 s at least
+      sim.step(idle);
+    }
+  });
+
   it("a launcher puts the foe in the air for a juggle, and juggles are capped", () => {
     const { sim, p, d } = duel(0.9);
     const script = [press("HP", { crouch: true }), ...Array(26).fill(idle), ...motion("623", "HP")];

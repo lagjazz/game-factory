@@ -164,3 +164,4 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; }
 }
 .bw-pre > :not(.bw-screen) { visibility: hidden; }
 .bw-banner p.small { font-size: 18px; letter-spacing: 0.2em; }
+.bw-boons .pad-hint { opacity: 0.6; font-size: 0.85em; margin-top: 0.6em; }

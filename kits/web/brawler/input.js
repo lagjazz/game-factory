@@ -2,16 +2,19 @@
 // WASD / arrows: move (the camera looks north, so W is up the screen)   U I: light / heavy punch   J K: light / heavy kick
 // Space: jump   C or Ctrl (held): crouch   Shift (held): run   L (held) or holding away from the foe: guard
 // Tab: next target   Esc / P: pause   M: move list.
-// Gamepad: left stick; X / Y punches, A / B kicks; LB jump; RB guard; LT crouch; RT run; Back next target.
+// Xbox pad (pad.js): left stick or d-pad move; X / Y light / heavy punch, A / B light / heavy kick; LB jump; RB guard;
+// LT crouch; RT run; View next target; Menu pause; R3 move list.
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 const KEYS = { KeyU: "LP", KeyI: "HP", KeyJ: "LK", KeyK: "HK", Numpad4: "LP", Numpad5: "HP", Numpad1: "LK", Numpad2: "HK" };
-const PAD = { 2: "LP", 3: "HP", 0: "LK", 1: "HK" };
+import { A, B, buttonsOf, gamepad, LB, LT, MENU, R3, RB, RT, VIEW, X, Y } from "./pad.js";
+
+const PAD = { [X]: "LP", [Y]: "HP", [A]: "LK", [B]: "HK" };
 
 export function listen({ onPause = () => {}, onMoves = () => {}, onPick = () => {} } = {}) {
   const held = new Set();
   let pressed = new Set();
   let once = {};
-  let padWas = [];
+  let padWas = null; // null: the first look only learns what is already held (the Ⓐ that closed the title is no kick)
   addEventListener("keydown", (e) => {
     if (e.code === "Tab" || MOVE[e.code] || e.code === "Space") e.preventDefault();
     if (e.repeat) return;
@@ -27,20 +30,22 @@ export function listen({ onPause = () => {}, onMoves = () => {}, onPick = () => 
   addEventListener("blur", () => held.clear());
 
   function pad() {
-    const gp = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
+    const gp = gamepad();
     if (!gp) return null;
-    const down = gp.buttons.map((b) => b.pressed || b.value > 0.5);
+    const down = buttonsOf(gp);
+    padWas ??= down;
     for (const [i, b] of Object.entries(PAD)) if (down[i] && !padWas[i]) pressed.add(b);
-    if (down[4] && !padWas[4]) once.jump = true;
-    if (down[8] && !padWas[8]) once.lock = true;
-    if (down[9] && !padWas[9]) onPause();
+    if (down[LB] && !padWas[LB]) once.jump = true;
+    if (down[VIEW] && !padWas[VIEW]) once.lock = true;
+    if (down[MENU] && !padWas[MENU]) onPause();
+    if (down[R3] && !padWas[R3]) onMoves();
     padWas = down;
     let [x, y] = [gp.axes[0] ?? 0, -(gp.axes[1] ?? 0)];
     if (down[14]) x = -1;
     if (down[15]) x = 1;
     if (down[12]) y = 1;
     if (down[13]) y = -1;
-    return { x, y, guard: down[5], crouch: down[6], run: down[7] };
+    return { x, y, guard: down[RB], crouch: down[LT], run: down[RT] };
   }
 
   return {

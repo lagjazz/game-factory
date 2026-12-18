@@ -208,13 +208,107 @@ function headless() {
 
 // ---------- 2. Chrome ----------
 
+// A fake Xbox pad the page reads through navigator.getGamepads(); window.__pad.set(i, down) / .stick(x, y) work it.
+const FAKE_PAD = () => {
+  const buttons = Array.from({ length: 17 }, () => ({ pressed: false, value: 0, touched: false }));
+  const pad = { id: "Xbox Wireless Controller (STANDARD GAMEPAD)", index: 0, connected: true, mapping: "standard", buttons, axes: [0, 0, 0, 0], timestamp: 0 };
+  window.__pad = {
+    set: (i, down) => Object.assign(buttons[i], { pressed: down, value: down ? 1 : 0 }),
+    stick: (x, y) => ((pad.axes[0] = x), (pad.axes[1] = y)),
+  };
+  navigator.getGamepads = () => [pad, null, null, null];
+};
+
+/** A person's hands: from the title into the fight, moving, striking, getting up, choosing a boon - by keyboard and
+ * by an Xbox pad. The computer-played runs never press a key, so without this a dead control goes unnoticed. */
+async function hands(open, until, shot) {
+  const used = (page) => page.evaluate(() => Object.values(window.__gf.sim.stats.used ?? {}).reduce((a, b) => a + b, 0));
+  const where = (page) => page.evaluate(() => [window.__gf.sim.player.x, window.__gf.sim.player.y]);
+  const calm = (page) => page.evaluate(() => { for (const f of window.__gf.sim.fighters) if (f.team === "enemy") f.memory.next = 1e12; });
+  // keyboard
+  const k = await open("?seed=6");
+  await k.page.waitForTimeout(500);
+  await k.page.keyboard.press("Enter");
+  if (!(await until(k.page, () => window.__gf.sim.state === "fight", null, 15000))) problems.push("keyboard: Enter on the title did not start the fight");
+  await calm(k.page);
+  let from = await where(k.page);
+  await k.page.keyboard.down("KeyW");
+  await k.page.waitForTimeout(600);
+  await k.page.keyboard.up("KeyW");
+  let to = await where(k.page);
+  checks.keys = { moved: Math.hypot(to[0] - from[0], to[1] - from[1]) };
+  if (checks.keys.moved < 0.5) problems.push(`keyboard: holding W moved the hero ${checks.keys.moved.toFixed(2)} m`);
+  let before = await used(k.page);
+  for (const key of ["KeyU", "KeyJ"]) {
+    await k.page.keyboard.press(key);
+    await k.page.waitForTimeout(700);
+  }
+  checks.keys.strikes = (await used(k.page)) - before;
+  if (checks.keys.strikes < 2) problems.push(`keyboard: U and J gave ${checks.keys.strikes} strikes, want 2`);
+  await k.ctx.close();
+  // Xbox pad
+  const g = await open.call(null, "?seed=6", FAKE_PAD);
+  await g.page.waitForTimeout(500);
+  await g.page.evaluate(() => window.__pad.set(0, true));
+  await g.page.waitForTimeout(120);
+  await g.page.evaluate(() => window.__pad.set(0, false));
+  if (!(await until(g.page, () => window.__gf.sim.state === "fight", null, 15000))) problems.push("pad: Ⓐ on the title did not start the fight");
+  await calm(g.page);
+  from = await where(g.page);
+  await g.page.evaluate(() => window.__pad.stick(0, -1));
+  await g.page.waitForTimeout(600);
+  await g.page.evaluate(() => window.__pad.stick(0, 0));
+  to = await where(g.page);
+  checks.pad = { moved: Math.hypot(to[0] - from[0], to[1] - from[1]) };
+  if (checks.pad.moved < 0.5) problems.push(`pad: the left stick moved the hero ${checks.pad.moved.toFixed(2)} m`);
+  before = await used(g.page);
+  for (const b of [2, 0]) { // X light punch, A light kick
+    await g.page.evaluate((i) => window.__pad.set(i, true), b);
+    await g.page.waitForTimeout(100);
+    await g.page.evaluate((i) => window.__pad.set(i, false), b);
+    await g.page.waitForTimeout(700);
+  }
+  checks.pad.strikes = (await used(g.page)) - before;
+  if (checks.pad.strikes < 2) problems.push(`pad: X and A gave ${checks.pad.strikes} strikes, want 2`);
+  // knocked down: a button gets one up within a second and a half
+  await g.page.evaluate(() => { const s = window.__gf.sim; s.setState(s.player, "knockdown", "knockdown"); });
+  const t0 = await g.page.evaluate(() => window.__gf.sim.frame);
+  for (let i = 0; i < 8; i++) {
+    await g.page.evaluate(() => window.__pad.set(1, true));
+    await g.page.waitForTimeout(60);
+    await g.page.evaluate(() => window.__pad.set(1, false));
+    await g.page.waitForTimeout(60);
+  }
+  await until(g.page, () => ["idle", "walk", "block", "crouch"].includes(window.__gf.sim.player.state), null, 5000);
+  checks.pad.up_after = Math.round(((await g.page.evaluate(() => window.__gf.sim.frame)) - t0) / 6) / 10;
+  if (checks.pad.up_after > 1.5) problems.push(`pad: knocked down and pressing B, the hero stood up after ${checks.pad.up_after} s (want under 1.5)`);
+  // the boon cards by pad
+  await g.page.evaluate(() => {
+    const s = window.__gf.sim;
+    for (const f of s.fighters) if (f.team === "enemy") s.hit(s.player, f, { damage: 9999, tier: "crit_finisher", on_hit: "knockdown" }, [f.x, f.y, 1.2], 0);
+  });
+  if (await until(g.page, () => !document.querySelector("[data-boons]").hidden, null, 15000)) {
+    await g.page.waitForTimeout(400);
+    for (const b of [15, 0]) {
+      await g.page.evaluate((i) => window.__pad.set(i, true), b);
+      await g.page.waitForTimeout(100);
+      await g.page.evaluate((i) => window.__pad.set(i, false), b);
+      await g.page.waitForTimeout(150);
+    }
+    if (!(await until(g.page, () => window.__gf.sim.wave === 1, null, 5000))) problems.push("pad: ▶ then Ⓐ on the boon cards did not start trial 2");
+  } else problems.push("pad: no boon cards after trial 1");
+  await shot(g.page, "11_pad");
+  await g.ctx.close();
+}
+
 async function browser() {
   const { chromium } = await import("playwright");
   const server = await serve(join(project, "dist"));
   const url = `http://127.0.0.1:${server.address().port}/`;
   const chrome = await chromium.launch({ args: CHROME });
-  const open = async (query) => {
+  const open = async (query, init = null) => {
     const ctx = await chrome.newContext({ viewport: { width: 1440, height: 810 } });
+    if (init) await ctx.addInitScript(init);
     const page = await ctx.newPage();
     page.on("console", (m) => m.type() === "error" && problems.push(`console ${query}: ${m.text().slice(0, 300)}`));
     page.on("pageerror", (e) => problems.push(`pageerror ${query}: ${String(e).slice(0, 300)}`));
@@ -292,6 +386,8 @@ async function browser() {
     checks.errors = await d.page.evaluate(() => window.__gf.errors);
     for (const e of checks.errors) problems.push(`gf error: ${e}`);
     await d.ctx.close();
+
+    await hands(open, until, shot);
 
     const r = await open("?bot=1&seed=5&reduced=1");
     await until(r.page, () => (window.__gf.events.hit ?? 0) >= 2, null, 45000);

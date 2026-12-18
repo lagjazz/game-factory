@@ -8,6 +8,7 @@ import { STEP, TIERS } from "./rules.js";
 import { createView } from "./view.js";
 import { Hud } from "./hud.js";
 import { listen } from "./input.js";
+import { rumble } from "./pad.js";
 
 const query = new URLSearchParams(location.search);
 const HIT_SOUND = { light: "light", medium: "medium", heavy: "heavy", crit_finisher: "crit" };
@@ -58,6 +59,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       gf.juice.push({ frame: e.frame, render: gf.frames, tier: e.tier, stop: e.o.hitstop, want: TIERS[e.tier].stop + (e.counter ? 2 : 0) + (e.ko ? 4 : 0), flash: e.o.flash, key: e.key });
       if (gf.juice.length > 400) gf.juice.shift();
       say(e.throw ? "throw" : HIT_SOUND[e.tier] ?? "light", e.tier === "light" ? 0.7 : 0.95, e.at);
+      if (!bot && (e.o === p || e.att === p)) rumble({ light: 0.25, medium: 0.45, heavy: 0.7, crit_finisher: 1 }[e.tier] ?? 0.3, e.o === p ? 180 : 90);
       if (e.tier !== "light" && Math.random() < 0.55) say("pain", e.o === p ? 0.55 : 0.6, e.at, 0.35);
       if (e.ko && e.o.team === "enemy" && (e.o.def.boss || sim.foes(p).length === 0)) slow = reduced ? 0 : 1.2;
     }
@@ -69,6 +71,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     if (e.type === "shot") say("projectile", 0.8, [e.f.x, e.f.y, 1.2], 0.1);
     if (e.type === "clash") say("heavy", 0.9, e.at);
     if (e.type === "super") {
+      if (!bot) rumble(0.8, 300);
       say("super", 1, null, 0.5);
       say("shout", 0.9, null, 0.5);
     }
@@ -104,12 +107,12 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     }
     const lines = `Trials cleared ${s.cleared} / ${game.waves.length} · Longest combo ${s.maxCombo} · Supers ${s.supers} · Throws ${s.throws}`;
     if (result === "won") {
-      await hud.screen(`<h2>Trial complete</h2><p class="stats">${lines}<br>Boons: ${sim.taken.map((id) => game.boons.find((b) => b.id === id)?.name).join(" · ") || "none"}</p><p class="go">Click to climb the terrace again</p>`);
+      await hud.screen(`<h2>Trial complete</h2><p class="stats">${lines}<br>Boons: ${sim.taken.map((id) => game.boons.find((b) => b.id === id)?.name).join(" · ") || "none"}</p><p class="go">Click or Ⓐ to fight again</p>`);
       sim = gf.sim = new BrawlSim(game, chars, ++seed, { autoplay: false });
       view.reset(sim);
       sim.start();
     } else {
-      await hud.screen(`<h2>Defeated</h2><p class="stats">${lines}</p><p class="go">Click to retry trial ${sim.wave + 1} — your boons stay</p>`);
+      await hud.screen(`<h2>Defeated</h2><p class="stats">${lines}</p><p class="go">Click or Ⓐ to retry trial ${sim.wave + 1} — your boons stay</p>`);
       sim.retry();
     }
   }
