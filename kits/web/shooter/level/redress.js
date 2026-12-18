@@ -2,9 +2,11 @@
 // towns, without changing how it plays. Plain low cover becomes a mix of barriers, sandbags, wrecked cars, crate
 // stacks and rubble: every low kind is the same height and thickness to the sim (map.js topOf), so the fights are
 // the same. Solid scenery goes on open ground away from the road, the cover and every place one walks to: trees,
-// oil drums in twos and threes, storage tanks. See docs/guides/18-shooter.md ("老地图换装").
+// oil drums in twos and threes, storage tanks. A road that runs off the map gets a barricade across it (edges.js),
+// unless the exit is there. See docs/guides/18-shooter.md ("老地图换装").
 import { seeded } from "../../core/sim.js";
 import { makeNav, segDistance, solidsOf } from "../map.js";
+import { closeEdges } from "./edges.js";
 
 export const SCENERY = ["tree", "barrel", "tank"];
 const R = { tree: 0.45, barrel: 0.35, tank: 1.6 }; // solid radius: the trunk, the drum, the tank
@@ -102,6 +104,7 @@ export function redress(game, seed = 1) {
   const rnd = seeded(seed * 71 + 5);
   const kinds = kindsFor(game.map, rnd);
   const cover = game.map.cover.map((c, i) => (kinds.has(i) && kinds.get(i) !== "low" ? [...c.slice(0, 4), kinds.get(i)] : [...c]));
+  cover.push(...closeEdges(game.map, game.exit).cover); // the road where it leaves the map: a barricade, at the end of the list
   const dressed = { ...game, map: { ...game.map, cover } };
   const props = stillOpen(dressed, placeScenery(dressed, rnd));
   return { ...dressed, map: { ...dressed.map, props } };

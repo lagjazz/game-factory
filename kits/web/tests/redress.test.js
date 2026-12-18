@@ -10,14 +10,16 @@ const after = redress(before, 1);
 const cover = (g) => g.map.cover;
 
 describe("dressing a hand-made map", () => {
-  it("keeps every piece of cover where it was, only its look changes", () => {
-    expect(cover(after).length).toBe(cover(before).length);
+  it("keeps every piece of cover where it was, only its look changes; the only new pieces close the road off the map", () => {
+    const extra = cover(after).slice(cover(before).length);
+    expect(extra.length).toBeGreaterThan(0); // the street comes in from off the map behind the player
+    for (const [ax, , bx] of extra) expect(Math.max(ax, bx)).toBeLessThan(before.map.size[0] + 1.5);
     cover(before).forEach((c, i) => expect(cover(after)[i].slice(0, 4)).toEqual(c.slice(0, 4)));
     cover(before).forEach((c, i) => { if (c[4] && c[4] !== "low") expect(cover(after)[i][4]).toBe(c[4]); }); // walls stay walls
   });
 
   it("turns the plain low cover into a mix, some barriers kept", () => {
-    const kinds = cover(after).filter((c, i) => !cover(before)[i][4] || cover(before)[i][4] === "low").map((c) => c[4] ?? "low");
+    const kinds = cover(after).slice(0, cover(before).length).filter((c, i) => !cover(before)[i][4] || cover(before)[i][4] === "low").map((c) => c[4] ?? "low");
     expect(new Set(kinds).size).toBeGreaterThanOrEqual(4);
     expect(kinds.filter((k) => k === "low").length).toBeGreaterThanOrEqual(Math.floor(kinds.length / 5));
     for (const k of kinds) expect(["low", "sandbag", "car", "crate", "rubble"]).toContain(k);
@@ -51,5 +53,18 @@ describe("dressing a hand-made map", () => {
     expect(solids.rounds.length).toBe(solidsOf(before.map).rounds.length + after.map.props.filter((p) => p.r).length);
     const reach = makeNav(solids, 0.45).region(...after.player.at);
     for (const p of [after.exit, ...(after.supplies ?? []), ...(after.pickups ?? []).map((q) => q.at), ...after.fights.flatMap((f) => f.groups.map((g) => g.at))]) expect(reach(p[0], p[1])).toBe(true);
+  });
+});
+
+describe("dressing closes a road that runs off the map", () => {
+  it("puts a barricade across the road where it leaves the map, as cover", async () => {
+    const { closeEdges } = await import("../shooter/level/edges.js");
+    const g = structuredClone(example);
+    g.map.roads = { street: [[g.map.size[0] - 8, g.player.at[1]], [g.map.size[2] - 4, g.player.at[1]]] };
+    g.exit = [g.map.size[2] - 4, g.player.at[1], 3];
+    const out = redress(g, 1);
+    const { cover } = closeEdges(g.map, g.exit);
+    expect(cover.length).toBeGreaterThan(0);
+    for (const c of cover) expect(out.map.cover).toContainEqual(c);
   });
 });

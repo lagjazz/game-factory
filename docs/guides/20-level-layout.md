@@ -166,6 +166,15 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 
 `gf level-check` 会再查一遍：门口有挡路的东西就报错。
 
+### 走不通的路要看得出走不通
+
+街道、后巷、横街、拐弯的街、广场，凡是**一头伸到地图边上**（玩家走不过去）的，`gf level-make` 都在离边 0.8 米处横着摆一道路障（`kits/web/shooter/level/edges.js`）：宽路先放一辆报废车，其余用沙袋、瓦砾、铁丝网接满，至少挡住路宽的四分之三。`why` 是 `the road is closed here: the map ends`。
+
+- 只管"伸进边里"的路：沿着地图边走的路（比如贴着东边的拐弯街）不挡，只挡它的头。
+- **出口那头不挡**（离出口 14 米内的口子留空），那是玩家离开的路。
+- 不会压在玩家、队友、敌人的出生点上；出口和补给照样走得到（有测试）。
+- 行与行之间的封闭街区两边是高墙、里面是关着门的房子，本来就看得出走不通；后巷被铁丝网截断的地方也一样，不另加路障。
+
 **加新规则**：在 `dress.js` 里写一个函数，从城里已有的东西（门、破口、车、机枪位、仓库）推出位置，用 `k.solid(...)`（挡路的）或 `k.put(...)`（不挡的）放下，`why` 写清楚理由，然后在 `dressTown` 里调用。不要在随便的空地上撒东西。
 
 ## 镜头和外围
@@ -206,6 +215,7 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 |---|---|
 | `kits/web/shooter/level/town.js` | 街区、地块、房子；新的区域类型加在 `ZONES` 里 |
 | `kits/web/shooter/level/dress.js` | 摆放规则 |
+| `kits/web/shooter/level/edges.js` | 伸出地图的路口摆路障（出口那头除外） |
 | `kits/web/shooter/level/sizes.js` | 街宽、巷宽等尺寸 |
 | `kits/web/shooter/level/fights.js` | 敌人、出生点、补给 |
 | `kits/web/shooter/level/score.js` | 检查和阈值（`RULES`） |
@@ -219,7 +229,7 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 | `factory/workers/town_kit.py`、`townkit_blender.py` | 下载材质、生成构件（`gf web-build` 调用） |
 | `kits/web/shooter/map.js` | `KINDS` 和 `TALL` 是掩体种类。改了这里，要同步改 `factory/pipelines/web_shooter.py` 的 `COVER_KINDS`（有测试盯着） |
 
-- 测试：`kits/web/tests/level.test.js`、`kits/web/tests/townkit.test.js`、`tests/test_town_kit.py`。
+- 测试：`kits/web/tests/level.test.js`、`kits/web/tests/edges.test.js`、`kits/web/tests/townkit.test.js`、`tests/test_town_kit.py`。
 - 改了生成器以后，跑 `gf level-seeds $P`（seed 1–20 全试一遍，不改 game.json），必须全部通过。只试一个 seed 不算数。
 - 写关卡的人也可以用它：挑一个通过的 seed 写进 level.json。
 - 寻路格子：一个格子里只要有一处站得下人，就算能走，这样 2 米的门洞不会被漏掉。
