@@ -122,6 +122,20 @@ describe("the example level", () => {
   });
 });
 
+describe("friends in the way", () => {
+  it("one standing still steps aside for a friend walking along a wall into it", () => {
+    const g = game({ map: { cover: [[-10, 1, 10, 1, "high"]] }, player: { unit: "p", at: [3, 0.3] }, allies: [{ unit: "p", at: [0, 0.3] }] });
+    const s = new Shooter(g, 1);
+    const ally = s.units.find((u) => u.side === "us" && u !== s.player);
+    ally.def = { ...ally.def, speed: 0 }; // it holds its place, as one at its spot does:
+    run(s, () => {
+      if (Math.abs(ally.y - 0.3) < 0.05) ally.x = Math.min(0, ally.x + 4 * STEP); // pushed along the wall, it walks straight back
+      return { mx: -1, my: 0 };
+    }, 3);
+    expect(s.player.x).toBeLessThan(-2);
+  });
+});
+
 describe("an enemy's ground", () => {
   it("never picks cover outside the ground it may walk (it would only press against the edge)", () => {
     // the only cover is 6 m west of its zone; it may go 3 m past the edge, not 6

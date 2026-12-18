@@ -561,6 +561,19 @@ export class Shooter {
     }
   }
 
+  /** A friend standing still steps sideways out of a walking friend's way, not along it (against a wall that is a deadlock). */
+  yield(a, b, overlap) {
+    if (a.side !== b.side || isVehicle(a) || isVehicle(b) || a.moving === b.moving) return false;
+    const [m, s] = a.moving ? [a, b] : [b, a];
+    const v = Math.hypot(m.vx, m.vy);
+    let [px, py] = [-m.vy / v, m.vx / v];
+    if ((s.x - m.x) * px + (s.y - m.y) * py < 0) [px, py] = [-px, -py];
+    const tries = [1, -1].map((k) => pushOut(this.solids, s.x + px * k * (overlap + 0.02), s.y + py * k * (overlap + 0.02), s.r));
+    const [x, y] = tries.find(([x, y]) => Math.hypot(x - s.x, y - s.y) > overlap * 0.5) ?? tries[0];
+    [s.x, s.y] = [x, y];
+    return true;
+  }
+
   // soldiers do not stand inside each other
   separate() {
     const live = this.alive;
@@ -570,6 +583,7 @@ export class Shooter {
         const d = Math.hypot(b.x - a.x, b.y - a.y);
         const need = a.r + b.r;
         if (d >= need || d < 1e-6) continue;
+        if (this.yield(a, b, need - d)) continue;
         const push = (need - d) / 2;
         const [nx, ny] = [(b.x - a.x) / d, (b.y - a.y) / d];
         const [wa, wb] = isVehicle(a) ? [0, 2] : isVehicle(b) ? [2, 0] : [1, 1];
