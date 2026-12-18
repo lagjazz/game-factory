@@ -1,5 +1,6 @@
 """gf ue-export: where a pack's assets land in the throw-away project (the Unreal half is checked on real packs)."""
 import json
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -78,6 +79,24 @@ def test_material_textures_are_sorted_into_albedo_normal_and_rough():
     assert ue_export.material_look([], color=None)["albedo"] is None
 
 
+def test_a_mask_or_spec_map_is_never_taken_for_the_albedo():
+    # jeans: a cloth mask is listed first, the colour map second
+    jeans = ue_export.material_look([
+        {"param": "ClothMask", "file": "T/T_herojean001A_ClothMask.tga", "normal": False, "srgb": True},
+        {"param": "BaseColor", "file": "T/T_herojean001B_DIF.tga", "normal": False, "srgb": True},
+    ], color=None)
+    assert jeans["albedo"] == "T/T_herojean001B_DIF.tga"
+    # hair: spec before DIF, and "spec" must not win on the "_c"-like letters
+    hair = ue_export.material_look([
+        {"param": "Spec", "file": "T/T_herohair001A_spec.tga", "normal": False, "srgb": True},
+        {"param": "Color", "file": "T/T_herohair001A_DIF.tga", "normal": False, "srgb": True},
+    ], color=None)
+    assert hair["albedo"] == "T/T_herohair001A_DIF.tga"
+    # only masks: no albedo rather than a mask painted on
+    assert ue_export.material_look([{"param": "TexMask", "file": "T/rock_Mask.tga", "normal": False, "srgb": True}],
+                                   color=None)["albedo"] is None
+
+
 def test_meshes_and_their_materials_become_a_meta_file(tmp_path):
     report = {"done": [], "failed": [], "skeletons": {},
               "materials": {"M_Bag": [{"param": "Diffuse", "file": "Textures/T_Bag_D.tga", "normal": False, "srgb": True}]},
@@ -86,3 +105,17 @@ def test_meshes_and_their_materials_become_a_meta_file(tmp_path):
     saved = json.loads((tmp_path / "ue_meta.json").read_text())
     assert saved == meta and meta["materials"]["M_Bag"]["albedo"] == "Textures/T_Bag_D.tga"
     assert meta["remaps"] == {"Meshes/Sandbags_1A.fbx": {"Bag": "M_Bag"}} and meta["prefabs"] == {}
+
+
+def test_see_through_eye_shells_are_marked_hidden():
+    # Unreal draws eye occlusion and tear films translucent; opaque they are a white mask over the face
+    report = {"materials": {"MI_Eye_Occlusion_Inst": [], "MI_lacrimal_fluid_Inst": [], "MI_HeroEyeBlend_Inst": [], "MI_herohead1001": []},
+              "colors": {}, "slots": {}}
+    meta = ue_export.write_meta(report, Path(tempfile.mkdtemp()))
+    assert meta["materials"]["MI_Eye_Occlusion_Inst"]["hidden"] is True
+    assert meta["materials"]["MI_lacrimal_fluid_Inst"]["hidden"] is True
+    assert meta["materials"]["MI_HeroEyeBlend_Inst"]["hidden"] is True
+    assert "hidden" not in meta["materials"]["MI_herohead1001"]
+    # a mannequin mask named ..._MASKA is not a colour map either
+    assert ue_export.material_look([{"param": "", "file": "T/UE4_Mannequin_MAT_MASKA.tga", "normal": False, "srgb": True}],
+                                   color=None)["albedo"] is None

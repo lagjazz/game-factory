@@ -145,22 +145,53 @@ with open(JOB["report"], "w") as f:
 
 
 ALBEDO_WORDS = ("albedo", "diffuse", "basecolor", "base_color", "color", "diff", "_d", "_bc", "_c", "_alb")
+STRONG_ALBEDO = ("albedo", "diffuse", "basecolor", "base_color", "_dif", "_d", "_bc", "_alb")
+# sRGB maps that are not colour: masks blend layers, spec/tint/dirt modulate. Painted on they look like noise.
+NOT_ALBEDO_IN = ("mask", "msak", "spec", "tint", "dirt", "occlusion", "rough")
+NOT_ALBEDO_END = ("_orm", "_ors", "_nrm", "_h", "_r", "_s")
+
+
+def _albedo_rank(t: dict[str, Any]) -> int:
+    """0 the file's own name says colour, 1 the parameter or name hints it, 2 nothing said, 9 a mask or the like."""
+    stem = Path(t["file"]).stem.lower()
+    words = t["param"].lower() + " " + stem
+    if any(w in stem for w in NOT_ALBEDO_IN) or any(stem.endswith(w) for w in NOT_ALBEDO_END):
+        return 9
+    if any(stem.endswith(w) or w in stem for w in STRONG_ALBEDO):
+        return 0
+    return 1 if any(w in words for w in ALBEDO_WORDS) else 2
 
 
 def material_look(textures: list[dict[str, Any]], color: list[float] | None) -> dict[str, Any]:
     """A material as unity-model reads it: {albedo, normal, color, textures{param: file}}. The normal map is the one
-    Unreal compresses as a normal map; the albedo a colour (sRGB) texture, by name if one says so, else the first."""
-    colour = [t for t in textures if t["srgb"] and not t["normal"]]
-    named = [t for t in colour if any(w in (t["param"] + " " + Path(t["file"]).stem).lower() for w in ALBEDO_WORDS)]
-    albedo = (named or colour or [None])[0]
+    Unreal compresses as a normal map; the albedo a colour (sRGB) texture whose name says so, else the first that is
+    not a mask, spec or tint map (layered materials whose colour lives in the master material get none)."""
+    colour = sorted((t for t in textures if t["srgb"] and not t["normal"]), key=_albedo_rank)
+    albedo = next((t for t in colour if _albedo_rank(t) < 9), None)
     normal = next((t for t in textures if t["normal"]), None)
     return {"albedo": albedo["file"] if albedo else None, "normal": normal["file"] if normal else None,
             "color": color or [1, 1, 1, 1], "textures": {t["param"]: t["file"] for t in textures}}
 
 
+SEE_THROUGH = ("eye_occlusion", "eyeocclusion", "eyeblend", "eye_blend", "lacrimal", "tearline", "tear_line", "eyeshell", "eye_shell")
+
+
+def _see_through(name: str) -> bool:
+    return any(w in name.lower() for w in SEE_THROUGH)
+
+
+def _look_for(name: str, textures: list[dict[str, Any]], color: list[float] | None) -> dict[str, Any]:
+    """Translucent eye films are marked hidden: unity-model leaves their faces out. (Not alpha 0: Unreal tint
+    colours often carry alpha 0 on solid cloth.)"""
+    look = material_look(textures, color)
+    if _see_through(name):
+        look["hidden"] = True
+    return look
+
+
 def write_meta(report: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     """out_dir/ue_meta.json, in unity_meta.json's shape, so gf unity-model dresses the exported meshes."""
-    meta = {"materials": {n: material_look(t, report.get("colors", {}).get(n)) for n, t in report.get("materials", {}).items()},
+    meta = {"materials": {n: _look_for(n, t, report.get("colors", {}).get(n)) for n, t in report.get("materials", {}).items()},
             "prefabs": {}, "remaps": report.get("slots", {}), "binary_prefabs": []}
     (out_dir / "ue_meta.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     return meta

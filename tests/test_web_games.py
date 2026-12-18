@@ -125,6 +125,30 @@ def test_a_soldier_holds_a_gun_and_needs_no_sword_swings(char, tmp_path):
         char_worker.build_job(soldier, tmp_path)
 
 
+def test_a_fighter_strikes_with_bare_hands_and_feet(char, tmp_path):
+    fighter = {**char, "hold": "fist", "clips": {"idle": "a.fbx", "run": "a.fbx", "hurt": "a.fbx", "death": "a.fbx",
+                                                  "jab": {"fbx": "a.fbx", "attack": True},
+                                                  "cyclone": {"fbx": "a.fbx", "attack": True, "hits": 3}}}
+    job = char_worker.build_job(fighter, tmp_path)
+    assert job["hold"] == "fist" and job["weapon"] is None
+    assert job["in_place"] is True  # the game moves a fighter; a clip's own travel is kept as its root track only when asked
+    assert next(c for c in job["clips"] if c["name"] == "cyclone")["hits"] == 3
+    with pytest.raises(char_worker.CharSpecError, match="weapon"):
+        char_worker.build_job({**fighter, "weapon": {"model": str(tmp_path / "w.glb")}}, tmp_path)
+    with pytest.raises(char_worker.CharSpecError, match="hits"):
+        char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "hits": 0}}}, tmp_path)
+    with pytest.raises(char_worker.CharSpecError, match="hits"):
+        char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "hits": 2, "split": ["a", "b"]}}}, tmp_path)
+    with pytest.raises(char_worker.CharSpecError, match="attack"):
+        char_worker.build_job({**fighter, "clips": {k: v for k, v in fighter["clips"].items() if k not in ("jab", "cyclone")}}, tmp_path)
+    # a clip may name the limb that lands (a roundhouse's straight leg never "reaches out")
+    named = char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "limb": "rfoot"}}}, tmp_path)
+    assert next(c for c in named["clips"] if c["name"] == "jab")["limb"] == "rfoot"
+    assert named["workers"].endswith("factory/workers")  # where char_blender.py finds strikes.py
+    with pytest.raises(char_worker.CharSpecError, match="limb"):
+        char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "limb": "tail"}}}, tmp_path)
+
+
 def test_sheet_keeps_every_frame_and_the_feet(tmp_path):
     files = []
     for i in range(3):

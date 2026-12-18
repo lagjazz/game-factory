@@ -112,6 +112,12 @@ gf assets add /tmp/a.glb --kind prop --name mp_sandbags_1a --license bought --so
 ```
 
 - 报告的 `exported` 是模型数；`ue_meta.json` 的 `materials` 里 `albedo` 为空的材质会是白色（玻璃、引擎自带材质没关系）。
+- 颜色贴图按名字挑：`_DIF` `_D` `BaseColor` 优先；名字带 mask / spec / tint / dirt / `_ORM` `_NRM` 的绝不当颜色贴（贴上去像彩色噪点）。
+- 眼睛上的半透明膜（Eye_Occlusion、EyeBlend、lacrimal/tear）在 `ue_meta.json` 里标 `"hidden": true`，`gf unity-model` 把这些面删掉，不然脸上一块白。
+- 插槽名对不上（虚幻导出成 `hero_head`、`herohead002_15`）：按去掉符号的名字、再按最长的前缀（至少 6 个字母）找包里的材质。
+- **分层材质**（山石、寺庙木头：贴图只有 `*_Mask`，颜色在母材质里平铺）：先 `gf ue-export ... --textures --match "*_D*"` 把平铺的颜色图导出来，
+  再按遮罩的 R/G/B 混合烘成一张颜色图，把 `ue_meta.json` 的 `albedo` 指过去，再跑 `gf unity-model`。实例：ZhangJiajieMountain（`zjj_*` 道具），
+  遮罩 R=第二层岩石、G=缝隙暗部、B=泥土，岩石图平铺 3–4 次。
 - 一整包：用 shell 循环对每个 FBX 跑 `gf unity-model`，再逐个 `gf assets add`（名字统一加包的前缀）；最后 `gf assets check`。
 - 带 `_LOD1`、`_lod` 的是低精度版本，不要单独入库。
 - Epic 自己出的包（例如 Military Weapons Silver/Dark、Paragon）只许在虚幻引擎里用，**我们的网页游戏不能用**，不入库。

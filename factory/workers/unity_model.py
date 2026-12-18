@@ -38,6 +38,19 @@ def _key(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
+def remapped(slot: str, remap: dict[str, str]) -> str | None:
+    """The pack material a model's own remap gives a slot: by its name, by its name without punctuation or a .001
+    suffix, else by the longest remap name (6+ letters) it starts with (Unreal export adds _15, 002_15, _ncl1_1_16)."""
+    if slot in remap:
+        return remap[slot]
+    keys = {_key(k): v for k, v in remap.items()}
+    k = _key(re.sub(r"\.\d+$", "", slot))
+    if k in keys:
+        return keys[k]
+    starts = [rk for rk in keys if len(rk) >= 6 and k.startswith(rk)]
+    return keys[max(starts, key=len)] if starts else None
+
+
 def _by_slot(slot: str, materials: dict[str, Any], skin: int) -> str | None:
     """The pack material for an FBX slot name: the same name, else the same name plus _skinN."""
     k = _key(slot)
@@ -59,7 +72,8 @@ def _look(name: str | None, materials: dict[str, Any], meta_dir: Path) -> dict[s
     m = materials.get(name or "")
     if m is None:
         return None
-    out = {"name": name, "albedo": _texture(meta_dir, m.get("albedo")), "normal": _texture(meta_dir, m.get("normal")), "color": m.get("color", [1, 1, 1, 1])}
+    out = {"name": name, "albedo": _texture(meta_dir, m.get("albedo")), "normal": _texture(meta_dir, m.get("normal")), "color": m.get("color", [1, 1, 1, 1]),
+           "hidden": bool(m.get("hidden"))}
     rough = next((v for v in m.get("textures", {}).values() if "rough" in v.lower()), None)
     out["rough"] = _texture(meta_dir, rough)
     return out

@@ -20,6 +20,18 @@ def key(name):
     return re.sub(r"[^a-z0-9]", "", name.lower())
 
 
+def remapped(slot, remap):
+    """unity_model.remapped (tested there; Blender cannot import the factory)."""
+    if slot in remap:
+        return remap[slot]
+    keys = {key(k): v for k, v in remap.items()}
+    k = key(re.sub(r"\.\d+$", "", slot))
+    if k in keys:
+        return keys[k]
+    starts = [rk for rk in keys if len(rk) >= 6 and k.startswith(rk)]
+    return keys[max(starts, key=len)] if starts else None
+
+
 def load(src):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     ext = src.suffix.lower()
@@ -87,7 +99,7 @@ def material(look):
 
 def by_slot(slot_name):
     """The model's own remap first, then the rule of unity_model._by_slot: the same name, else the name plus _skinN."""
-    name = JOB.get("remap", {}).get(slot_name) or JOB.get("remap", {}).get(re.sub(r"\.\d+$", "", slot_name))
+    name = remapped(slot_name, JOB.get("remap", {}))
     if name:
         return JOB["materials"].get(name)
     k = key(slot_name)
@@ -98,12 +110,21 @@ def by_slot(slot_name):
 def dress(ob, looks):
     if not ob.material_slots and looks and looks[0]:  # a mesh with no slot that its prefab still gives a material
         ob.data.materials.append(None)
-    used = 0
+    used, hidden = 0, set()
     for i, slot in enumerate(ob.material_slots):
         look = looks[i] if i < len(looks) and looks[i] else by_slot(slot.material.name if slot.material else slot.name)
         if look:
             slot.material = material(look)
             used += 1
+            if look.get("hidden"):
+                hidden.add(i)
+    if hidden:  # see-through films (marked hidden in ue_meta): drop their faces rather than draw them opaque
+        import bmesh
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in hidden], context="FACES_ONLY")
+        bm.to_mesh(ob.data)
+        bm.free()
     return used
 
 

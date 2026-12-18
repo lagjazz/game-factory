@@ -16,12 +16,15 @@ from PIL import Image
 from factory import asset_lib
 from factory.config import PATHS
 from factory.workers.blender_worker import _run_blender_script
+from factory.workers import strikes
 
 _BLENDER = Path(__file__).with_name("char_blender.py")
 MAX_SHEET = 4096
 NEEDED = ("idle", "run", "hurt", "death", "dodge")
 NEEDED_GUN = ("idle", "run", "hurt", "death")  # a soldier: no dodge or sword swing is asked for
-HOLDS = ("blade", "gun")
+NEEDED_FIST = ("idle", "run", "hurt", "death")  # a bare-handed fighter: its own kind asks for its moves
+HOLDS = ("blade", "gun", "fist")
+STRIKING = tuple(strikes.LIMBS)
 SPRITE_PRESETS: dict[str, dict[str, Any]] = {
     "2d": {"directions": 1, "elevation": 4, "cell": 608, "span": 4.6, "fps": 20, "normals": False},
     "2.5d": {"directions": 8, "elevation": 32, "cell": 288, "span": 4.6, "fps": 14, "normals": True},
@@ -64,15 +67,23 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
         if "fbx" not in c:
             raise CharSpecError(f"clips.{clip_name} has no fbx")
         loop = c.get("loop", clip_name in ("idle", "walk", "run"))
+        if "hits" in c and (not isinstance(c["hits"], int) or c["hits"] < 1 or "split" in c):
+            raise CharSpecError(f"clips.{clip_name}.hits must be a whole number from 1, and not with split (one clip, several hits)")
+        limb = c.get("limb")
+        if limb is not None and not all(k in STRIKING for k in ([limb] if isinstance(limb, str) else limb)):
+            raise CharSpecError(f"clips.{clip_name}.limb must be one or a list of: {', '.join(STRIKING)}")
         clips.append({**c, "name": clip_name, "fbx": _find_fbx(c["fbx"]), "loop": loop})
     hold = spec.get("hold", "blade")
     if hold not in HOLDS:
         raise CharSpecError(f"hold must be one of {', '.join(HOLDS)}")
+    if hold == "fist" and weapon:
+        raise CharSpecError('hold "fist" fights bare-handed: leave out weapon')
     made = {n for c in clips for n in c.get("split", [c["name"]])}
-    missing = [n for n in (NEEDED_GUN if hold == "gun" else NEEDED) if n not in made]
+    needed = {"gun": NEEDED_GUN, "fist": NEEDED_FIST}.get(hold, NEEDED)
+    missing = [n for n in needed if n not in made]
     if missing:
         raise CharSpecError(f"clips needs: {', '.join(missing)}")
-    if hold == "blade" and not any(c.get("attack") for c in clips):
+    if hold in ("blade", "fist") and not any(c.get("attack") for c in clips):
         raise CharSpecError('at least one clip needs "attack": true')
     sprites = spec.get("sprites")
     if sprites is not None:
@@ -88,11 +99,12 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
         "faces": int(spec.get("faces", 20000)),
         "weapon": weapon,
         "hold": hold,
-        "in_place": bool(spec.get("in_place", hold == "gun")),
+        "in_place": bool(spec.get("in_place", hold in ("gun", "fist"))),
         "grip_fbx": grip,
         "clips": clips,
         "sprites": sprites,
         "out": str(out),
+        "workers": str(Path(__file__).resolve().parent),  # char_blender.py imports strikes.py from here
     }
 
 

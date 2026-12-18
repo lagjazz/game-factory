@@ -12,6 +12,8 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 JOB = json.load(open(sys.argv[sys.argv.index("--") + 1]))
+sys.path.insert(0, JOB["workers"])  # the script runs from a temp copy
+import strikes  # noqa: E402  (plain numpy, tested in tests/test_strikes.py)
 OUT = JOB["out"]
 FPS = 30
 IN_PLACE = {"idle", "walk", "run", "jump"}
@@ -90,6 +92,8 @@ def retarget(arm, fbx):
     new = [o for o in bpy.data.objects if o not in before]
     src = next(o for o in new if o.type == "ARMATURE")
     f0, f1 = (round(v) for v in src.animation_data.action.frame_range)
+    step = scene.render.fps / scene.render.fps_base / FPS  # source frames per frame of ours: 2 for 60 fps mocap
+    frames = [f0 + i * step for i in range(int((f1 - f0) / step) + 1)]
     tm = arm.matrix_world.to_3x3().normalized()
     sm = src.matrix_world.to_3x3().normalized()
     tgt = {key(b.name): b.name for b in arm.data.bones}
@@ -109,8 +113,8 @@ def retarget(arm, fbx):
     rest_s = src.matrix_world @ src.data.bones[hips_s].head_local
     ratio = (arm.matrix_world @ arm.data.bones[hips_t].head_local).z / max(rest_s.z, 1e-6)
     poses, prev = [], {}
-    for f in range(f0, f1 + 1):
-        scene.frame_set(f)
+    for f in frames:
+        scene.frame_set(int(f), subframe=f % 1)
         dW = {b.name: (sm @ src.pose.bones[b.name].matrix.to_3x3()).normalized() @ srest[b.name] @ align[b.name] for b in pairs}
         q = {}
         for b in pairs:
@@ -244,6 +248,34 @@ def to_char(v):
     return [round(-v.y, 3), round(v.x, 3), round(v.z, 3)]
 
 
+def limb_tracks(arm, poses):
+    """Where each striking point is, frame by frame, in character space, and where it reaches out from (shoulder, hip):
+    ({limb: [[x, y, z], ...]}, {limb: [[x, y, z], ...]})."""
+    w = arm.matrix_world
+    bones = {k: (arm.pose.bones[bone_named(arm, b)], t) for k, (b, t) in strikes.LIMBS.items()}
+    root_bones = {k: arm.pose.bones[bone_named(arm, b)] for k, b in strikes.ROOTS.items()}
+    hip_bone = arm.pose.bones[bone_named(arm, "Hips")]
+    out = {k: [] for k in strikes.LIMBS}
+    roots = {k: [] for k in strikes.LIMBS}
+    hips = []
+    for p in poses:
+        set_pose(arm, p)
+        for k, (pb, t) in bones.items():
+            out[k].append(to_char(w @ pb.head.lerp(pb.tail, t)))
+            roots[k].append(to_char(w @ root_bones[k].head))
+        hips.append(to_char(w @ hip_bone.head))
+    return out, roots, hips
+
+
+def named_limbs(spec, limbs, roots):
+    """The limbs a clip names ("limb": "rfoot" or a list), or all of them."""
+    want = spec.get("limb")
+    if not want:
+        return limbs, roots
+    want = [want] if isinstance(want, str) else want
+    return {k: limbs[k] for k in want}, {k: roots[k] for k in want}
+
+
 def tracks(arm, weapon, top, poses):
     base, tip = [], []
     for p in poses:
@@ -259,9 +291,9 @@ def tracks(arm, weapon, top, poses):
     return base, tip
 
 
-def windows(tip, speed):
-    """[start, end] frame pairs where the tip moves fast enough to cut."""
-    v = smooth(np.linalg.norm(np.diff(np.array(tip), axis=0), axis=1) * FPS * speed, 3)
+def windows(tip, speed, v=None):
+    """[start, end] frame pairs where the tip moves fast enough to cut (v: per-frame step lengths, when known)."""
+    v = smooth((np.linalg.norm(np.diff(np.array(tip), axis=0), axis=1) if v is None else np.asarray(v)[1:]) * FPS * speed, 3)
     on = v > 0.45 * v.max()
     out = []
     for i, flag in enumerate(on):
@@ -278,22 +310,35 @@ def windows(tip, speed):
     return sorted(sorted(merged, key=lambda w: -float(v[w[0] : w[1]].max()))), v
 
 
-def cut(spec, tip):
-    """Attack clips: (name, first, last, window) with the dead time before and after the swing removed."""
+def cut(spec, tip, wins=None, frames=None):
+    """Attack clips: (name, first, last, window) with the dead time before and after the swing removed.
+    A clip with "hits": n stays whole and keeps its n fastest blows: window is then a list of them.
+    wins: the blows when already found (bare hands: strikes.find_blows), else the blade tip's fast runs."""
     speed = spec.get("speed", 1.0)
-    wins, _ = windows(tip, speed)
+    n = len(tip) if tip is not None else frames
+    if wins is None:
+        wins, _ = windows(tip, speed)
+    if spec.get("hits", 1) > 1:
+        if len(wins) < spec["hits"]:
+            raise SystemExit(f"clip {spec['name']}: wanted {spec['hits']} hits, found {len(wins)}")
+        keep = sorted(sorted(wins, key=lambda w: -(w[1] - w[0]))[: spec["hits"]])
+        pre, post = spec.get("windup", 0.35) * FPS * speed, spec.get("recover", 0.45) * FPS * speed
+        first, last = int(max(0, keep[0][0] - pre)), int(min(n - 1, keep[-1][1] + post))
+        return [(spec["name"], first, last, [[a - first, b - first] for a, b in keep])]
     names = spec.get("split") or [spec["name"]]
     if len(wins) < len(names):
         raise SystemExit(f"clip {spec['name']}: wanted {len(names)} swings, found {len(wins)}")
-    if len(wins) > len(names):  # keep the ones that travel furthest, in time order
+    if len(wins) > len(names) and tip is None:  # bare hands: the longest blows
+        wins = sorted(sorted(wins, key=lambda w: -(w[1] - w[0]))[: len(names)])
+    elif len(wins) > len(names):  # keep the ones that travel furthest, in time order
         t = np.array(tip)
         far = sorted(wins, key=lambda w: -np.linalg.norm(np.diff(t[w[0] : w[1] + 1], axis=0), axis=1).sum())[: len(names)]
         wins = sorted(far)
     pre, post = spec.get("windup", 0.35) * FPS * speed, spec.get("recover", 0.45) * FPS * speed
     out, floor = [], 0
     for i, (name, (a, b)) in enumerate(zip(names, wins)):
-        stop = wins[i + 1][0] if i + 1 < len(wins) else len(tip)
-        last = int(min(len(tip) - 1, b + post, max(b + 2, stop)))
+        stop = wins[i + 1][0] if i + 1 < len(wins) else n
+        last = int(min(n - 1, b + post, max(b + 2, stop)))
         first = int(max(floor, a - pre, 0))
         out.append((name, first, last, [a - first, b - first]))
         floor = b
@@ -334,7 +379,15 @@ def process(arm, meshes):
         if spec.get("trim"):
             a, b = (round(t * FPS) for t in spec["trim"])
             poses = poses[a : b + 1]
-        if spec.get("attack"):
+        fist = JOB.get("hold") == "fist"
+        if spec.get("attack") and fist:
+            limbs_all, roots_all, hips_all = limb_tracks(arm, poses)
+            limbs_all, roots_all = named_limbs(spec, limbs_all, roots_all)
+            blows = strikes.find_blows(limbs_all, FPS, speed, roots_all, hips_all if spec.get("limb") else None)
+            if not blows:
+                raise SystemExit(f"clip {spec['name']}: no blow found (no fist, elbow, knee or foot goes out fast)")
+            parts = cut(spec, None, blows, len(poses))
+        elif spec.get("attack"):
             parts = cut(spec, tracks(arm, weapon, top, poses)[1])
         else:
             parts = [(spec["name"], 0, len(poses) - 1, None)]
@@ -344,13 +397,28 @@ def process(arm, meshes):
             row = {"duration": round((len(part) - 1) / FPS / speed, 3), "rate": speed, "frames": len(part)}
             if spec.get("loop"):
                 row["loop"] = True
-            if spec.get("attack"):
+            if spec.get("attack") and fist:
+                limbs, roots, _ = limb_tracks(arm, part)
+                limbs, roots = named_limbs(spec, limbs, roots)
+                wins = win if isinstance(win[0], list) else [win]
+                hits = [strikes.describe(limbs, a, b, FPS, speed, roots) for a, b in wins]
+                # the game reads tracks at time t * fps; window/limb/reach of the first blow, hits for all of them
+                row |= {"window": hits[0]["window"], "limb": hits[0]["limb"], "reach": hits[0]["reach"], "hits": hits, "fps": FPS * speed,
+                        "limbs": {k: limbs[k] for k in sorted({h["limb"] for h in hits})}}
+            elif spec.get("attack"):
                 base, tip = tracks(arm, weapon, top, part)
                 # the game reads these at time t * fps
                 row |= {"window": [round(v / FPS / speed, 3) for v in win], "fps": FPS * speed, "base": base, "tip": tip}
                 row["reach"] = round(max(math.hypot(*tip[i][:2]) + root[i][0] * 0 for i in range(win[0], win[1] + 1)), 2)
             if root:
                 row |= {"root": root, "fps": FPS * speed}
+            if fist:  # how high the head is: crouching ducks a high blow, a jump clears a low one
+                head = arm.pose.bones[bone_named(arm, "Head")]
+                row["head"] = []
+                for p in part:
+                    set_pose(arm, p)
+                    row["head"].append(round((arm.matrix_world @ head.head).z, 2))
+                row["fps"] = FPS * speed
             bake(arm, name, part)
             clips[name] = row
     return weapon, clips, agree

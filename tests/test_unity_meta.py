@@ -335,3 +335,15 @@ def test_a_ue_export_meta_is_found_like_a_unity_one(tmp_path):
     (tmp_path / "Meshes").mkdir()
     (tmp_path / "ue_meta.json").write_text("{}")
     assert find_meta(tmp_path / "Meshes/Sandbags.fbx") == tmp_path / "ue_meta.json"
+
+
+def test_a_renamed_slot_still_finds_its_remapped_material():
+    # Unreal export names a slot hero_head, herohead002_15 or hero_torso_ncl1_1_16; the pack's remap says herohead, hero_torso
+    remap = {"herohead": "MI_herohead1002", "hero_torso": "MI_hero_torso_1002", "eyeR": "MI_EyeR", "Hair": "MI_hair"}
+    assert um.remapped("herohead", remap) == "MI_herohead1002"
+    assert um.remapped("hero_head", remap) == "MI_herohead1002"
+    assert um.remapped("herohead002_15", remap) == "MI_herohead1002"
+    assert um.remapped("hero_torso_ncl1_1_16", remap) == "MI_hero_torso_1002"
+    assert um.remapped("Hair.001", remap) == "MI_hair"
+    assert um.remapped("eyeRim", remap) is None  # a short key is matched whole, not as the start of another name
+    assert um.remapped("Wheel", remap) is None

@@ -60,3 +60,15 @@ gf weapon-prep $D/w_raw.glb $D/weapon.glb --length 1.1 --grip 0.12
 | `no motion called` | 文件名写错 |
 
 拿枪的士兵（俯视射击）：人物 JSON 加 `"hold": "gun"`，武器用 `gf gun-prep` 做，只需要 `idle` `run` `hurt` `death`，不要 `attack`。见 `gf guide 18`。
+
+徒手格斗（`gf guide 22`）：`"hold": "fist"`，不要 `weapon`；动作用 `lib:anims/fighting_animset_pro/`（60 帧的动捕，烘焙时按 30 帧重新取样）。
+每个 `"attack": true` 的动作，烘焙器找出拳、肘、膝、脚**向外伸出**的那几帧（`factory/workers/strikes.py`，从肩、髋量；收回来的手不算），
+输出 `hits: [{window, limb, reach, low}]` 和出招那只手脚的轨迹 `limbs`，每个动作还有头的高度 `head`（蹲下躲高打）。
+
+| 写法 | 意思 |
+|---|---|
+| `"hits": 3` | 一个动作打三下（一二三连拳），整段保留；找不到三下就报错 |
+| `"limb": "rfoot"` | 指定出招的部位：回旋踢的腿是直的、上勾拳的手不伸直，按"相对髋部的速度"找，回程不算 |
+| `"trim": [0, 3.5]` | 只要前 3.5 秒（胜利动作太长） |
+
+Fighting Animset Pro 里名字带 `_combo` 的多是一招的连接片段，不是三连击；要连击用 `KB_p_OneTwoThree`、`KB_m_OneTwo`、`KB_p_DoubleHooks`。
