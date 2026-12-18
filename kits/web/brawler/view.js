@@ -271,7 +271,7 @@ async function propsOf(arena, scene) {
 }
 
 /** The still props baked into one model by the build (walls, shutters, windows): drawn whole, shadows received only. */
-async function staticOf(arena, scene) {
+async function staticOf(arena, scene, look) {
   if (!arena.static) return;
   const root = (await gltf.loadAsync(DIR + arena.static)).scene;
   root.traverse((o) => {
@@ -279,6 +279,10 @@ async function staticOf(arena, scene) {
     o.castShadow = false;
     o.receiveShadow = true;
     const mat = o.material;
+    // Unreal glass and room-interior materials arrive as plain opaque white (their translucency does not export):
+    // make the untextured ones dark glossy glass and dim rooms, or every window is a white pane
+    if (!mat.map && /glass/i.test(mat.name)) Object.assign(mat, { color: new THREE.Color(look.night ? 0x0b0e14 : 0x5d6b78), roughness: 0.06, metalness: 0.2, envMapIntensity: 0.5 });
+    else if (!mat.map && /interior|pure_white/i.test(mat.name)) Object.assign(mat, { color: new THREE.Color(0x1c1712), emissive: new THREE.Color(look.night ? 0x120b06 : 0) });
     if (mat.alphaTest > 0 || mat.transparent || cutOut(mat.map)) Object.assign(mat, { alphaTest: 0.42, transparent: false, side: THREE.DoubleSide });
   });
   scene.add(root);
@@ -368,7 +372,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     clouds = cloudsOf(arena, scene);
   }
   say("Props");
-  await Promise.all([propsOf(arena, scene), staticOf(arena, scene)]);
+  await Promise.all([propsOf(arena, scene), staticOf(arena, scene, look)]);
   say("Fighters");
   const files = {};
   await Promise.all(Object.values(chars).map(async (c) => (files[c.name] = await gltf.loadAsync(`./assets/chars/${c.glb}`))));
