@@ -1,0 +1,159 @@
+// Runs a brawler: a top-down fighting trial (kits/web/brawler). Started by core/main.js.
+// ?bot=1 the computer plays the hero (the gate) · ?seed=N the dice · ?reduced=1 no shake or punch, fewer sparks
+// ?wave=N start at trial N · ?skip=1 no title screen. Do not edit: change game.json instead.
+import { Sound } from "../core/audio.js";
+import { BrawlSim } from "./sim.js";
+import { chooseBoon } from "./ai.js";
+import { STEP, TIERS } from "./rules.js";
+import { createView } from "./view.js";
+import { Hud } from "./hud.js";
+import { listen } from "./input.js";
+
+const query = new URLSearchParams(location.search);
+const HIT_SOUND = { light: "light", medium: "medium", heavy: "heavy", crit_finisher: "crit" };
+
+export async function run(game, gf, loading = { say() {}, done() {} }) {
+  const bot = query.has("bot");
+  const reduced = query.has("reduced") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let seed = Number(query.get("seed") ?? 1);
+  loading.say("Fighters' moves");
+  const names = [...new Set(Object.values(game.fighters).map((f) => f.char))];
+  const chars = Object.fromEntries(await Promise.all(names.map(async (n) => {
+    const r = await fetch(`./assets/chars/${n}.json`);
+    if (!r.ok) throw new Error(`chars/${n}.json: ${r.status}`);
+    return [n, await r.json()];
+  })));
+  let sim = new BrawlSim(game, chars, seed, { autoplay: bot });
+  const stage = document.getElementById("stage");
+  const view = await createView(stage, game, chars, sim, loading.say, { reduced });
+  const hud = new Hud(document.getElementById("hud"), game);
+  const sound = new Sound(game.sounds);
+  let paused = false;
+  const input = listen({
+    onPause: () => (paused = !paused),
+    onMoves: () => (paused = hud.toggleMoves()),
+    onPick: (i) => hud.pick?.(i),
+  });
+  const mods = Object.values(import.meta.glob("../../mods.js", { eager: true }))[0]?.default;
+  mods?.start?.({ game, view, sound, hud });
+  Object.assign(gf, { juice: [], trace: [], draws: 0 });
+
+  const heard = {};
+  const say = (name, volume = 1, at = null, every = 0.03) => {
+    if (!sound.ctx || gf.clock < (heard[name] ?? 0)) return;
+    heard[name] = gf.clock + every;
+    const s = at ? view.toScreen(at[0], at[1], at[2] ?? 1) : null;
+    sound.play(name, volume, s ? (s.x / innerWidth) * 2 - 1 : 0);
+  };
+  let slow = 0; // seconds of slow motion left (the last blow of a fight)
+
+  const handle = (e) => {
+    gf.events[e.type] = (gf.events[e.type] ?? 0) + 1;
+    view.event(e, sim);
+    hud.event(e, sim, view);
+    mods?.event?.(e, sim);
+    const p = sim.player;
+    if (e.type === "hit") {
+      // contact = hitstop = flash = effects, all on this step: the gate reads this record
+      gf.juice.push({ frame: e.frame, render: gf.frames, tier: e.tier, stop: e.o.hitstop, want: TIERS[e.tier].stop + (e.counter ? 2 : 0) + (e.ko ? 4 : 0), flash: e.o.flash, key: e.key });
+      if (gf.juice.length > 400) gf.juice.shift();
+      say(e.throw ? "throw" : HIT_SOUND[e.tier] ?? "light", e.tier === "light" ? 0.7 : 0.95, e.at);
+      if (e.tier !== "light" && Math.random() < 0.55) say("pain", e.o === p ? 0.55 : 0.6, e.at, 0.35);
+      if (e.ko && e.o.team === "enemy" && (e.o.def.boss || sim.foes(p).length === 0)) slow = reduced ? 0 : 1.2;
+    }
+    if (e.type === "block") say("block", 0.75, e.at);
+    if (e.type === "startup") {
+      say("whiff", e.move.tier === "light" ? 0.35 : 0.6, [e.f.x, e.f.y, 1], 0.05);
+      if ((e.move.kind === "special" || e.move.kind === "follow") && Math.random() < 0.6) say("shout", 0.6, [e.f.x, e.f.y, 1.6], 0.4);
+    }
+    if (e.type === "shot") say("projectile", 0.8, [e.f.x, e.f.y, 1.2], 0.1);
+    if (e.type === "clash") say("heavy", 0.9, e.at);
+    if (e.type === "super") {
+      say("super", 1, null, 0.5);
+      say("shout", 0.9, null, 0.5);
+    }
+    if (e.type === "land" && e.heavy) say("fall", 0.8, [e.f.x, e.f.y, 0], 0.08);
+    if (e.type === "ko") say("fall", 0.9, [e.o.x, e.o.y, 0], 0.1);
+    if (e.type === "ko" && e.last) setTimeout(() => say("ko", 0.8, null, 1), 450);
+    if (e.type === "wave") say("shout", 0.7, null, 1);
+    if (e.type === "lost") say("lose", 0.8, null, 1);
+    if (e.type === "boons") offer();
+    if (e.type === "won" || e.type === "lost") finish(e.type);
+  };
+
+  let choosing = false;
+  async function offer() {
+    if (choosing) return;
+    choosing = true;
+    const id = bot ? (await new Promise((r) => setTimeout(r, 600)), chooseBoon(sim)) : await hud.boons(sim.choices, sim.taken);
+    say("click", 0.6, null, 0.1);
+    sim.chooseBoon(id);
+    choosing = false;
+  }
+
+  async function finish(result) {
+    const s = sim.stats;
+    gf.results.push({ result, wave: sim.wave + 1, seconds: Math.round(sim.frame / 60), hp: sim.player.hp, hits: s.hits, maxCombo: s.maxCombo,
+      supers: s.supers, throws: s.throws, used: { ...s.used }, boons: [...sim.taken] });
+    await new Promise((r) => setTimeout(r, bot ? 600 : 2200));
+    if (bot) {
+      sim = gf.sim = new BrawlSim(game, chars, ++seed, { autoplay: true });
+      view.reset(sim);
+      sim.start();
+      return;
+    }
+    const lines = `Trials cleared ${s.cleared} / ${game.waves.length} · Longest combo ${s.maxCombo} · Supers ${s.supers} · Throws ${s.throws}`;
+    if (result === "won") {
+      await hud.screen(`<h2>Trial complete</h2><p class="stats">${lines}<br>Boons: ${sim.taken.map((id) => game.boons.find((b) => b.id === id)?.name).join(" · ") || "none"}</p><p class="go">Click to climb the terrace again</p>`);
+      sim = gf.sim = new BrawlSim(game, chars, ++seed, { autoplay: false });
+      view.reset(sim);
+      sim.start();
+    } else {
+      await hud.screen(`<h2>Defeated</h2><p class="stats">${lines}</p><p class="go">Click to retry trial ${sim.wave + 1} — your boons stay</p>`);
+      sim.retry();
+    }
+  }
+
+  let owed = 0;
+  let stepT = 0;
+  view.onFrame((dt) => {
+    gf.frames += 1;
+    gf.clock += dt;
+    const scale = slow > 0 ? 0.3 : 1;
+    slow = Math.max(0, slow - dt);
+    if (!paused && sim.state !== "title") {
+      owed = Math.min(owed + dt * scale, 0.1);
+      let controls = bot || owed < STEP ? {} : input.read(); // read the hands only when a step will use them
+      while (owed >= STEP) {
+        owed -= STEP;
+        sim.step(controls);
+        for (const e of sim.drain()) handle(e);
+        controls = { ...controls, pressed: [], jump: false, lock: false }; // one-time presses act once
+      }
+    }
+    // footsteps for the hero
+    const p = sim.player;
+    if (p && (p.state === "walk" || p.state === "run")) {
+      stepT -= dt * (p.state === "run" ? 2.6 : 1.5);
+      if (stepT <= 0) {
+        stepT = 0.5;
+        say("step", 0.25, [p.x, p.y, 0], 0.1);
+      }
+    }
+    mods?.frame?.(dt, sim);
+    view.draw(dt);
+    gf.draws = view.renderer.info.render.calls;
+    if (sim.player) hud.update(sim, view, dt);
+  });
+
+  loading.say("Warming up");
+  await view.warm();
+  Object.assign(gf, { sim, view, hud, clock: 0, ready: true });
+  loading.done();
+  if (!bot && !query.has("skip")) await hud.title();
+  else hud.root.classList.remove("bw-pre");
+  sound.unlock().catch((e) => gf.errors.push(`sound: ${e}`));
+  sim.start();
+  const wave = Number(query.get("wave") ?? 1) - 1;
+  if (wave > 0 && wave < game.waves.length) sim.beginWave(wave);
+}

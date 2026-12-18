@@ -1,0 +1,95 @@
+# 俯视格斗（浏览器 3D 格斗 ARPG）
+
+`"kind": "brawler"`：俯视 3/4 视角的徒手格斗。打法来自格斗游戏（搓招、必杀、超必杀、取消、投技、浮空连段、气绝），流程来自 ARPG（一关一关的试炼、Boss、过关选强化 boon）。运行时在 `kits/web/brawler/`，例子是 **云阶台 Cloudstep Terrace**（`kits/web/specs/brawler.json`）：张家界式的石柱顶、云海、金色黄昏。
+
+**开工前先通读** `docs/VFX_AND_COMBAT_JUICE_SPEC.md`（打击四档：顿帧、震屏、FOV、火花）和 `docs/WEB_FPS_AND_QUALITY_LESSONS.md`。人物、动作、招式名一律原创：可以借格斗游戏的**机制**（↓↘→ 搓招、升龙无敌、蓄力），不要借任何现成游戏的角色、名字、造型、场景。
+
+```bash
+P=/mnt/ai/game-factory-data/projects/my-brawler
+gf web-new $P --kind brawler   # 1. 完整例子（云阶台：主角 + 两种杂兵 + 两个 Boss）
+# 2. 改 game.json；新人物先 gf web-char（见 16 的"徒手格斗"）
+gf web-check $P                # 3. 门禁：退出码 0 才算完成，截图在 $P/shots
+gf web-serve $P                # 4. 自己玩
+```
+
+## 怎么玩（默认键位）
+
+| 键 | 作用 |
+|---|---|
+| `W A S D` | 移动。摇杆方向**相对目标**：→ 永远是朝向对手 |
+| `U` `I` / `J` `K` | 轻拳 LP / 重拳 HP / 轻脚 LK / 重脚 HK |
+| `C`（按住） | 蹲；`2LP` 这类招是"蹲着按 LP" |
+| `Space` | 跳；空中 `j.HK` |
+| `Shift`（按住） | 跑；方向连按两下 = 冲刺 |
+| `L` 或按住背向对手 | 防御（蹲着防下段，站着防中段/上段，跳劈 overhead 必须站防） |
+| `Tab` / `M` / `Esc` | 换目标 / 招式表 / 暂停 |
+
+手柄：左摇杆，X/Y 拳，A/B 脚，LB 跳，RB 防，LT 蹲，RT 跑。URL：`?bot=1` 电脑替你打，`?seed=N`，`?wave=N` 从第 N 关开始，`?skip=1` 跳过标题，`?reduced=1` 关掉震屏和 FOV 冲击（系统"减少动态效果"也会关）。
+
+## game.json
+
+| 键 | 说明 |
+|---|---|
+| `chars` | 人物名 → `kits/web/chars/*.json`（`gf web-char` 的格式，`"hold": "fist"`，攻击动作带 `"attack": true` 和 `limb`） |
+| `fighters` | 每个格斗者：`char` `name` `title` `hp` `walk` `run` `stun`（气绝槽）`moves`（招式表名）；电脑控制的加 `ai: {skill, aggro}`（0..1）；`boss: true`；`tint` 染色；`palette` 火花和拖尾的颜色：`tide` 潮蓝 / `molten` 铁水 / `ember` 余烬 / `plain` |
+| `movesets` | 招式表名 → 招式（见下） |
+| `player` | 主角是哪个 fighter；他的招式里至少要有一个 `special` 和一个 `super` |
+| `recover` | 过一关回多少血（0..1，默认 0.35） |
+| `arena` | `lighting`（`golden` `noon` `overcast` `moonlit`）、`radius`（格斗石台半径，米，≥4）、`floor` / `ground`（Poly Haven 贴图 id：石台、石柱顶）、`cliff`（崖深）、`clouds`（第一张是云海，其余是飘过的云团）、`props`（`model` `at [x, y, z]` `yaw`（度）`scale`） |
+| `waves` | 一关一行：`name`，`enemies: [{fighter, count}]` 和/或 `boss` |
+| `boons` | 过关三选一的强化：`punch_damage`（拳肘伤害加成）`start_meter` `heal` `special_cancel`（必杀可取消成超必杀）`armor`（减伤，且削血不致死）`dash`（冲刺更远且无敌） |
+
+### 招式
+
+```json
+"tide_palm": {"clip": "palm_cast", "input": "236P", "kind": "special", "damage": 85, "tier": "medium",
+              "guard": "mid", "on_hit": "stun", "chip": 0.25,
+              "projectile": {"speed": 9, "range": 14, "damage": 85, "size": 0.38, "look": "tide"},
+              "name": "Tide Palm 潮掌"}
+```
+
+| 键 | 取值 |
+|---|---|
+| `input` | 数字键盘记法 + 按键：`LP` `2HK`（蹲）`j.HK`（空中）`236P`（↓↘→ + 任一拳）`623P` `214K` `41236P` `63214P` `236236P` `[4]6P`（蓄后 0.6 秒再前）`LP+LK`。follow-up 没有 input |
+| `kind` | `normal` `special` `super`（要 `meter`：100 = 一条，最多三条）`throw`（够得着才出，否则同一按键出拳）`follow`（前一招命中后自动接，用前一招的 `then` 指向它） |
+| `tier` | 打击档：`light` `medium` `heavy` `crit_finisher`，决定顿帧、硬直、击退、震屏、火花数（`brawler/rules.js` 的 `TIERS`） |
+| `guard` | `high`（蹲下躲得过）`mid` `low`（要蹲防）`overhead`（要站防）`unblockable` |
+| `on_hit` | `stun` `knockdown` `launch`（浮空，可追打，最多 3 下）`spin` `crumple` |
+| 可选 | `cancel`（命中/被防后可取消成 `normal` `special` `super`）`travel`（招式带着身体前冲几米，碰到对手身体就停）`rise`（升空，出拳之后才离地）`invuln`（开头无敌的秒数，如 `[0, 0.3]`）`reach`（投技距离）`push` `chip`（被防时的削血比例）`meter_gain` `then` |
+
+招式打不打得中，看的是**烘焙出来的拳脚真实轨迹**（`chars/*.json` 里每个攻击动作的 `limbs` 和 `head`）：拳头在那一帧伸到哪、对手那一帧头有多高。所以蹲下真的躲得过高位拳，跳起来真的躲得过扫腿。回旋踢这种"脚落在身后"的动作，sim 会让人物先背过身再踢（`sim.js` 的 `contactOf`）。
+
+## 规则（`kits/web/brawler/`）
+
+| 文件 | 作用 |
+|---|---|
+| `inputs.js` | 摇杆 → 相对朝向的数字（6 = 朝向目标）；搓招识别（反向绕 896 也算 236）；按键缓冲 8 帧 |
+| `rules.js` | 打击四档、重力、浮空、气绝、能量槽、超必杀定格 34 帧、连段伤害递减 |
+| `sim.js` | 60 Hz、同 seed 同结果：取消、防御、投技、飞行道具（一次一个，对撞抵消）、浮空连段、倒地/起身无敌、波次、boon |
+| `ai.js` | 电脑：最多两个敌人同时上（其余绕圈），反应延迟随 `skill`，会防、会对空、会确反、会用超必杀；同一个必杀要歇一会儿，蓄力招要等蓄力时间，指令投很少用 |
+| `vfx.js` | 黑体冷却火花、白热核心、冲击环、0.9 米外的打击光、拳脚拖尾（同一条烘焙轨迹）、潮球/余烬枪、超必杀光柱、尘土 |
+| `view.js` | 石台（地砖做了磨损和泥土混合，避免一眼看出平铺）、石柱和悬崖、云海、道具（叶片贴图有透明就自动裁切）、跟随镜头（超必杀和 Boss KO 拉近）、震屏 + FOV 冲击 |
+
+接触帧 = 顿帧 = 闪白 = 特效：都在同一个 sim 步里发生，门禁逐个检查。
+
+## 门禁查什么（`kits/web/brawler/check.mjs`）
+
+先用这个游戏自己的人物在 node 里跑（不开浏览器）：
+
+| 报错 | 处理 |
+|---|---|
+| `inputs that do not give their move` | 两个招式的输入互相吞了（例如 `236P` 和 `2363P`），改输入 |
+| `combo "..." did not land` | 普通技取消成必杀、浮空追打、超必杀接终结技、飞行道具、投技，有一个打不中：看 `got`。多半是 `cancel` 没写，或动作的出拳太慢/太近 |
+| `the computer-played hero won x/6 runs (needs half)` | 太难了：降低敌人 `skill`/`hp`，提高 `recover`，或给主角更好的招 |
+| `specials the hero never used` | 这个必杀电脑都不用：射程或出招时间不合理 |
+| `s without a blow landing` | 有一场打了 40 秒没人打中：两边站桩或打不到 |
+| `hitstop not the tier's` | 顿帧和档位对不上 |
+| `the same seed did not play the same fight` | sim 里用了 `Math.random` 之类不定的东西 |
+
+然后真 Chrome 截图：标题、开打、超必杀定格、Boss VS、Boss 战、boon 选择、招式表、减少动态效果。console 不能有错误，draw call 不能超过 200。
+
+## 加一个新人物
+
+1. 模型：写实的人形（`lib:chars/`），`gf web-char` 规格里 `"hold": "fist"`。
+2. 动作：`lib:anims/fighting_animset_pro/`（235 个原地动作，60 帧），每个攻击动作写 `"attack": true`，`limb`（`rfist` `lfist` `rfoot` …）指明哪只手脚在打；烘焙会量出每一击的时间窗。看 16 的"徒手格斗"。
+3. `fighters` 加一行，`movesets` 加一张招式表，`waves` 里用上；`gf web-check`。

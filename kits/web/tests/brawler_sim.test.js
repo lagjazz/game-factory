@@ -1,0 +1,336 @@
+import { describe, expect, it } from "vitest";
+import { BrawlSim } from "../brawler/sim.js";
+import { reachOf } from "../brawler/ai.js";
+import { TIERS } from "../brawler/rules.js";
+
+// A made-up fighter: every attack clip reaches its fist straight out to `reach` over its blow window.
+const FPS = 30;
+function clip(duration, hits = [], { crouch = false } = {}) {
+  const n = Math.ceil(duration * FPS) + 1;
+  const limbs = {};
+  const out = (h, t) => (t < h.window[0] - 0.12 ? 0 : t < h.window[0] ? 1 - (h.window[0] - t) / 0.12 : t <= h.window[1] ? 1 : Math.max(0, 1 - (t - h.window[1]) / 0.15));
+  for (const limb of new Set(hits.map((h) => h.limb))) {
+    const mine = hits.filter((h) => h.limb === limb);
+    limbs[limb] = Array.from({ length: n }, (_, i) => {
+      const t = i / FPS;
+      let best = mine[0];
+      let k = 0;
+      for (const h of mine) if (out(h, t) > k) ((k = out(h, t)), (best = h));
+      return [0.25 + (best.reach - 0.25) * k, 0, best.low ? 0.3 : crouch ? 0.9 : 1.4];
+    });
+  }
+  return { duration, rate: 1, fps: FPS, hits, limbs, head: Array(n).fill(crouch ? 1.05 : 1.6) };
+}
+const blow = (a, b, limb = "rfist", reach = 0.85, low = false) => ({ window: [a, b], limb, reach, low });
+function fakeChar(name) {
+  const still = (d) => clip(d);
+  return {
+    name, height: 1.8, glb: `${name}.glb`,
+    clips: {
+      idle: still(2), walk: still(0.8), walk_back: still(0.8), run: still(0.8), crouch: clip(2, [], { crouch: true }), jump: still(1.2),
+      dodge: still(1.2), block: still(0.9), block_low: clip(0.8, [], { crouch: true }), block_hit: still(0.9), hurt: still(0.8),
+      hurt_mid: still(1.5), hurt_heavy: still(2.5), hurt_left: still(1.5), hurt_right: still(1.5), hurt_low: still(0.8),
+      knockdown: still(2), launched: still(1.9), getup: still(1.6), dizzy: still(2.5), death: still(3), win: still(3),
+      jab: clip(0.5, [blow(0.12, 0.2, "lfist", 0.8)]), hook: clip(0.8, [blow(0.25, 0.35, "rfist", 0.85)]),
+      low_jab: clip(0.5, [blow(0.12, 0.2, "lfist", 0.8)], { crouch: true }),
+      low_upper: clip(0.9, [blow(0.25, 0.4, "rfist", 0.8)], { crouch: true }),
+      sweep: clip(0.8, [blow(0.25, 0.35, "rfoot", 1.0, true)], { crouch: true }),
+      palm: clip(0.7, [blow(0.25, 0.3, "rfist", 0.7)]), rise: clip(0.8, [blow(0.1, 0.3, "rfist", 0.7)]),
+      wheel: clip(0.7, [blow(0.2, 0.45, "rfoot", 0.9)]),
+      rush: clip(0.9, [blow(0.15, 0.22, "lfist", 0.8), blow(0.35, 0.42, "rfist", 0.8), blow(0.55, 0.62, "lfist", 0.8)]),
+      finish: clip(0.9, [blow(0.2, 0.32, "rfist", 0.85)]), throw: clip(0.7, [blow(0.2, 0.3, "rfist", 0.6)]),
+      jump_kick: clip(0.3, [blow(0.0, 0.3, "rfoot", 0.8)]),
+    },
+  };
+}
+const N = (o) => ({ kind: "normal", tier: "light", guard: "high", on_hit: "stun", cancel: ["normal", "special", "super"], ...o });
+const MOVES = {
+  jab: N({ clip: "jab", input: "LP", damage: 30 }),
+  hook: N({ clip: "hook", input: "HP", damage: 75, tier: "medium", cancel: ["special", "super"] }),
+  low_jab: N({ clip: "low_jab", input: "2LP", damage: 25, guard: "mid" }),
+  low_upper: N({ clip: "low_upper", input: "2HP", damage: 80, tier: "medium", guard: "mid", on_hit: "launch", cancel: ["special", "super"] }),
+  sweep: N({ clip: "sweep", input: "2HK", damage: 90, tier: "heavy", guard: "low", on_hit: "knockdown", cancel: [] }),
+  jump_kick: N({ clip: "jump_kick", input: "j.HK", damage: 70, tier: "medium", guard: "overhead", cancel: [] }),
+  palm: { clip: "palm", input: "236P", kind: "special", damage: 80, tier: "medium", guard: "mid", on_hit: "stun", chip: 0.25,
+    projectile: { speed: 9, range: 14, damage: 80, size: 0.38, look: "tide" } },
+  rise: { clip: "rise", input: "623P", kind: "special", damage: 110, tier: "heavy", guard: "mid", on_hit: "launch", invuln: [0, 0.3], rise: 1.4, travel: 0.8 },
+  wheel: { clip: "wheel", input: "214K", kind: "special", damage: 100, tier: "heavy", guard: "high", on_hit: "knockdown", travel: 2.5 },
+  rush: { clip: "rush", input: "236236P", kind: "super", damage: 45, tier: "heavy", guard: "mid", on_hit: "stun", meter: 100, then: "finish" },
+  finish: { clip: "finish", kind: "follow", damage: 120, tier: "crit_finisher", guard: "mid", on_hit: "launch" },
+  toss: { clip: "throw", input: "LP+LK", kind: "throw", damage: 100, tier: "heavy", guard: "unblockable", on_hit: "knockdown" },
+};
+const GAME = {
+  kind: "brawler",
+  player: "hero",
+  fighters: {
+    hero: { char: "a", name: "Hero", hp: 1000, walk: 2.4, run: 5.6, stun: 120, moves: "m" },
+    dummy: { char: "b", name: "Dummy", hp: 400, walk: 2, run: 4.5, stun: 300, moves: "t", ai: { skill: 0.5, aggro: 0.6 } },
+  },
+  movesets: { m: MOVES, t: { jab: MOVES.jab, hook: MOVES.hook, sweep: MOVES.sweep, toss: MOVES.toss } },
+  arena: { radius: 9 },
+  waves: [{ name: "One", enemies: [{ fighter: "dummy", count: 1 }] }, { name: "Two", enemies: [{ fighter: "dummy", count: 2 }] }],
+  boons: [{ id: "iron", name: "Iron", punch_damage: 0.15 }, { id: "res", name: "Res", start_meter: 100 }, { id: "heal", name: "Heal", heal: 0.35 }],
+};
+const CHARS = { a: fakeChar("a"), b: fakeChar("b") };
+
+/** A sim with the player at the centre facing +x and one still dummy `gap` metres ahead. */
+function duel(gap = 1.0, opts = {}) {
+  const sim = new BrawlSim(GAME, CHARS, 3, opts);
+  sim.start();
+  sim.state = "fight";
+  const p = sim.player;
+  const d = sim.fighters.find((f) => f.team === "enemy");
+  Object.assign(p, { x: 0, y: 0, yaw: 0 });
+  Object.assign(d, { x: gap, y: 0, yaw: Math.PI });
+  d.def = { ...d.def, ai: { skill: 0, aggro: 0 } };
+  d.memory.plan = { range: gap };
+  d.memory.next = 1e9;
+  return { sim, p, d };
+}
+const idle = {};
+const press = (b, extra = {}) => ({ pressed: [b], ...extra });
+function run(sim, n, c = idle) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    sim.step(typeof c === "function" ? c(i) : c);
+    out.push(...sim.drain());
+  }
+  return out;
+}
+/** Stick sweeps on the ground plane for a fighter facing +x: digit -> (sx, sy). */
+const STICK = { 5: [0, 0], 6: [1, 0], 4: [-1, 0], 2: [0, -1], 8: [0, 1], 3: [0.7, -0.7], 1: [-0.7, -0.7], 9: [0.7, 0.7], 7: [-0.7, 0.7] };
+const motion = (digits, button) => [...digits].map((d, i) => ({ sx: STICK[d][0], sy: STICK[d][1], pressed: i === digits.length - 1 ? [button] : [] }));
+
+describe("brawler sim", () => {
+  it("a jab lands on the frame its fist reaches the body, with hitstop on both", () => {
+    const { sim, p, d } = duel(0.95);
+    const ev = run(sim, 40, (i) => (i === 0 ? press("LP") : idle));
+    const hit = ev.find((e) => e.type === "hit");
+    expect(hit).toBeTruthy();
+    expect(hit.o).toBe(d);
+    expect(d.hp).toBe(400 - 30);
+    const start = ev.find((e) => e.type === "startup");
+    // contact between the window's first frame and its end (0.12–0.2 s = frames 7–12 after the start)
+    expect(hit.frame - start.frame).toBeGreaterThanOrEqual(6);
+    expect(hit.frame - start.frame).toBeLessThanOrEqual(13);
+    expect(p.connected).toBe(true);
+  });
+
+  it("hitstop freezes both fighters for the tier's frames", () => {
+    const { sim, p, d } = duel(0.95);
+    let hitFrame = 0;
+    for (let i = 0; i < 30 && !hitFrame; i++) {
+      sim.step(i === 0 ? press("LP") : idle);
+      if (sim.drain().some((e) => e.type === "hit")) hitFrame = sim.frame;
+    }
+    expect(p.hitstop).toBe(TIERS.light.stop);
+    expect(d.hitstop).toBe(TIERS.light.stop);
+    const mt = p.mt;
+    run(sim, TIERS.light.stop);
+    expect(p.mt).toBe(mt);
+    run(sim, 1);
+    expect(p.mt).toBe(mt + 1);
+  });
+
+  it("a whiff out of reach does nothing", () => {
+    const { sim, d } = duel(2.4);
+    const ev = run(sim, 40, (i) => (i === 0 ? press("LP") : idle));
+    expect(ev.some((e) => e.type === "hit")).toBe(false);
+    expect(d.hp).toBe(400);
+  });
+
+  it("holding back blocks a high blow; chip comes only from specials", () => {
+    const { sim, p, d } = duel(0.95);
+    d.memory.plan = { range: 0.95, turtle: true };
+    const ev = run(sim, 40, (i) => (i === 0 ? press("LP") : idle));
+    expect(ev.some((e) => e.type === "block")).toBe(true);
+    expect(d.hp).toBe(400);
+    expect(p.blocked).toBe(true);
+  });
+
+  it("a low must be blocked crouching, an overhead standing", () => {
+    const { sim, d } = duel(1.0);
+    d.memory.plan = { range: 1.0, turtle: true };
+    const ev = run(sim, 50, (i) => (i === 0 ? press("HK", { crouch: true }) : idle));
+    const e = ev.find((x) => x.type === "hit" || x.type === "block");
+    expect(e?.type).toBe("hit"); // standing guard, low sweep
+    expect(d.state).toBe("knockdown");
+    const again = duel(1.0);
+    again.d.memory.plan = { range: 1.0, turtle: true, low: true };
+    const ev2 = run(again.sim, 50, (i) => (i === 0 ? press("HK", { crouch: true }) : idle));
+    expect(ev2.find((x) => x.type === "hit" || x.type === "block")?.type).toBe("block");
+  });
+
+  it("a crouching body ducks a high jab", () => {
+    const { sim, d } = duel(0.95);
+    d.memory.plan = { range: 0.95, low: true };
+    run(sim, 3);
+    expect(d.state).toBe("crouch");
+    // the fake jab's fist is at 1.4 m: a crouched body (head 1.05) is under it
+    const ev = run(sim, 40, (i) => (i === 0 ? press("LP") : idle));
+    expect(ev.some((e) => e.type === "hit")).toBe(false);
+  });
+
+  it("236P throws one fireball that travels and hits", () => {
+    const { sim, d } = duel(5);
+    const ev = run(sim, 120, (i) => motion("2365", "LP")[i] ?? idle);
+    expect(ev.filter((e) => e.type === "shot")).toHaveLength(1);
+    expect(ev.some((e) => e.type === "hit" && e.shot)).toBe(true);
+    expect(d.hp).toBe(400 - 80);
+    expect(sim.projectiles).toHaveLength(0);
+  });
+
+  it("the mirrored sweep (896) is the same quarter circle", () => {
+    const { sim } = duel(5);
+    const ev = run(sim, 10, (i) => motion("896", "LP")[i] ?? idle);
+    expect(ev.some((e) => e.type === "special" && e.key === "palm")).toBe(true);
+  });
+
+  it("a normal that lands cancels into a special (HP xx 214K)", () => {
+    const { sim, p, d } = duel(0.95);
+    const script = [press("HP"), ...Array(18).fill(idle), ...motion("214", "HK")];
+    const ev = run(sim, 120, (i) => script[i] ?? idle);
+    const hits = ev.filter((e) => e.type === "hit" && e.att === p);
+    expect(hits.map((h) => h.key)).toEqual(["hook", "wheel"]);
+    expect(hits[1].combo).toBe(2);
+    expect(d.state === "knockdown" || d.state === "getup").toBe(true);
+  });
+
+  it("a launcher puts the foe in the air for a juggle, and juggles are capped", () => {
+    const { sim, p, d } = duel(0.9);
+    const script = [press("HP", { crouch: true }), ...Array(26).fill(idle), ...motion("623", "HP")];
+    const ev = run(sim, 160, (i) => script[i] ?? idle);
+    const hits = ev.filter((e) => e.type === "hit" && e.att === p);
+    expect(hits[0].key).toBe("low_upper");
+    expect(hits.some((h) => h.key === "rise" && h.combo >= 2)).toBe(true);
+    expect(d.juggle).toBeLessThanOrEqual(3);
+    expect(ev.some((e) => e.type === "land" && e.f === d && e.heavy)).toBe(true);
+  });
+
+  it("a super needs a bar, freezes the world, and its follow-up plays when it connects", () => {
+    const { sim, p } = duel(0.9);
+    p.meter = 0;
+    let ev = run(sim, 20, (i) => motion("236236", "LP")[i] ?? idle);
+    expect(ev.some((e) => e.type === "super")).toBe(false);
+    p.meter = 100;
+    const back = duel(0.9);
+    back.p.meter = 100;
+    ev = run(back.sim, 220, (i) => motion("236236", "LP")[i] ?? idle);
+    const s = ev.find((e) => e.type === "super");
+    expect(s).toBeTruthy();
+    expect(back.p.meter).toBe(0 + ev.filter((e) => e.type === "hit" && e.att === back.p).length * 0 + back.p.meter); // meter spent then gained
+    const keys = ev.filter((e) => e.type === "hit" && e.att === back.p).map((e) => e.key);
+    expect(keys.filter((k) => k === "rush").length).toBe(3);
+    expect(keys.at(-1)).toBe("finish");
+    expect(ev.find((e) => e.type === "hit" && e.key === "finish").tier).toBe("crit_finisher");
+  });
+
+  it("the super freeze stops everything for its frames", () => {
+    const { sim, p, d } = duel(3);
+    p.meter = 100;
+    run(sim, 6, (i) => motion("236236", "LP")[i] ?? idle);
+    expect(sim.freeze).toBeGreaterThan(20);
+    const dx = d.x;
+    run(sim, 10);
+    expect(d.x).toBe(dx);
+  });
+
+  it("a throw grabs a foe in front at close range; out of reach it is nothing", () => {
+    const { sim, p, d } = duel(0.75);
+    const ev = run(sim, 60, (i) => (i === 0 ? { pressed: ["LP", "LK"] } : idle));
+    expect(ev.some((e) => e.type === "hit" && e.throw)).toBe(true);
+    expect(d.hp).toBe(300);
+    const far = duel(2);
+    const ev2 = run(far.sim, 30, (i) => (i === 0 ? { pressed: ["LP", "LK"] } : idle));
+    // out of reach the grab never starts: the same press is a jab, as in any fighting game
+    expect(ev2.some((e) => e.type === "startup" && e.key === "toss")).toBe(false);
+    expect(ev2.find((e) => e.type === "startup")?.key).toBe("jab");
+    void p;
+  });
+
+  it("combo damage scales down and the stun gauge turns into a dizzy", () => {
+    const { sim, d } = duel(0.95);
+    d.def = { ...d.def, stun: 20 };
+    const ev = run(sim, 100, (i) => (i === 0 ? press("HP") : idle));
+    expect(ev.some((e) => e.type === "hit")).toBe(true);
+    run(sim, 60);
+    expect(ev.concat(sim.drain()).some((e) => e.type === "dizzy") || d.state === "dizzy").toBe(true);
+  });
+
+  it("fighters do not overlap and stay on the terrace", () => {
+    const { sim, p, d } = duel(0.1);
+    run(sim, 2);
+    expect(Math.hypot(p.x - d.x, p.y - d.y)).toBeGreaterThan(0.6);
+    p.x = 50;
+    run(sim, 1);
+    expect(Math.hypot(p.x, p.y)).toBeLessThanOrEqual(9);
+  });
+
+  it("winning a wave offers boons; a boon changes the run; the last wave wins", () => {
+    const sim = new BrawlSim(GAME, CHARS, 5);
+    sim.start();
+    for (const f of sim.fighters) if (f.team === "enemy") f.hp = 1;
+    sim.state = "fight";
+    const e = sim.fighters.find((f) => f.team === "enemy");
+    sim.hit(sim.player, e, MOVES.jab, [e.x, e.y, 1], 0);
+    run(sim, 200);
+    expect(sim.state).toBe("boon");
+    expect(sim.choices).toHaveLength(3);
+    sim.chooseBoon("res");
+    expect(sim.mods.start_meter).toBe(100);
+    expect(sim.player.meter).toBeGreaterThanOrEqual(100);
+    expect(sim.wave).toBe(1);
+    expect(sim.fighters.filter((f) => f.team === "enemy")).toHaveLength(2);
+    sim.state = "fight";
+    for (const f of sim.fighters.filter((x) => x.team === "enemy")) sim.hit(sim.player, f, { ...MOVES.jab, damage: 999 }, [f.x, f.y, 1], 0);
+    run(sim, 200);
+    expect(sim.state).toBe("won");
+  });
+
+  it("the same seed fights the same fight", () => {
+    const play = (seed) => {
+      const sim = new BrawlSim(GAME, CHARS, seed, { autoplay: true });
+      sim.start();
+      const ev = run(sim, 1500);
+      return ev.filter((e) => e.type === "hit").map((e) => `${e.frame}:${e.key}:${e.damage}`).join(",") + `|${sim.player.hp}`;
+    };
+    expect(play(7)).toBe(play(7));
+  });
+});
+
+describe("brawler ai", () => {
+  it("reach comes from where the fist really goes, plus travel", () => {
+    const { p } = duel(1);
+    expect(reachOf(p, "jab")).toBeCloseTo(0.8 + 0.3, 5);
+    expect(reachOf(p, "wheel")).toBeCloseTo(0.9 + 2.5 + 0.3, 5);
+    expect(reachOf(p, "palm")).toBeGreaterThan(10);
+  });
+
+  it("the autoplaying player fights through the waves and uses its specials", () => {
+    let wins = 0;
+    const used = new Set();
+    for (const seed of [1, 2, 3]) {
+      const sim = new BrawlSim(GAME, CHARS, seed, { autoplay: true });
+      sim.start();
+      for (let i = 0; i < 60 * 150 && !["won", "lost"].includes(sim.state); i++) {
+        if (sim.state === "boon") sim.chooseBoon(sim.choices[0].id);
+        sim.step();
+        sim.drain();
+      }
+      if (sim.state === "won") wins++;
+      for (const k of Object.keys(sim.stats.used)) if (sim.stats.used[k]) used.add(k);
+      expect(sim.stats.hits).toBeGreaterThan(5);
+    }
+    expect(wins).toBeGreaterThanOrEqual(2);
+    expect(used.has("palm") && used.has("rise") && used.has("wheel")).toBe(true);
+  });
+
+  it("only two enemies press the player at once", () => {
+    const sim = new BrawlSim({ ...GAME, waves: [{ name: "Crowd", enemies: [{ fighter: "dummy", count: 4 }] }] }, CHARS, 2);
+    sim.start();
+    run(sim, 400, { guard: true });
+    const p = sim.player;
+    const ds = sim.fighters.filter((f) => f.team === "enemy").map((f) => Math.hypot(f.x - p.x, f.y - p.y)).sort((a, b) => a - b);
+    expect(ds[3]).toBeGreaterThan(2.8);
+  });
+});

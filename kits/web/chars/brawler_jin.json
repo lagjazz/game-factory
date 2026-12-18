@@ -81,7 +81,11 @@
     },
     "palm_cast": {
       "fbx": "lib:anims/fighting_animset_pro/KB_Projectile_1.fbx",
-      "attack": true
+      "attack": true,
+      "limb": [
+        "lfist",
+        "rfist"
+      ]
     },
     "crane_rise": {
       "fbx": "lib:anims/fighting_animset_pro/KB_m_KickUppercut_R.fbx",
@@ -102,7 +106,8 @@
     },
     "tide_final": {
       "fbx": "lib:anims/fighting_animset_pro/KB_Superpunch.fbx",
-      "attack": true
+      "attack": true,
+      "limb": "rfist"
     },
     "throw": {
       "fbx": "lib:anims/fighting_animset_pro/KB_m_Backelbow_Uppercut_R.fbx",

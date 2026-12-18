@@ -1,0 +1,296 @@
+// Text and bars over the fight (kits/web/brawler): health with a falling damage trail, the three-bar meter, the boss
+// bar, small bars over thugs, the combo counter, round and VS banners, the super's name, K.O., boon cards, the move
+// list, an input display, and the title and end screens. Plain DOM.
+import "./style.css";
+import { METER_MAX } from "./rules.js";
+
+const ARROW = { 1: "↙", 2: "↓", 3: "↘", 4: "←", 5: "", 6: "→", 7: "↖", 8: "↑", 9: "↗" };
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+/** "236P" as the stick and button a person presses. */
+export function notation(input) {
+  if (!input) return "(follows)";
+  const m = /^(j\.)?(?:\[([46])\])?([1-9]*)(.+)$/.exec(input);
+  if (!m) return input;
+  const [, air, charge, motion, button] = m;
+  const stick = charge ? `[${ARROW[charge]}]${ARROW[6]}` : motion === "2" ? "crouch +" : [...motion].map((d) => ARROW[d]).join("");
+  return `${air ? "jump · " : ""}${stick} ${button.replace("P", "P").replace("+", " + ")}`.trim();
+}
+
+export class Hud {
+  constructor(root, game) {
+    this.root = root;
+    this.game = game;
+    document.title = game.title;
+    const p = game.fighters[game.player];
+    root.innerHTML = `
+      <div class="bw-me">
+        <div class="bw-name"><b>${esc(p.name)}</b><span>${esc(p.title ?? "")}</span></div>
+        <div class="bw-hp"><i class="trail" data-trail></i><i class="fill" data-hp></i></div>
+        <div class="bw-stun"><i data-stun></i></div>
+      </div>
+      <div class="bw-meter"><div class="bars" data-meter><i></i><i></i><i></i></div><b data-stock>0</b><span>SUPER</span></div>
+      <div class="bw-boss" data-boss hidden><div class="bw-name"><b data-bname></b><span data-btitle></span></div>
+        <div class="bw-hp big"><i class="trail" data-btrail></i><i class="fill" data-bhp></i></div></div>
+      <div class="bw-wave" data-wavebar></div>
+      <div class="bw-overs" data-overs></div>
+      <div class="bw-combo" data-combo><b data-hits></b><span>HITS</span><em data-cdmg></em></div>
+      <div class="bw-inputs" data-inputs></div>
+      <div class="bw-banner" data-banner></div>
+      <div class="bw-super" data-super><div class="band"><b data-sname></b><span data-scn></span></div></div>
+      <div class="bw-ko" data-ko>K.O.</div>
+      <div class="bw-hurt" data-hurt></div>
+      <div class="bw-boons" data-boons hidden></div>
+      <div class="bw-moves" data-moves hidden></div>
+      <div class="bw-screen" data-screen hidden></div>
+      <div class="bw-hint">U I punch · J K kick · Space jump · C crouch · L guard · Shift run · M moves</div>`;
+    this.q = (s) => root.querySelector(s);
+    this.trail = 1;
+    this.btrail = 1;
+    this.comboT = 0;
+    this.overs = new Map();
+    this.boss = null;
+    this.moves();
+    root.classList.add("bw-pre"); // nothing over the title but the title
+  }
+
+  /** The move list, from game.json: names, the stick and button, what it does. */
+  moves() {
+    const p = this.game.fighters[this.game.player];
+    const list = this.game.movesets[p.moves];
+    const group = (kind, title) => {
+      const rows = Object.values(list).filter((m) => m.kind === kind);
+      if (!rows.length) return "";
+      return `<h3>${title}</h3>${rows.map((m) => `<div class="row"><b>${esc(m.name)}</b><code>${esc(notation(m.input))}</code>
+        <span>${esc([m.guard, m.on_hit === "stun" ? "" : m.on_hit, m.meter ? `${m.meter / 100} bar` : "", m.projectile ? "projectile" : "", m.invuln ? "invincible start" : ""].filter(Boolean).join(" · "))}</span></div>`).join("")}`;
+    };
+    this.q("[data-moves]").innerHTML = `<div class="card"><h2>${esc(p.name)} · Move list</h2>
+      ${group("super", "Super arts")}${group("special", "Special moves")}${group("throw", "Throw")}${group("normal", "Normals")}
+      <p class="note">Motions are relative to where you face your target: → is toward it. ↓↘→ means sweep the stick from your side round to the foe.
+      A blow that lands can be cancelled into a special or a super. Hold away from the foe to guard; crouch to guard low; overheads must be guarded standing.</p>
+      <p class="go">M or click to close</p></div>`;
+    this.q("[data-moves]").onclick = () => this.toggleMoves(false);
+  }
+
+  toggleMoves(show) {
+    const m = this.q("[data-moves]");
+    m.hidden = show === undefined ? !m.hidden : !show;
+    return !m.hidden;
+  }
+
+  /** A sim event that needs a sign on the screen. */
+  event(e, sim, view) {
+    const p = sim.player;
+    if (e.type === "hit" && e.att === p && e.combo >= 2) {
+      this.q("[data-hits]").textContent = e.combo;
+      this.q("[data-cdmg]").textContent = e.o.comboDamage;
+      const c = this.q("[data-combo]");
+      c.classList.remove("pop");
+      void c.offsetWidth;
+      c.classList.add("pop", "on");
+      this.comboT = 1.6;
+    }
+    if (e.type === "hit" && e.counter && e.att === p) this.toast("COUNTER", view.toScreen(e.o.x, e.o.y, 2.1));
+    if (e.type === "hit" && e.o === p) {
+      const h = this.q("[data-hurt]");
+      h.classList.remove("on");
+      void h.offsetWidth;
+      h.classList.add("on");
+    }
+    if (e.type === "hit" && e.throw && e.att === p) this.toast("THROW", view.toScreen(e.o.x, e.o.y, 2.1));
+    if (e.type === "dizzy") this.toast("DIZZY", view.toScreen(e.f.x, e.f.y, 2.3));
+    if (e.type === "super") {
+      const s = this.q("[data-super]");
+      const [en, cn] = String(e.move.name ?? e.key).split(/\s+(?=[\u3400-\u9fff])/);
+      this.q("[data-sname]").textContent = en;
+      this.q("[data-scn]").textContent = cn ?? "";
+      s.classList.remove("on", "foe");
+      void s.offsetWidth;
+      s.classList.add("on");
+      if (e.f !== p) s.classList.add("foe");
+    }
+    if (e.type === "wave") this.wave(e);
+    if (e.type === "ko" && (e.last || e.o === p || e.o.def.boss)) {
+      const k = this.q("[data-ko]");
+      k.classList.remove("on");
+      void k.offsetWidth;
+      k.classList.add("on");
+    }
+  }
+
+  wave(e) {
+    const p = this.game.fighters[this.game.player];
+    const n = this.game.waves.length;
+    this.q("[data-wavebar]").textContent = `Trial ${e.wave + 1} / ${n}`;
+    const b = this.q("[data-banner]");
+    b.className = "bw-banner";
+    void b.offsetWidth;
+    if (e.boss) {
+      b.innerHTML = `<div class="vs"><div class="l"><b>${esc(p.name)}</b><span>${esc(p.title ?? "")}</span></div><em>VS</em>
+        <div class="r"><b>${esc(e.boss.name)}</b><span>${esc(e.boss.title ?? "")}</span></div></div>${e.name !== e.boss.title ? `<p class="small">${esc(e.name)}</p>` : ""}`;
+      b.classList.add("on", "boss");
+    } else {
+      b.innerHTML = `<small>Trial ${e.wave + 1}</small><b>${esc(e.name)}</b><p>FIGHT</p>`;
+      b.classList.add("on");
+    }
+  }
+
+  toast(text, at) {
+    if (!at) return;
+    const t = document.createElement("div");
+    t.className = "bw-toast";
+    t.textContent = text;
+    t.style.left = `${at.x}px`;
+    t.style.top = `${at.y}px`;
+    this.root.append(t);
+    setTimeout(() => t.remove(), 900);
+  }
+
+  /** Every frame: bars follow the fighters' numbers. */
+  update(sim, view, dt) {
+    const p = sim.player;
+    const hp = p.hp / p.hpMax;
+    this.trail = Math.max(hp, this.trail - dt * (this.trail - hp > 0.002 && p.state !== "hitstun" ? 0.35 : 0));
+    this.q("[data-hp]").style.width = `${hp * 100}%`;
+    this.q("[data-trail]").style.width = `${this.trail * 100}%`;
+    this.q("[data-hp]").classList.toggle("low", hp < 0.3);
+    this.q("[data-stun]").style.width = `${Math.min(1, p.stun / (p.def.stun ?? 100)) * 100}%`;
+    const bars = this.q("[data-meter]").children;
+    for (let i = 0; i < 3; i++) {
+      const v = Math.max(0, Math.min(1, (p.meter - i * 100) / 100));
+      bars[i].style.setProperty("--v", v);
+      bars[i].classList.toggle("full", v >= 1);
+    }
+    this.q("[data-stock]").textContent = Math.floor(p.meter / 100);
+    this.q(".bw-meter").classList.toggle("max", p.meter >= METER_MAX);
+    // the boss, or the one we fight, gets the big bar
+    const boss = sim.fighters.find((f) => f.team === "enemy" && f.def.boss);
+    const box = this.q("[data-boss]");
+    box.hidden = !boss;
+    if (boss) {
+      if (this.boss !== boss.id) {
+        this.boss = boss.id;
+        this.btrail = 1;
+        this.q("[data-bname]").textContent = boss.name;
+        this.q("[data-btitle]").textContent = boss.def.title ?? "";
+      }
+      const bh = boss.hp / boss.hpMax;
+      this.btrail = Math.max(bh, this.btrail - dt * (["hitstun", "launched"].includes(boss.state) ? 0 : 0.35));
+      this.q("[data-bhp]").style.width = `${bh * 100}%`;
+      this.q("[data-btrail]").style.width = `${this.btrail * 100}%`;
+    }
+    this.overHeads(sim, view);
+    this.comboT -= dt;
+    if (this.comboT <= 0) this.q("[data-combo]").classList.remove("on");
+    this.inputs(p);
+  }
+
+  overHeads(sim, view) {
+    const layer = this.q("[data-overs]");
+    const seen = new Set();
+    for (const f of sim.fighters) {
+      if (f.team === "player" || f.def.boss || f.state === "ko") continue;
+      const at = view.toScreen(f.x, f.y, f.z + f.height + 0.35);
+      if (!at) continue;
+      seen.add(f.id);
+      let b = this.overs.get(f.id);
+      if (!b) {
+        b = document.createElement("div");
+        b.className = "bw-over";
+        b.innerHTML = `<span>${esc(f.name)}</span><div><i></i></div>`;
+        layer.append(b);
+        this.overs.set(f.id, b);
+      }
+      b.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
+      b.querySelector("i").style.width = `${(f.hp / f.hpMax) * 100}%`;
+      b.classList.toggle("target", sim.player.target === f.id);
+    }
+    for (const [id, b] of this.overs)
+      if (!seen.has(id)) {
+        b.remove();
+        this.overs.delete(id);
+      }
+  }
+
+  /** The last few things the hands did, as arrows and buttons: a training-mode strip. */
+  inputs(p) {
+    const fr = p.input.frames;
+    const out = [];
+    let last = null;
+    for (let i = fr.length - 1; i >= 0 && out.length < 10; i--) {
+      const f = fr[i];
+      const btn = [...f.pressed].join("+");
+      const key = `${f.d}${btn}`;
+      if (key === last && !btn) continue;
+      last = key;
+      if (f.d === 5 && !btn) continue;
+      out.push(`<span>${ARROW[f.d] ?? ""}${btn ? `<b>${btn}</b>` : ""}</span>`);
+    }
+    const html = out.join("");
+    if (html !== this.lastInputs) this.q("[data-inputs]").innerHTML = this.lastInputs = html;
+  }
+
+  /** Three boon cards; resolves with the chosen id (click, or keys 1–3). */
+  boons(choices, taken) {
+    const box = this.q("[data-boons]");
+    box.hidden = false;
+    box.innerHTML = `<h2>Choose a boon <small>keeps for the rest of the trial</small></h2><div class="cards">${choices.map((b, i) => `
+      <button class="card" data-pick="${esc(b.id)}"><kbd>${i + 1}</kbd><b>${esc(b.name)}</b><p>${esc(b.text)}</p></button>`).join("")}</div>
+      ${taken.length ? `<p class="have">Taken: ${taken.map((id) => esc(this.game.boons.find((b) => b.id === id)?.name ?? id)).join(" · ")}</p>` : ""}`;
+    return new Promise((done) => {
+      this.pick = (i) => {
+        if (choices[i]) finish(choices[i].id);
+      };
+      const finish = (id) => {
+        box.hidden = true;
+        this.pick = null;
+        done(id);
+      };
+      box.querySelectorAll("[data-pick]").forEach((el) => (el.onclick = () => finish(el.dataset.pick)));
+    });
+  }
+
+  /** A full screen: the title, a result. Resolves on a click or a key. */
+  screen(html, cls = "") {
+    const s = this.q("[data-screen]");
+    s.className = `bw-screen ${cls}`;
+    s.innerHTML = html;
+    s.hidden = false;
+    return new Promise((done) => {
+      const go = (e) => {
+        if (e.type === "keydown" && !["Enter", "Space"].includes(e.code)) return;
+        if (e.target.closest?.("[data-nogo]")) return;
+        removeEventListener("keydown", go);
+        s.removeEventListener("click", go);
+        s.hidden = true;
+        done();
+      };
+      setTimeout(() => {
+        addEventListener("keydown", go);
+        s.addEventListener("click", go);
+      }, 300);
+    });
+  }
+
+  title() {
+    const g = this.game;
+    const p = g.fighters[g.player];
+    const list = g.movesets[p.moves];
+    const star = Object.values(list).filter((m) => m.kind === "special" || m.kind === "super")
+      .map((m) => `<li><b>${esc(m.name)}</b><code>${esc(notation(m.input))}</code></li>`).join("");
+    const [en, cn] = g.title.split(/\s+(?=[\u3400-\u9fff])/);
+    return this.screen(`<div class="title-card">
+      <h1>${esc(en)}<em>${esc(cn ?? "")}</em></h1>
+      <p class="sub">${esc(g.subtitle ?? "")}</p>
+      <div class="cols">
+        <div><h3>Controls</h3><ul class="keys">
+          <li><kbd>W A S D</kbd> move — the stick turns with your target: → is toward the foe</li>
+          <li><kbd>U</kbd> <kbd>I</kbd> light / heavy punch · <kbd>J</kbd> <kbd>K</kbd> light / heavy kick</li>
+          <li><kbd>C</kbd> crouch · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · tap twice: dash</li>
+          <li><kbd>L</kbd> or hold away from the foe: guard · <kbd>Tab</kbd> next target</li>
+          <li><kbd>M</kbd> full move list · <kbd>Esc</kbd> pause · gamepad works too</li></ul></div>
+        <div><h3>${esc(p.name)} — signature moves</h3><ul class="star">${star}</ul></div>
+      </div>
+      <p class="go">Click or press Enter to begin the trial</p></div>`, "title").then(() => this.root.classList.remove("bw-pre"));
+  }
+}

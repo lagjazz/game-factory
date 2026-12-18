@@ -87,11 +87,14 @@ def _node(project: Path, part: str, args: list[str], timeout: int = 900) -> dict
     return json.loads(lines[-1])
 
 
+CHECKS = {"td": "td/check.mjs", "shooter": "shooter/check.mjs", "fps": "fps/check.mjs", "brawler": "brawler/check.mjs"}  # gate per kind
+
+
 def run_check(project: Path, shots: Path, quick: bool = False) -> dict:
     spec = project / "game.json"
     game = json.loads(spec.read_text(encoding="utf-8")) if spec.is_file() else {}
     kind = game.get("kind")
-    part = {"td": "td/check.mjs", "shooter": "shooter/check.mjs", "fps": "fps/check.mjs"}.get(kind, "check.mjs")
+    part = CHECKS.get(kind, "check.mjs")
     # a shooter's gate plays every level, and a long route's games last longer: 16 bot games of up to 250 s a fight,
     # about a tenth of that in real time on a 30-enemy route (Night Quarter took ~30 min for 6 fights)
     levels = [game, *game.get("levels", [])] if kind == "shooter" else [game]

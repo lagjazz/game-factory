@@ -1,0 +1,312 @@
+// Gate for a brawler: node check.mjs PROJECT SHOTS_DIR -> JSON on the last line ({ok, problems, ...}).
+// 1. Headless, with this game's own fighters (dist/assets): every move's input gives that move; scripted combos land
+//    (a normal cancelled into a special, a launcher into a juggle, a super into its finisher, a fireball, a throw);
+//    every blow's hitstop is its tier's; the computer-played hero wins at least half its runs, uses every special,
+//    never stalls; the same seed plays the same fight.
+// 2. Real Chrome: title, the fight, a super, a boss, the boon cards; no console errors; draw calls under budget.
+import { mkdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { CHROME, serve } from "../core/serve.mjs";
+import { BrawlSim } from "./sim.js";
+import { InputLog, ordered, wanted } from "./inputs.js";
+import { chooseBoon, reachOf } from "./ai.js";
+import { TIERS } from "./rules.js";
+
+const [project, shots] = process.argv.slice(2, 4).map((p) => resolve(p));
+mkdirSync(shots, { recursive: true });
+const dist = join(project, "dist/assets");
+const game = JSON.parse(readFileSync(join(dist, "game.json"), "utf-8"));
+const chars = {};
+for (const f of Object.values(game.fighters)) chars[f.char] ??= JSON.parse(readFileSync(join(dist, "chars", `${f.char}.json`), "utf-8"));
+const problems = [];
+const checks = {};
+const DRAWS = 200;
+const hero = game.fighters[game.player];
+const moves = game.movesets[hero.moves];
+
+// ---------- 1. headless ----------
+
+/** Every move of the hero: its written input, typed into a fresh log, asks for exactly that move. */
+function inputsResolve() {
+  const list = ordered(moves);
+  const bad = [];
+  for (const { key, move, input } of list) {
+    const log = new InputLog();
+    let f = 0;
+    const push = (d, pressed = []) => log.push(f++, d, pressed);
+    for (let i = 0; i < 6; i++) push(5);
+    if (input.charge) for (let i = 0; i < 40; i++) push(Number(input.charge));
+    const crouchNormal = move.kind === "normal" && input.motion === "2";
+    const digits = crouchNormal ? [] : [...input.motion].map(Number);
+    if (input.charge) digits.push(6);
+    const buttons = input.button === "P" ? ["HP"] : input.button === "K" ? ["HK"] : input.button.split("+");
+    digits.forEach((d, i) => push(d, i === digits.length - 1 ? buttons : []));
+    if (!digits.length) push(5, buttons);
+    const got = wanted(log, list, { air: input.air, crouch: crouchNormal, meter: 300, allowed: () => true });
+    if (got?.key !== key) bad.push(`${key} (${move.input}) -> ${got?.key ?? "nothing"}`);
+  }
+  if (bad.length) problems.push(`inputs that do not give their move: ${bad.join("; ")}`);
+  return { moves: list.length, bad };
+}
+
+const STICK = { 5: [0, 0], 6: [1, 0], 4: [-1, 0], 2: [0, -1], 8: [0, 1], 3: [0.7, -0.7], 1: [-0.7, -0.7], 9: [0.7, 0.7], 7: [-0.7, 0.7] };
+/** The controls that type an input for a hero facing +x: "236P" -> one step per digit, the button on the last. */
+function typed(input, { crouch = false } = {}) {
+  const m = /^(?:\[([46])\])?([1-9]*)(.+)$/.exec(input);
+  const button = m[3] === "P" ? ["HP"] : m[3] === "K" ? ["HK"] : m[3].split("+");
+  const out = [];
+  if (m[1]) for (let i = 0; i < 40; i++) out.push({ sx: -1, sy: 0 });
+  const digits = m[2] === "2" && crouch ? [] : [...m[2]].map(Number);
+  if (m[1]) digits.push(6);
+  for (const d of digits) out.push({ sx: STICK[d][0], sy: STICK[d][1] });
+  if (!out.length) out.push({});
+  out[out.length - 1] = { ...out[out.length - 1], pressed: button };
+  return out.map((c) => ({ ...c, crouch }));
+}
+
+/** The hero at the centre facing +x, one still sparring partner (the first thug) `gap` metres ahead. */
+function duel(gap) {
+  const sim = new BrawlSim(game, chars, 11);
+  sim.start();
+  sim.state = "fight";
+  sim.fighters = sim.fighters.filter((f) => f.team === "player" || f === sim.fighters.find((x) => x.team === "enemy"));
+  const p = sim.player;
+  const d = sim.fighters.find((f) => f.team === "enemy");
+  Object.assign(p, { x: 0, y: 0, yaw: 0, target: d.id });
+  Object.assign(d, { x: gap, y: 0, yaw: Math.PI, hp: 5000, hpMax: 5000 });
+  d.def = { ...d.def, ai: { skill: 0, aggro: 0 }, stun: 9999 };
+  d.memory.plan = { range: gap };
+  d.memory.next = 1e9;
+  return { sim, p, d };
+}
+
+/** Play a script: [input, wait] pairs; wait "hit" holds the next input until the hero's blow lands (then 2 frames). */
+function play(sim, script, frames = 260) {
+  const hits = [];
+  let queue = [];
+  let k = 0;
+  let waitHit = false;
+  let landed = 0;
+  for (let i = 0; i < frames; i++) {
+    if (!queue.length && !waitHit && k < script.length) {
+      const [input, wait, opts] = script[k++];
+      queue = [...typed(input, opts), ...(wait === "hit" ? [] : Array(wait).fill({}))];
+      waitHit = wait === "hit";
+      landed = hits.length;
+    }
+    const c = queue.shift() ?? {};
+    if (waitHit && !queue.length && hits.length > landed) {
+      waitHit = false;
+      queue = [{}, {}];
+    }
+    sim.step(c);
+    for (const e of sim.drain()) if (e.type === "hit" && e.att === sim.player) hits.push(e);
+  }
+  return hits;
+}
+
+const keyOf = (pred) => Object.keys(moves).find((k) => pred(moves[k], k));
+
+function combos() {
+  const out = {};
+  const p0 = duel(1).p;
+  const want = (name, ok, detail) => {
+    out[name] = { ok, ...detail };
+    if (!ok) problems.push(`combo "${name}" did not land: ${JSON.stringify(detail)}`);
+  };
+  // a normal that cancels into a special
+  const normal = keyOf((m) => m.kind === "normal" && !m.input.startsWith("2") && !m.input.startsWith("j.") && m.tier === "medium" && (m.cancel ?? []).includes("special"));
+  const special = keyOf((m) => m.kind === "special" && !m.projectile && m.on_hit === "knockdown") ?? keyOf((m) => m.kind === "special" && !m.projectile);
+  if (normal && special) {
+    const { sim } = duel(reachOf(p0, normal) - 0.45);
+    const hits = play(sim, [[moves[normal].input, "hit"], [moves[special].input, 0]]);
+    want("normal xx special", hits[0]?.key === normal && hits.some((h) => h.key === special && h.combo >= 2), { normal, special, got: hits.map((h) => h.key) });
+  }
+  // a launcher, then a rising special catching the falling foe
+  const launcher = keyOf((m) => m.kind === "normal" && m.on_hit === "launch");
+  const rising = keyOf((m) => m.kind === "special" && m.on_hit === "launch") ?? special;
+  if (launcher && rising) {
+    const { sim, d } = duel(reachOf(p0, launcher) - 0.4);
+    const hits = play(sim, [[moves[launcher].input.slice(1), "hit", { crouch: true }], [moves[rising].input, 0]]);
+    want("launcher, juggle", hits[0]?.key === launcher && hits.some((h) => h.key === rising && h.combo >= 2), { launcher, rising, got: hits.map((h) => h.key), juggle: d.juggle });
+  }
+  // a normal into the super, through to its finishing blow
+  const sup = keyOf((m) => m.kind === "super");
+  if (sup && normal) {
+    const { sim, p } = duel(reachOf(p0, normal) - 0.45);
+    p.meter = 100;
+    const hits = play(sim, [[moves[normal].input, "hit"], [moves[sup].input, 0]], 360);
+    const fin = moves[sup].then;
+    want("normal xx super", hits.some((h) => h.key === sup) && (!fin || hits.at(-1)?.key === fin), { super: sup, finisher: fin, got: hits.map((h) => h.key) });
+    out.superHits = hits.length;
+  }
+  // a fireball from across the floor
+  const shot = keyOf((m) => m.projectile);
+  if (shot) {
+    const { sim } = duel(6);
+    const hits = play(sim, [[moves[shot].input, 0]], 160);
+    want("fireball", hits.some((h) => h.key === shot && h.shot), { shot, got: hits.map((h) => h.key) });
+  }
+  const thr = keyOf((m) => m.kind === "throw");
+  if (thr) {
+    const { sim } = duel(0.75);
+    const hits = play(sim, [[moves[thr].input, 0]], 90);
+    want("throw", hits.some((h) => h.throw), { throw: thr, got: hits.map((h) => h.key) });
+  }
+  return out;
+}
+
+/** A whole run played by the computer: the record of what happened. */
+function botRun(seed, limit = 60 * 60 * 6) {
+  const sim = new BrawlSim(game, chars, seed, { autoplay: true });
+  sim.start();
+  let lastHit = 0;
+  let stall = 0;
+  const juice = [];
+  const trace = [];
+  for (let i = 0; i < limit && !["won", "lost"].includes(sim.state); i++) {
+    if (sim.state === "boon") sim.chooseBoon(chooseBoon(sim));
+    sim.step();
+    for (const e of sim.drain()) {
+      if (e.type === "hit") {
+        lastHit = sim.frame;
+        // contact = hitstop: the struck body's hitstop is set by the tier on the very step the blow lands
+        // (a knockout always stops like a finisher; a trade keeps the longer of the two stops)
+        const want = e.ko ? TIERS.crit_finisher.stop + 4 : TIERS[e.tier].stop + (e.counter ? 2 : 0);
+        if (e.o.hitstop < want || e.o.flash <= 0) juice.push(`${e.key} ${e.tier}: hitstop ${e.o.hitstop} want ${want}, flash ${e.o.flash}`);
+        trace.push(`${e.frame}:${e.key}:${e.damage}`);
+      }
+    }
+    if (sim.state === "fight") stall = Math.max(stall, sim.frame - lastHit);
+    else lastHit = sim.frame;
+  }
+  return { seed, result: sim.state, wave: sim.wave + 1, seconds: Math.round(sim.frame / 60), hp: sim.player.hp, stall: Math.round(stall / 60),
+    used: Object.keys(sim.stats.used).filter((k) => sim.stats.used[k]), supers: sim.stats.supers, maxCombo: sim.stats.maxCombo, juice, trace: trace.join(",") };
+}
+
+function headless() {
+  checks.inputs = inputsResolve();
+  checks.combos = combos();
+  const runs = [1, 2, 3, 4, 5, 6].map((s) => botRun(s));
+  const wins = runs.filter((r) => r.result === "won").length;
+  checks.bot = runs.map(({ trace, juice, ...r }) => ({ ...r, juiceProblems: juice.length }));
+  if (wins < runs.length / 2) problems.push(`the computer-played hero won ${wins}/${runs.length} runs (needs half)`);
+  for (const r of runs) {
+    if (!["won", "lost"].includes(r.result)) problems.push(`seed ${r.seed}: the run never ended (${r.result} at trial ${r.wave})`);
+    if (r.stall > 40) problems.push(`seed ${r.seed}: ${r.stall} s without a blow landing`);
+    if (r.juice.length) problems.push(`seed ${r.seed}: hitstop not the tier's: ${r.juice.slice(0, 3).join("; ")}`);
+  }
+  const used = new Set(runs.flatMap((r) => r.used));
+  const specials = Object.keys(moves).filter((k) => moves[k].kind === "special");
+  const unused = specials.filter((k) => !used.has(k));
+  if (unused.length) problems.push(`specials the hero never used in ${runs.length} runs: ${unused.join(", ")}`);
+  if (!runs.some((r) => r.supers > 0)) problems.push("the hero never used a super");
+  checks.wins = `${wins}/${runs.length}`;
+  const again = botRun(1);
+  if (again.trace !== runs[0].trace) problems.push("the same seed did not play the same fight");
+}
+
+// ---------- 2. Chrome ----------
+
+async function browser() {
+  const { chromium } = await import("playwright");
+  const server = await serve(join(project, "dist"));
+  const url = `http://127.0.0.1:${server.address().port}/`;
+  const chrome = await chromium.launch({ args: CHROME });
+  const open = async (query) => {
+    const ctx = await chrome.newContext({ viewport: { width: 1440, height: 810 } });
+    const page = await ctx.newPage();
+    page.on("console", (m) => m.type() === "error" && problems.push(`console ${query}: ${m.text().slice(0, 300)}`));
+    page.on("pageerror", (e) => problems.push(`pageerror ${query}: ${String(e).slice(0, 300)}`));
+    page.on("response", (r) => r.status() >= 400 && problems.push(`${r.status()} ${new URL(r.url()).pathname}`));
+    await page.goto(url + query, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.__gf?.ready || window.__gf?.errors?.length, null, { timeout: 120000 })
+      .catch(() => problems.push(`timeout loading ${query || "the title"}`));
+    return { ctx, page };
+  };
+  const shot = (page, name) => page.screenshot({ path: join(shots, `${name}.png`) });
+  const until = (page, fn, arg, ms = 60000) => page.waitForFunction(fn, arg, { timeout: ms, polling: 50 }).then(() => true).catch(() => false);
+  try {
+    const a = await open("");
+    await a.page.waitForTimeout(1500);
+    await shot(a.page, "01_title");
+    checks.title = await a.page.evaluate(() => ({ errors: window.__gf.errors.length, title: !!document.querySelector(".bw-screen.title:not([hidden])") }));
+    if (!checks.title.title) problems.push("no title screen");
+    await a.page.keyboard.press("Enter");
+    await a.page.waitForTimeout(2600);
+    await shot(a.page, "02_round_banner");
+    await a.ctx.close();
+
+    const b = await open("?bot=1&seed=2");
+    await until(b.page, () => window.__gf.sim.state === "fight");
+    await until(b.page, () => (window.__gf.events.hit ?? 0) >= 3, null, 45000);
+    await b.page.waitForTimeout(400);
+    await shot(b.page, "03_fight");
+    const fight = await b.page.evaluate(() => {
+      const g = window.__gf;
+      return { draws: g.draws, frames: g.frames, hits: g.events.hit ?? 0, juice: g.juice.slice(-20), fighters: g.sim.fighters.length };
+    });
+    checks.fight = { draws: fight.draws, hits: fight.hits };
+    if (fight.draws > DRAWS) problems.push(`${fight.draws} draw calls in the fight (budget ${DRAWS})`);
+    for (const j of fight.juice) if (j.stop < j.want || j.flash <= 0) problems.push(`in Chrome a ${j.tier} blow had hitstop ${j.stop}, want ${j.want}`);
+    // a super: give the hero three bars and wait for one, then take the picture in its freeze
+    await b.page.evaluate(() => (window.__gf.sim.player.meter = 300));
+    const sup = await until(b.page, () => (window.__gf.events.super ?? 0) > 0, null, 60000);
+    if (sup) {
+      await b.page.waitForTimeout(120);
+      await shot(b.page, "04_super");
+      await until(b.page, () => window.__gf.sim.freeze === 0, null, 5000);
+      await b.page.waitForTimeout(450);
+      await shot(b.page, "05_super_blows");
+    } else problems.push("no super in Chrome within a minute with three bars");
+    await b.ctx.close();
+
+    const c = await open("?bot=1&seed=3&wave=3");
+    await until(c.page, () => window.__gf.sim.wave === 2 && window.__gf.sim.state === "intro", null, 20000);
+    await c.page.waitForTimeout(700);
+    await shot(c.page, "06_boss_vs");
+    await until(c.page, () => (window.__gf.events.hit ?? 0) >= 6, null, 60000);
+    await shot(c.page, "07_boss_fight");
+    checks.boss = await c.page.evaluate(() => ({ draws: window.__gf.draws, boss: window.__gf.sim.fighters.find((f) => f.def.boss)?.name }));
+    if (!checks.boss.boss) problems.push("trial 3 has no boss");
+    if (checks.boss.draws > DRAWS) problems.push(`${checks.boss.draws} draw calls in the boss fight (budget ${DRAWS})`);
+    await c.ctx.close();
+
+    // a person's run: finish trial 1 by hand and see the boon cards
+    const d = await open("?skip=1&seed=4");
+    await until(d.page, () => window.__gf.sim.state === "fight");
+    await d.page.evaluate(() => {
+      const s = window.__gf.sim;
+      for (const f of s.fighters) if (f.team === "enemy") s.hit(s.player, f, { damage: 9999, tier: "crit_finisher", on_hit: "knockdown" }, [f.x, f.y, 1.2], 0);
+    });
+    const cards = await until(d.page, () => !document.querySelector("[data-boons]").hidden, null, 15000);
+    if (!cards) problems.push("no boon cards after trial 1");
+    await d.page.waitForTimeout(300);
+    await shot(d.page, "08_boons");
+    await d.page.keyboard.press("Digit2");
+    const next = await until(d.page, () => window.__gf.sim.wave === 1, null, 5000);
+    if (!next) problems.push("choosing a boon did not start trial 2");
+    await d.page.keyboard.press("KeyM");
+    await d.page.waitForTimeout(300);
+    await shot(d.page, "09_movelist");
+    checks.errors = await d.page.evaluate(() => window.__gf.errors);
+    for (const e of checks.errors) problems.push(`gf error: ${e}`);
+    await d.ctx.close();
+
+    const r = await open("?bot=1&seed=5&reduced=1");
+    await until(r.page, () => (window.__gf.events.hit ?? 0) >= 2, null, 45000);
+    await shot(r.page, "10_reduced_motion");
+    await r.ctx.close();
+  } finally {
+    await chrome.close();
+    server.close();
+  }
+}
+
+try {
+  headless();
+  if (!process.argv.includes("quick")) await browser();
+} catch (e) {
+  problems.push(`check crashed: ${e.stack ?? e}`);
+}
+console.log(JSON.stringify({ ok: problems.length === 0, problems, checks, shots }));

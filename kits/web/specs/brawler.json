@@ -1,0 +1,1041 @@
+{
+  "kind": "brawler",
+  "title": "Cloudstep Terrace",
+  "subtitle": "云阶台 · a top-down fighting trial above the sea of clouds",
+  "chars": {
+    "brawler_jin": "kits/web/chars/brawler_jin.json",
+    "brawler_bram": "kits/web/chars/brawler_bram.json",
+    "brawler_kade": "kits/web/chars/brawler_kade.json",
+    "brawler_thug_b": "kits/web/chars/brawler_thug_b.json",
+    "brawler_thug_k": "kits/web/chars/brawler_thug_k.json"
+  },
+  "fighters": {
+    "jin": {
+      "char": "brawler_jin",
+      "name": "Jin Haro",
+      "title": "Tidecaller",
+      "hp": 1200,
+      "walk": 2.4,
+      "run": 5.6,
+      "stun": 130,
+      "moves": "jin",
+      "palette": "tide"
+    },
+    "lotus_a": {
+      "char": "brawler_thug_b",
+      "name": "Iron Lotus Enforcer",
+      "hp": 340,
+      "walk": 2.1,
+      "run": 4.6,
+      "stun": 70,
+      "moves": "thug",
+      "ai": {
+        "skill": 0.35,
+        "aggro": 0.6
+      },
+      "palette": "plain"
+    },
+    "lotus_b": {
+      "char": "brawler_thug_k",
+      "name": "Iron Lotus Breaker",
+      "hp": 380,
+      "walk": 2.1,
+      "run": 4.8,
+      "stun": 80,
+      "moves": "thug",
+      "ai": {
+        "skill": 0.45,
+        "aggro": 0.7
+      },
+      "tint": "#d8c8b8",
+      "palette": "plain"
+    },
+    "bram": {
+      "char": "brawler_bram",
+      "name": "Bram Kessler",
+      "title": "The Foundry Bull",
+      "hp": 1500,
+      "walk": 2.0,
+      "run": 4.8,
+      "stun": 160,
+      "moves": "bram",
+      "ai": {
+        "skill": 0.6,
+        "aggro": 0.75
+      },
+      "boss": true,
+      "palette": "molten"
+    },
+    "kade": {
+      "char": "brawler_kade",
+      "name": "Kade Varga",
+      "title": "The Scythe",
+      "hp": 1400,
+      "walk": 2.5,
+      "run": 5.8,
+      "stun": 140,
+      "moves": "kade",
+      "ai": {
+        "skill": 0.8,
+        "aggro": 0.65
+      },
+      "boss": true,
+      "palette": "ember"
+    }
+  },
+  "movesets": {
+    "jin": {
+      "jab": {
+        "clip": "jab",
+        "input": "LP",
+        "kind": "normal",
+        "damage": 30,
+        "tier": "light",
+        "guard": "high",
+        "on_hit": "stun",
+        "cancel": [
+          "normal",
+          "special",
+          "super"
+        ],
+        "name": "Driftwood Jab"
+      },
+      "hook": {
+        "clip": "hook",
+        "input": "HP",
+        "kind": "normal",
+        "damage": 75,
+        "tier": "medium",
+        "guard": "high",
+        "on_hit": "stun",
+        "cancel": [
+          "special",
+          "super"
+        ],
+        "name": "Breaker Hook"
+      },
+      "front_kick": {
+        "clip": "front_kick",
+        "input": "LK",
+        "kind": "normal",
+        "damage": 40,
+        "tier": "light",
+        "guard": "mid",
+        "on_hit": "stun",
+        "cancel": [
+          "special",
+          "super"
+        ],
+        "name": "Shore Kick"
+      },
+      "roundhouse": {
+        "clip": "roundhouse",
+        "input": "HK",
+        "kind": "normal",
+        "damage": 95,
+        "tier": "heavy",
+        "guard": "high",
+        "on_hit": "spin",
+        "push": 1.4,
+        "name": "Crest Roundhouse"
+      },
+      "low_jab": {
+        "clip": "low_jab",
+        "input": "2LP",
+        "kind": "normal",
+        "damage": 25,
+        "tier": "light",
+        "guard": "mid",
+        "on_hit": "stun",
+        "cancel": [
+          "normal",
+          "special",
+          "super"
+        ],
+        "name": "Reed Jab"
+      },
+      "low_upper": {
+        "clip": "low_upper",
+        "input": "2HP",
+        "kind": "normal",
+        "damage": 85,
+        "tier": "medium",
+        "guard": "mid",
+        "on_hit": "launch",
+        "cancel": [
+          "special",
+          "super"
+        ],
+        "name": "Undertow Uppercut"
+      },
+      "low_kick": {
+        "clip": "low_kick",
+        "input": "2LK",
+        "kind": "normal",
+        "damage": 30,
+        "tier": "light",
+        "guard": "low",
+        "on_hit": "stun",
+        "cancel": [
+          "special",
+          "super"
+        ],
+        "name": "Pebble Kick"
+      },
+      "sweep": {
+        "clip": "sweep",
+        "input": "2HK",
+        "kind": "normal",
+        "damage": 90,
+        "tier": "heavy",
+        "guard": "low",
+        "on_hit": "knockdown",
+        "name": "Riptide Sweep"
+      },
+      "jump_kick": {
+        "clip": "jump_kick",
+        "input": "j.HK",
+        "kind": "normal",
+        "damage": 80,
+        "tier": "medium",
+        "guard": "overhead",
+        "on_hit": "stun",
+        "name": "Falling Gull"
+      },
+      "tide_palm": {
+        "clip": "palm_cast",
+        "input": "236P",
+        "kind": "special",
+        "damage": 85,
+        "tier": "medium",
+        "guard": "mid",
+        "on_hit": "stun",
+        "meter_gain": 12,
+        "chip": 0.25,
+        "projectile": {
+          "speed": 9.0,
+          "range": 14,
+          "damage": 85,
+          "size": 0.38,
+          "look": "tide"
+        },
+        "name": "Tide Palm 潮掌"
+      },
+      "crane_rise": {
+        "clip": "crane_rise",
+        "input": "623P",
+        "kind": "special",
+        "damage": 120,
+        "tier": "heavy",
+        "guard": "mid",
+        "on_hit": "launch",
+        "invuln": [
+          0,
+          0.3
+        ],
+        "rise": 1.5,
+        "chip": 0.25,
+        "name": "Rising Crane 鹤升",
+        "travel": 0.8
+      },
+      "gale_wheel": {
+        "clip": "gale_wheel",
+        "input": "214K",
+        "kind": "special",
+        "damage": 110,
+        "tier": "heavy",
+        "guard": "high",
+        "on_hit": "knockdown",
+        "travel": 3.2,
+        "chip": 0.25,
+        "name": "Gale Wheel 旋风轮"
+      },
+      "tide_rush": {
+        "clip": "tide_rush",
+        "input": "236236P",
+        "kind": "super",
+        "damage": 45,
+        "tier": "heavy",
+        "guard": "mid",
+        "on_hit": "stun",
+        "meter": 100,
+        "invuln": [
+          0,
+          0.35
+        ],
+        "travel": 1.8,
+        "then": "tide_final",
+        "chip": 0.3,
+        "name": "Hundred Tides 百潮"
+      },
+      "tide_final": {
+        "clip": "tide_final",
+        "kind": "follow",
+        "damage": 220,
+        "tier": "crit_finisher",
+        "guard": "mid",
+        "on_hit": "launch",
+        "travel": 0.8,
+        "name": "Hundred Tides — Breaking Wave"
+      },
+      "ebb_toss": {
+        "clip": "throw",
+        "input": "LP+LK",
+        "kind": "throw",
+        "damage": 130,
+        "tier": "heavy",
+        "guard": "unblockable",
+        "on_hit": "knockdown",
+        "name": "Ebb Toss"
+      }
+    },
+    "thug": {
+      "jab": {
+        "clip": "jab",
+        "input": "LP",
+        "kind": "normal",
+        "damage": 28,
+        "tier": "light",
+        "guard": "high",
+        "on_hit": "stun",
+        "cancel": [
+          "normal"
+        ]
+      },
+      "overhand": {
+        "clip": "overhand",
+        "input": "HP",
+        "kind": "normal",
+        "damage": 70,
+        "tier": "medium",
+        "guard": "high",
+        "on_hit": "stun"
+      },
+      "low_kick": {
+        "clip": "low_kick",
+        "input": "LK",
+        "kind": "normal",
+        "damage": 35,
+        "tier": "light",
+        "guard": "low",
+        "on_hit": "stun"
+      },
+      "mid_kick": {
+        "clip": "mid_kick",
+        "input": "HK",
+        "kind": "normal",
+        "damage": 80,
+        "tier": "heavy",
+        "guard": "mid",
+        "on_hit": "knockdown",
+        "push": 1.1
+      },
+      "sweep": {
+        "clip": "sweep",
+        "input": "2HK",
+        "kind": "normal",
+        "damage": 70,
+        "tier": "medium",
+        "guard": "low",
+        "on_hit": "knockdown"
+      },
+      "shoulder": {
+        "clip": "shoulder",
+        "input": "[4]6P",
+        "kind": "special",
+        "damage": 90,
+        "tier": "medium",
+        "guard": "mid",
+        "on_hit": "knockdown",
+        "travel": 3.0,
+        "chip": 0.2,
+        "name": "Lotus Charge"
+      },
+      "throw": {
+        "clip": "throw",
+        "input": "LP+LK",
+        "kind": "throw",
+        "damage": 90,
+        "tier": "medium",
+        "guard": "unblockable",
+        "on_hit": "knockdown"
+      }
+    },
+    "bram": {
+      "jab": {
+        "clip": "jab",
+        "input": "LP",
+        "kind": "normal",
+        "damage": 35,
+        "tier": "light",
+        "guard": "high",
+        "on_hit": "stun",
+        "cancel": [
+          "normal",
+          "special",
+          "super"
+        ]
+      },
+      "overhand": {
+        "clip": "overhand",
+        "input": "HP",
+        "kind": "normal",
+        "damage": 105,
+        "tier": "heavy",
+        "guard": "overhead",
+        "on_hit": "stun",
+        "name": "Foundry Hammer"
+      },
+      "knee": {
+        "clip": "knee",
+        "input": "LK",
+        "kind": "normal",
+        "damage": 55,
+        "tier": "medium",
+        "guard": "mid",
+        "on_hit": "stun",
+        "cancel": [
+          "special",
+          "super"
+        ]
+      },
+      "mid_kick": {
+        "clip": "mid_kick",
+        "input": "HK",
+        "kind": "normal",
+        "damage": 100,
+        "tier": "heavy",
+        "guard": "mid",
+        "on_hit": "knockdown",
+        "push": 1.3
+      },
+      "low_jab": {
+        "clip": "low_jab",
+        "input": "2LP",
+        "kind": "normal",
+        "damage": 30,
+        "tier": "light",
+        "guard": "mid",
+        "on_hit": "stun",
+        "cancel": [
+          "special",
+          "super"
+        ]
+      },
+      "low_upper": {
+        "clip": "low_upper",
+        "input": "2HP",
+        "kind": "normal",
+        "damage": 95,
+        "tier": "medium",
+        "guard": "mid",
+        "on_hit": "launch",
+        "cancel": [
+          "special",
+          "super"
+        ]
+      },
+      "low_kick": {
+        "clip": "low_kick",
+        "input": "2LK",
+        "kind": "normal",
+        "damage": 35,
+        "tier": "light",
+        "guard": "low",
+        "on_hit": "stun"
+      },
+      "sweep": {
+        "clip": "sweep",
+        "input": "2HK",
+        "kind": "normal",
+        "damage": 100,
+        "tier": "heavy",
+        "guard": "low",
+        "on_hit": "knockdown"
+      },
+      "jump_kick": {
+        "clip": "jump_kick",
+        "input": "j.HK",
+        "kind": "normal",
+        "damage": 90,
+        "tier": "medium",
+        "guard": "overhead",
+        "on_hit": "stun"
+      },
+      "bull_rush": {
+        "clip": "bull_rush",
+        "input": "[4]6P",
+        "kind": "special",
+        "damage": 130,
+        "tier": "heavy",
+        "guard": "mid",
+        "on_hit": "knockdown",
+        "travel": 4.2,
+        "chip": 0.25,
+        "name": "Bull Rush 蛮牛冲"
+      },
+      "anvil": {
+        "clip": "anvil_grab",
+        "input": "63214P",
+        "kind": "throw",
+        "damage": 220,
+        "tier": "crit_finisher",
+        "guard": "unblockable",
+        "on_hit": "knockdown",
+        "reach": 1.3,
+        "name": "Anvil Drop 铁砧摔"
+      },
+      "collapse": {
+        "clip": "double_hooks",
+        "input": "236236P",
+        "kind": "super",
+        "damage": 80,
+        "tier": "heavy",
+        "guard": "mid",
+        "on_hit": "stun",
+        "meter": 100,
+        "invuln": [
+          0,
+          0.3
+        ],
+        "then": "collapse_end",
+        "name": "Foundry Collapse 熔炉崩"
+      },
+      "collapse_end": {
+        "clip": "collapse",
+        "kind": "follow",
+        "damage": 260,
+        "tier": "crit_finisher",
+        "guard": "mid",
+        "on_hit": "launch"
+      },
+      "throw": {
+        "clip": "throw",
+        "input": "LP+LK",
+        "kind": "throw",
+        "damage": 120,
+        "tier": "heavy",
+        "guard": "unblockable",
+        "on_hit": "knockdown"
+      }
+    },
+    "kade": {
+      "jab": {
+        "clip": "jab",
+        "input": "LP",
+        "kind": "normal",
+        "damage": 30,
+        "tier": "light",
+        "guard": "high",
+        "on_hit": "stun",
+        "cancel": [
+          "normal",
+          "special",
+          "super"
+        ]
+      },
+      "hook": {
+        "clip": "hook",
+        "input": "HP",
+        "kind": "normal",
+        "damage": 70,
+        "tier": "medium",
+        "guard": "high",
+        "on_hit": "stun",
+        "cancel": [
+          "special",
+          "super"
+        ]
+      },
+      "front_kick": {
+        "clip": "front_kick",
+        "input": "LK",
+        "kind": "normal",
+        "damage": 45,
+        "tier": "light",
+        "guard": "mid",
+        "on_hit": "stun",
+        "cancel": [
+          "special",
+          "super"
+        ]
+      },
+      "high_kick": {
+        "clip": "high_kick",
+        "input": "HK",
+        "kind": "normal",
+        "damage": 100,
+        "tier": "heavy",
+        "guard": "high",
+        "on_hit": "spin",
+        "push": 1.4
+      },
+      "low_jab": {
+        "clip": "low_jab",
+        "input": "2LP",
+        "kind": "normal",
+        "damage": 25,
+        "tier": "light",
+        "guard": "mid",
+        "on_hit": "stun",
+        "cancel": [
+          "special",
+          "super"
+        ]
+      },
+      "low_upper": {
+        "clip": "low_upper",
+        "input": "2HP",
+        "kind": "normal",
+        "damage": 85,
+        "tier": "medium",
+        "guard": "mid",
+        "on_hit": "launch",
+        "cancel": [
+          "special",
+          "super"
+        ]
+      },
+      "low_kick": {
+        "clip": "low_kick",
+        "input": "2LK",
+        "kind": "normal",
+        "damage": 32,
+        "tier": "light",
+        "guard": "low",
+        "on_hit": "stun",
+        "cancel": [
+          "special",
+          "super"
+        ]
+      },
+      "sweep": {
+        "clip": "sweep",
+        "input": "2HK",
+        "kind": "normal",
+        "damage": 90,
+        "tier": "heavy",
+        "guard": "low",
+        "on_hit": "knockdown"
+      },
+      "jump_kick": {
+        "clip": "jump_kick",
+        "input": "j.HK",
+        "kind": "normal",
+        "damage": 85,
+        "tier": "medium",
+        "guard": "overhead",
+        "on_hit": "stun"
+      },
+      "ember_lance": {
+        "clip": "ember_lance",
+        "input": "236P",
+        "kind": "special",
+        "damage": 80,
+        "tier": "medium",
+        "guard": "mid",
+        "on_hit": "stun",
+        "chip": 0.25,
+        "projectile": {
+          "speed": 11.0,
+          "range": 13,
+          "damage": 80,
+          "size": 0.32,
+          "look": "ember"
+        },
+        "name": "Ember Lance 烬枪"
+      },
+      "scythe_heel": {
+        "clip": "scythe_heel",
+        "input": "214K",
+        "kind": "special",
+        "damage": 115,
+        "tier": "heavy",
+        "guard": "overhead",
+        "on_hit": "knockdown",
+        "travel": 1.6,
+        "chip": 0.25,
+        "name": "Scythe Heel 镰踵"
+      },
+      "flash_knee": {
+        "clip": "flash_knee",
+        "input": "623K",
+        "kind": "special",
+        "damage": 110,
+        "tier": "heavy",
+        "guard": "mid",
+        "on_hit": "launch",
+        "invuln": [
+          0,
+          0.25
+        ],
+        "rise": 1.1,
+        "name": "Flash Knee 闪膝",
+        "travel": 0.7
+      },
+      "ripcord": {
+        "clip": "ripcord",
+        "input": "236K",
+        "kind": "special",
+        "damage": 95,
+        "tier": "medium",
+        "guard": "mid",
+        "on_hit": "stun",
+        "travel": 2.2,
+        "chip": 0.2,
+        "name": "Ripcord 裂索踢"
+      },
+      "reaper": {
+        "clip": "reaper_wheel",
+        "input": "236236K",
+        "kind": "super",
+        "damage": 110,
+        "tier": "heavy",
+        "guard": "high",
+        "on_hit": "spin",
+        "meter": 100,
+        "invuln": [
+          0,
+          0.3
+        ],
+        "travel": 2.0,
+        "then": "reaper_end",
+        "name": "Reaper's Wheel 死神轮"
+      },
+      "reaper_end": {
+        "clip": "reaper_final",
+        "kind": "follow",
+        "damage": 240,
+        "tier": "crit_finisher",
+        "guard": "mid",
+        "on_hit": "launch"
+      },
+      "throw": {
+        "clip": "throw",
+        "input": "LP+LK",
+        "kind": "throw",
+        "damage": 120,
+        "tier": "heavy",
+        "guard": "unblockable",
+        "on_hit": "knockdown"
+      }
+    }
+  },
+  "player": "jin",
+  "recover": 0.35,
+  "arena": {
+    "lighting": "golden",
+    "floor": "medieval_blocks_05",
+    "ground": "rocky_terrain_02",
+    "radius": 9,
+    "cliff": 32,
+    "clouds": [
+      "lib:textures/zjj_cloud_sea.webp",
+      "lib:textures/zjj_cloud_puff_a.webp",
+      "lib:textures/zjj_cloud_puff_b.webp"
+    ],
+    "props": [
+      {
+        "model": "lib:props/zjj_temple_01a.glb",
+        "at": [
+          0,
+          16.5,
+          0
+        ],
+        "scale": 1.0
+      },
+      {
+        "model": "lib:props/zjj_building_02.glb",
+        "at": [
+          -13.5,
+          5,
+          0
+        ],
+        "yaw": 25,
+        "scale": 0.95
+      },
+      {
+        "model": "lib:props/zjj_stonelamp_01.glb",
+        "at": [
+          8.79,
+          4.1,
+          0
+        ],
+        "scale": 1.0
+      },
+      {
+        "model": "lib:props/zjj_stonelamp_01.glb",
+        "at": [
+          4.1,
+          8.79,
+          0
+        ],
+        "scale": 1.0
+      },
+      {
+        "model": "lib:props/zjj_stonelamp_01.glb",
+        "at": [
+          -4.1,
+          8.79,
+          0
+        ],
+        "scale": 1.0
+      },
+      {
+        "model": "lib:props/zjj_stonelamp_01.glb",
+        "at": [
+          -8.79,
+          4.1,
+          0
+        ],
+        "scale": 1.0
+      },
+      {
+        "model": "lib:props/zjj_stonelamp_01.glb",
+        "at": [
+          -8.79,
+          -4.1,
+          0
+        ],
+        "scale": 1.0
+      },
+      {
+        "model": "lib:props/zjj_stonelamp_01.glb",
+        "at": [
+          8.79,
+          -4.1,
+          0
+        ],
+        "scale": 1.0
+      },
+      {
+        "model": "lib:props/zjj_pine_tree_02.glb",
+        "at": [
+          13.5,
+          12,
+          0
+        ],
+        "yaw": 40,
+        "scale": 0.9
+      },
+      {
+        "model": "lib:props/zjj_pine_tree_04.glb",
+        "at": [
+          -15.5,
+          13.5,
+          0
+        ],
+        "yaw": 200,
+        "scale": 0.85
+      },
+      {
+        "model": "lib:props/zjj_pine_tree_06.glb",
+        "at": [
+          12.5,
+          -7.5,
+          -0.2
+        ],
+        "yaw": 120,
+        "scale": 1.1
+      },
+      {
+        "model": "lib:props/zjj_redleaves_01.glb",
+        "at": [
+          -12.0,
+          -4.0,
+          0
+        ],
+        "yaw": 10,
+        "scale": 1.0
+      },
+      {
+        "model": "lib:props/zjj_quercusphillyraeoides_tree_01.glb",
+        "at": [
+          7.5,
+          13.5,
+          0
+        ],
+        "scale": 1.2
+      },
+      {
+        "model": "lib:props/zjj_small_stone_02.glb",
+        "at": [
+          -13.5,
+          -10,
+          -0.6
+        ],
+        "yaw": 70,
+        "scale": 1.0
+      },
+      {
+        "model": "lib:props/zjj_small_stone_03.glb",
+        "at": [
+          15.5,
+          2.5,
+          -0.4
+        ],
+        "yaw": 15,
+        "scale": 1.0
+      },
+      {
+        "model": "lib:props/zjj_rock_ladder_01a.glb",
+        "at": [
+          13.5,
+          -11,
+          -0.5
+        ],
+        "yaw": 200,
+        "scale": 1.2
+      },
+      {
+        "model": "lib:props/zjj_pampasgrass_01.glb",
+        "at": [
+          12.0,
+          -2.5,
+          0
+        ],
+        "scale": 0.8
+      },
+      {
+        "model": "lib:props/zjj_pampasgrass_01.glb",
+        "at": [
+          -12.5,
+          9.5,
+          0
+        ],
+        "yaw": 90,
+        "scale": 0.8
+      },
+      {
+        "model": "lib:props/zjj_big_stone_02.glb",
+        "at": [
+          26,
+          34,
+          -16
+        ],
+        "yaw": 30,
+        "scale": 2.2
+      },
+      {
+        "model": "lib:props/zjj_big_stone_01.glb",
+        "at": [
+          -34,
+          42,
+          -22
+        ],
+        "yaw": 160,
+        "scale": 2.0
+      },
+      {
+        "model": "lib:props/zjj_bigmountain_01.glb",
+        "at": [
+          -70,
+          110,
+          -60
+        ],
+        "yaw": 20,
+        "scale": 1.0
+      },
+      {
+        "model": "lib:props/zjj_big_mountain_02.glb",
+        "at": [
+          65,
+          100,
+          -62
+        ],
+        "yaw": 250,
+        "scale": 1.0
+      },
+      {
+        "model": "lib:props/zjj_big_stone_02.glb",
+        "at": [
+          -30,
+          -8,
+          -26
+        ],
+        "yaw": 80,
+        "scale": 2.4
+      },
+      {
+        "model": "lib:props/zjj_big_stone_01.glb",
+        "at": [
+          34,
+          -4,
+          -30
+        ],
+        "yaw": 10,
+        "scale": 2.0
+      }
+    ]
+  },
+  "waves": [
+    {
+      "name": "The Gate Toll",
+      "enemies": [
+        {
+          "fighter": "lotus_a",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "Iron Lotus",
+      "enemies": [
+        {
+          "fighter": "lotus_a",
+          "count": 1
+        },
+        {
+          "fighter": "lotus_b",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "name": "The Foundry Bull",
+      "boss": "bram"
+    },
+    {
+      "name": "Kade Varga, the Scythe",
+      "boss": "kade"
+    }
+  ],
+  "boons": [
+    {
+      "id": "iron_knuckles",
+      "name": "Iron Knuckles",
+      "text": "+15% damage with punches",
+      "punch_damage": 0.15
+    },
+    {
+      "id": "tide_reservoir",
+      "name": "Tide Reservoir",
+      "text": "Start each fight with one bar of meter",
+      "start_meter": 100
+    },
+    {
+      "id": "second_wind",
+      "name": "Second Wind",
+      "text": "Recover 35% of your health now",
+      "heal": 0.35
+    },
+    {
+      "id": "crane_feather",
+      "name": "Crane Feather",
+      "text": "Specials cost no recovery on hit: cancel them into your super",
+      "special_cancel": true
+    },
+    {
+      "id": "stone_skin",
+      "name": "Stone Skin",
+      "text": "Take 15% less damage; chip damage cannot finish you",
+      "armor": 0.15
+    },
+    {
+      "id": "riptide_step",
+      "name": "Riptide Step",
+      "text": "Dashes go 30% further and are invulnerable",
+      "dash": 0.3
+    }
+  ]
+}

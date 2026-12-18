@@ -1,0 +1,182 @@
+"""The top-down fighting game kind ("kind": "brawler"): spec checks, move checks against baked clips, arena packing."""
+import copy
+import json
+from pathlib import Path
+
+import pytest
+
+from factory.config import REPO_ROOT
+from factory.pipelines import web_brawler as wb
+
+
+def _move(clip, inp, kind="normal", **kw):
+    return {"clip": clip, "input": inp, "kind": kind, "damage": 50, "tier": "light", "guard": "mid", "on_hit": "stun", **kw}
+
+
+def _game() -> dict:
+    hero = {
+        "jab": _move("jab", "LP"),
+        "palm": _move("palm_cast", "236P", "special", projectile={"speed": 9, "range": 12, "damage": 60, "size": 0.35}),
+        "rush": _move("tide_rush", "236236P", "super", meter=100, tier="crit_finisher"),
+        "throw": _move("throw", "LP+LK", "throw", guard="unblockable", on_hit="knockdown"),
+    }
+    return {
+        "kind": "brawler",
+        "title": "Cloudstep Terrace",
+        "chars": {"hero": "chars/hero.json", "thug": "chars/thug.json"},
+        "fighters": {
+            "jin": {"char": "hero", "name": "Jin", "hp": 1000, "walk": 2.2, "run": 5.0, "moves": "hero"},
+            "thug": {"char": "thug", "name": "Enforcer", "hp": 400, "walk": 2.0, "run": 4.5, "moves": "thug", "ai": {"skill": 0.4}},
+        },
+        "movesets": {"hero": hero, "thug": {"jab": _move("jab", "LP")}},
+        "player": "jin",
+        "arena": {"lighting": "golden", "floor": "medieval_blocks_05", "radius": 9, "props": []},
+        "waves": [{"name": "Gate", "enemies": [{"fighter": "thug", "count": 2}]}, {"name": "Rival", "boss": "thug"}],
+    }
+
+
+def test_a_good_spec_passes():
+    wb.validate(_game())
+
+
+@pytest.mark.parametrize("path, value, words", [
+    (("player",), "nobody", "player"),
+    (("fighters", "jin", "char"), "ghost", "chars"),
+    (("fighters", "jin", "moves"), "none", "movesets"),
+    (("fighters", "jin", "hp"), 0, "hp"),
+    (("movesets", "hero", "jab", "tier"), "huge", "tier"),
+    (("movesets", "hero", "jab", "guard"), "sideways", "guard"),
+    (("movesets", "hero", "jab", "on_hit"), "explode", "on_hit"),
+    (("movesets", "hero", "jab", "input"), "LP+HK+Start", "input"),
+    (("movesets", "hero", "palm", "input"), "2486P", "input"),
+    (("movesets", "hero", "jab", "kind"), "magic", "kind"),
+    (("arena", "lighting"), "disco", "lighting"),
+    (("arena", "radius"), 2, "radius"),
+    (("waves",), [], "waves"),
+    (("fighters", "jin", "palette"), "neon", "palette"),
+    (("recover",), 1.5, "recover"),
+])
+def test_a_bad_value_is_named(path, value, words):
+    g = _game()
+    node = g
+    for k in path[:-1]:
+        node = node[k]
+    node[path[-1]] = value
+    with pytest.raises(wb.BrawlerSpecError, match=words):
+        wb.validate(g)
+
+
+def test_inputs_read_like_a_fighting_game():
+    assert wb.parse_input("236P") == {"air": False, "charge": None, "motion": "236", "button": "P"}
+    assert wb.parse_input("j.HK") == {"air": True, "charge": None, "motion": "", "button": "HK"}
+    assert wb.parse_input("[4]6HP") == {"air": False, "charge": "4", "motion": "6", "button": "HP"}
+    assert wb.parse_input("LP+LK")["button"] == "LP+LK"
+    with pytest.raises(wb.BrawlerSpecError):
+        wb.parse_input("999P")
+
+
+def test_the_player_needs_a_special_and_a_super():
+    g = _game()
+    del g["movesets"]["hero"]["rush"]
+    with pytest.raises(wb.BrawlerSpecError, match="super"):
+        wb.validate(g)
+    g = _game()
+    del g["movesets"]["hero"]["palm"]
+    with pytest.raises(wb.BrawlerSpecError, match="special"):
+        wb.validate(g)
+
+
+def test_a_super_costs_meter_and_two_moves_may_not_share_an_input():
+    g = _game()
+    del g["movesets"]["hero"]["rush"]["meter"]
+    with pytest.raises(wb.BrawlerSpecError, match="meter"):
+        wb.validate(g)
+    g = _game()
+    g["movesets"]["hero"]["jab2"] = _move("jab", "LP")
+    with pytest.raises(wb.BrawlerSpecError, match="same input"):
+        wb.validate(g)
+
+
+def test_a_wave_names_known_fighters():
+    g = _game()
+    g["waves"][0]["enemies"][0]["fighter"] = "ghost"
+    with pytest.raises(wb.BrawlerSpecError, match="ghost"):
+        wb.validate(g)
+    g = _game()
+    g["waves"][1]["boss"] = "ghost"
+    with pytest.raises(wb.BrawlerSpecError, match="ghost"):
+        wb.validate(g)
+
+
+def _baked():
+    hit = {"window": [0.1, 0.2], "limb": "lfist", "reach": 0.8, "low": 1.3}
+    hero = {"clips": {"jab": {"hits": [hit]}, "palm_cast": {"hits": [hit]}, "tide_rush": {"hits": [hit, hit, hit]},
+                      "throw": {"hits": [hit]}, "idle": {}}}
+    return {"hero": hero, "thug": {"clips": {"jab": {"hits": [hit]}}}}
+
+
+def test_every_move_plays_a_baked_attack_clip():
+    wb.check_moves(_game(), _baked())
+    baked = _baked()
+    del baked["hero"]["clips"]["tide_rush"]
+    with pytest.raises(wb.BrawlerSpecError, match="tide_rush"):
+        wb.check_moves(_game(), baked)
+    baked = _baked()
+    baked["hero"]["clips"]["jab"] = {}
+    with pytest.raises(wb.BrawlerSpecError, match="attack"):
+        wb.check_moves(_game(), baked)
+
+
+def test_arena_props_and_floor_are_packed(tmp_path, monkeypatch):
+    src = tmp_path / "lib/props/zjj_temple.glb"
+    src.parent.mkdir(parents=True)
+    src.write_bytes(b"GLB")
+    monkeypatch.setattr(wb, "_web_glb", lambda a, b: b.write_bytes(a.read_bytes()))
+    maps = {}
+    for k in ("diff", "nor", "arm"):
+        maps[k] = tmp_path / f"floor_{k}.jpg"
+        maps[k].write_bytes(b"JPG")
+    monkeypatch.setattr(wb, "_floor_maps", lambda fid: {"maps": {k: str(v) for k, v in maps.items()}, "size_m": 2.0})
+    monkeypatch.setattr(wb, "_texture", lambda s, out, size: ((out / (Path(s).stem + ".webp")).write_bytes(b"W"), Path(s).stem + ".webp")[1])
+    monkeypatch.setattr(wb, "_sky", lambda lighting, out: {"hdr": "sky.hdr", "background": "sky.webp"})
+    g = _game()
+    g["arena"]["props"] = [{"model": str(src), "at": [3, 4, 0], "yaw": 90, "scale": 1.2},
+                           {"model": str(src), "at": [-3, 4, 0]}]
+    arena = wb.pack_arena(g, tmp_path, tmp_path / "out")
+    assert arena["radius"] == 9 and arena["lighting"] == "golden"
+    assert arena["props"] == [{"glb": "zjj_temple.glb", "at": [3, 4, 0], "yaw": 90, "scale": 1.2},
+                              {"glb": "zjj_temple.glb", "at": [-3, 4, 0], "yaw": 0, "scale": 1.0}]
+    assert (tmp_path / "out/zjj_temple.glb").read_bytes() == b"GLB"
+    assert arena["floor"]["size_m"] == 2.0 and arena["floor"]["diff"].endswith(".webp")
+    g["arena"]["props"][0]["model"] = str(tmp_path / "nope.glb")
+    with pytest.raises(wb.BrawlerSpecError, match="nope.glb"):
+        wb.pack_arena(g, tmp_path, tmp_path / "out")
+
+
+def test_the_example_game_is_valid():
+    wb.validate(json.loads((REPO_ROOT / "kits/web/specs/brawler.json").read_text(encoding="utf-8")))
+
+
+def test_brawler_is_a_web_kind_with_its_own_gate():
+    from cli import web_commands
+    from factory.pipelines import web_game
+
+    assert "brawler" in web_game.KINDS
+    g = copy.deepcopy(_game())
+    web_game.validate(g)  # routed to web_brawler
+    assert web_commands.CHECKS["brawler"] == "brawler/check.mjs"
+    assert (REPO_ROOT / "kits/web/brawler/check.mjs").is_file() and (REPO_ROOT / "kits/web/brawler/main.js").is_file()
+
+
+def test_a_move_may_lead_into_a_follow_up():
+    g = _game()
+    g["movesets"]["hero"]["rush"]["then"] = "rush_end"
+    g["movesets"]["hero"]["rush_end"] = {k: v for k, v in _move("tide_final", "", "follow").items() if k != "input"}
+    wb.validate(g)
+    g["movesets"]["hero"]["rush"]["then"] = "nothing"
+    with pytest.raises(wb.BrawlerSpecError, match="then"):
+        wb.validate(g)
+    g = _game()
+    g["movesets"]["hero"]["lone"] = {k: v for k, v in _move("jab", "", "follow").items() if k != "input"}
+    with pytest.raises(wb.BrawlerSpecError, match="lone"):
+        wb.validate(g)  # nothing leads into it

@@ -1,0 +1,225 @@
+"""Checks and packs the game.json of a top-down fighting action RPG ("kind": "brawler"). Runtime: kits/web/brawler/.
+
+A fighter has a move list ("movesets") read like a fighting game's: four buttons (LP HP LK HK), motions in numpad
+notation relative to the fighter's facing (236 = quarter circle forward), charges ([4]6), air moves (j.), throws
+(LP+LK). Each move plays a baked clip of the fighter's character; its blows (window, limb, reach) come from the bake.
+"""
+from __future__ import annotations
+
+import re
+import shutil
+from pathlib import Path
+from typing import Any
+
+from factory.asset_lib import AssetLibError, resolve as resolve_ref
+from factory.workers.char_worker import _web_glb
+from factory.workers.polyhaven_worker import download_texture_set
+from factory.workers.web_env import SKIES, _sky, _texture
+
+SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what the runtime plays
+    "whiff": "slide_whoosh",
+    "light": "punch",
+    "medium": "punch",
+    "heavy": "war_flesh",
+    "crit": "gore_hit",
+    "block": "war_thump",
+    "throw": "body_fall",
+    "fall": "body_fall",
+    "step": "footstep_stone",
+    "projectile": "overdrive_on",
+    "super": "boss_braam",
+    "ko": "perfect_sting",
+    "lose": "leak_downer",
+    "shout": "war_shout",
+    "pain": "war_pain",
+    "click": "ui_click",
+}
+BUTTONS = ("LP", "HP", "LK", "HK", "P", "K", "LP+LK")
+MOTIONS = ("", "2", "4", "6", "236", "214", "623", "421", "41236", "63214", "236236", "214214")
+KINDS = ("normal", "special", "super", "throw", "follow")  # follow: no input, only a move's "then" leads to it
+TIERS = ("light", "medium", "heavy", "crit_finisher")  # docs/VFX_AND_COMBAT_JUICE_SPEC.md
+GUARDS = ("high", "mid", "low", "overhead", "unblockable")
+ON_HIT = ("stun", "knockdown", "launch", "spin", "crumple")
+FIGHTER_NUMBERS = ("hp", "walk", "run")
+INPUT_RE = re.compile(r"^(?P<air>j\.)?(?:\[(?P<charge>[46])\])?(?P<motion>[1-9]*)(?P<button>LP\+LK|LP|HP|LK|HK|P|K)$")
+
+
+class BrawlerSpecError(ValueError):
+    """game.json for a brawler is missing a field or has a wrong value."""
+
+
+def parse_input(text: str) -> dict[str, Any]:
+    """'236P' -> {air, charge, motion, button}. Raises BrawlerSpecError for anything the runtime cannot read."""
+    m = INPUT_RE.match(str(text))
+    if not m or m["motion"] not in MOTIONS:
+        raise BrawlerSpecError(f"input {text!r}: write [j.][[4]]<motion><button>, motion one of {', '.join(repr(x) for x in MOTIONS)}, "
+                               f"button one of {', '.join(BUTTONS)} (e.g. 236P, 623HP, [4]6K, j.HK, LP+LK)")
+    if m["charge"] and m["motion"] != "6":
+        raise BrawlerSpecError(f"input {text!r}: a charge is held back, then forward: [4]6P")
+    return {"air": bool(m["air"]), "charge": m["charge"], "motion": m["motion"], "button": m["button"]}
+
+
+def _positive(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0
+
+
+def _check_move(where: str, mv: Any) -> None:
+    if not isinstance(mv, dict):
+        raise BrawlerSpecError(f"{where} must be an object")
+    for key in ("clip", "kind", "damage", "tier", "guard", "on_hit", *(() if mv.get("kind") == "follow" else ("input",))):
+        if key not in mv:
+            raise BrawlerSpecError(f"{where} needs {key}")
+    if mv["kind"] != "follow":
+        try:
+            parse_input(mv["input"])
+        except BrawlerSpecError as exc:
+            raise BrawlerSpecError(f"{where}.{exc}") from exc
+    for key, allowed in (("kind", KINDS), ("tier", TIERS), ("guard", GUARDS), ("on_hit", ON_HIT)):
+        if mv[key] not in allowed:
+            raise BrawlerSpecError(f"{where}.{key} must be one of {', '.join(allowed)}")
+    if not _positive(mv["damage"]):
+        raise BrawlerSpecError(f"{where}.damage must be above 0")
+    if mv["kind"] == "super" and not _positive(mv.get("meter")):
+        raise BrawlerSpecError(f"{where}: a super costs meter (\"meter\": 100 is one bar)")
+    shot = mv.get("projectile")
+    if shot is not None and not all(_positive(shot.get(k)) for k in ("speed", "range", "damage", "size")):
+        raise BrawlerSpecError(f"{where}.projectile needs speed, range, damage and size above 0")
+
+
+def _check_moveset(name: str, moves: Any) -> None:
+    if not isinstance(moves, dict) or not moves:
+        raise BrawlerSpecError(f"movesets.{name} must list moves")
+    seen: dict[str, str] = {}
+    for key, mv in moves.items():
+        _check_move(f"movesets.{name}.{key}", mv)
+        if "then" in mv and mv["then"] not in moves:
+            raise BrawlerSpecError(f"movesets.{name}.{key}.then {mv['then']!r} is not a move of {name}")
+        if mv["kind"] == "follow":
+            continue
+        if mv["input"] in seen:
+            raise BrawlerSpecError(f"movesets.{name}: {seen[mv['input']]} and {key} have the same input {mv['input']}")
+        seen[mv["input"]] = key
+    led = {mv.get("then") for mv in moves.values()}
+    for key, mv in moves.items():
+        if mv["kind"] == "follow" and key not in led:
+            raise BrawlerSpecError(f"movesets.{name}.{key} is a follow-up that no move leads to (\"then\": \"{key}\")")
+
+
+PALETTES = ("tide", "molten", "ember", "plain")  # the colour of a fighter's sparks and trails (brawler/vfx.js)
+
+
+def _check_fighters(game: dict[str, Any]) -> None:
+    chars, sets = game.get("chars", {}), game.get("movesets", {})
+    for name, f in game["fighters"].items():
+        if f.get("char") not in chars:
+            raise BrawlerSpecError(f"fighters.{name}.char {f.get('char')!r} is not in chars")
+        if f.get("moves") not in sets:
+            raise BrawlerSpecError(f"fighters.{name}.moves {f.get('moves')!r} is not in movesets")
+        for key in FIGHTER_NUMBERS:
+            if not _positive(f.get(key)):
+                raise BrawlerSpecError(f"fighters.{name}.{key} must be above 0")
+        if "palette" in f and f["palette"] not in PALETTES:
+            raise BrawlerSpecError(f"fighters.{name}.palette must be one of {', '.join(PALETTES)}")
+    if game.get("player") not in game["fighters"]:
+        raise BrawlerSpecError(f"player {game.get('player')!r} is not in fighters")
+    kinds = {mv["kind"] for mv in sets[game["fighters"][game["player"]]["moves"]].values()}
+    for need in ("special", "super"):
+        if need not in kinds:
+            raise BrawlerSpecError(f"the player's moves need at least one {need}")
+
+
+def _check_arena(arena: Any) -> None:
+    if not isinstance(arena, dict):
+        raise BrawlerSpecError("arena must be an object")
+    if arena.get("lighting") not in SKIES:
+        raise BrawlerSpecError(f"arena.lighting must be one of {', '.join(SKIES)}")
+    if not isinstance(arena.get("radius"), (int, float)) or arena["radius"] < 4:
+        raise BrawlerSpecError("arena.radius (metres of fighting floor) must be 4 or more")
+    if not isinstance(arena.get("floor"), str):
+        raise BrawlerSpecError("arena.floor must be a Poly Haven texture id, e.g. medieval_blocks_05")
+    for i, p in enumerate(arena.get("props", [])):
+        if "model" not in p or len(p.get("at", [])) != 3:
+            raise BrawlerSpecError(f"arena.props[{i}] needs model and at [x, y, z]")
+
+
+def _check_waves(game: dict[str, Any]) -> None:
+    waves = game.get("waves")
+    if not isinstance(waves, list) or not waves:
+        raise BrawlerSpecError("waves must list at least one wave")
+    for i, w in enumerate(waves):
+        names = [e.get("fighter") for e in w.get("enemies", [])] + ([w["boss"]] if "boss" in w else [])
+        if not names:
+            raise BrawlerSpecError(f"waves[{i}] has no enemies and no boss")
+        for n in names:
+            if n not in game["fighters"]:
+                raise BrawlerSpecError(f"waves[{i}]: fighter {n!r} is not in fighters")
+
+
+def validate(game: dict[str, Any]) -> None:
+    for key in ("chars", "fighters", "movesets", "player", "arena", "waves"):
+        if key not in game:
+            raise BrawlerSpecError(f"game.json needs {key}")
+    for name, moves in game["movesets"].items():
+        _check_moveset(name, moves)
+    _check_fighters(game)
+    recover = game.get("recover", 0.35)
+    if not isinstance(recover, (int, float)) or not 0 <= recover <= 1:
+        raise BrawlerSpecError("recover (share of health back between trials) must be 0 to 1")
+    _check_arena(game["arena"])
+    _check_waves(game)
+
+
+def check_moves(game: dict[str, Any], baked: dict[str, Any]) -> None:
+    """After the bake: every move's clip is one of its character's attack clips (with blows found in it)."""
+    for name, f in game["fighters"].items():
+        clips = baked[f["char"]]["clips"]
+        for key, mv in game["movesets"][f["moves"]].items():
+            row = clips.get(mv["clip"])
+            if row is None:
+                raise BrawlerSpecError(f"movesets.{f['moves']}.{key}: {f['char']} has no clip {mv['clip']!r}")
+            if not row.get("hits"):
+                raise BrawlerSpecError(f"movesets.{f['moves']}.{key}: clip {mv['clip']!r} is not an attack (\"attack\": true in the character)")
+
+
+def _floor_maps(floor_id: str) -> dict[str, Any]:
+    return download_texture_set(floor_id, "2k")
+
+
+def _source(ref: str, project: Path) -> Path:
+    try:
+        return resolve_ref(ref, project)
+    except AssetLibError as exc:
+        raise BrawlerSpecError(str(exc)) from exc
+
+
+def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]:
+    """The fighting floor's sky, stone and props -> out; returns what the runtime reads (assets/arena/...)."""
+    arena = game["arena"]
+    out.mkdir(parents=True, exist_ok=True)
+    props = []
+    for i, p in enumerate(arena.get("props", [])):
+        src = _source(p["model"], project)
+        if not src.is_file():
+            raise BrawlerSpecError(f"arena.props[{i}].model: no such file {p['model']}")
+        dst, stamp = out / src.name, out / f".{src.stem}.from"
+        want = f"{src.resolve()} {src.stat().st_mtime_ns}"
+        if not dst.exists() or not stamp.exists() or stamp.read_text(encoding="utf-8") != want:
+            _web_glb(src, dst)
+            stamp.write_text(want, encoding="utf-8")
+        props.append({"glb": dst.name, "at": p["at"], "yaw": p.get("yaw", 0), "scale": p.get("scale", 1.0)})
+    floor = _floor_maps(arena["floor"])
+    maps = {k: _texture(floor["maps"][k], out, 1024) for k in ("diff", "nor", "arm")}
+    ground = None
+    if arena.get("ground"):  # the plateau around the fighting floor
+        g = _floor_maps(arena["ground"])
+        ground = {**{k: _texture(g["maps"][k], out, 1024) for k in ("diff", "nor", "arm")}, "size_m": g["size_m"]}
+    clouds = []
+    for i, ref in enumerate(arena.get("clouds", [])):
+        src = _source(ref, project)
+        if not src.is_file():
+            raise BrawlerSpecError(f"arena.clouds[{i}]: no such file {ref}")
+        shutil.copy2(src, out / f"cloud_{i}{src.suffix.lower()}")
+        clouds.append(f"cloud_{i}{src.suffix.lower()}")
+    return {"lighting": arena["lighting"], "radius": arena["radius"], "sky": _sky(arena["lighting"], out),
+            "floor": {**maps, "size_m": floor["size_m"]}, "ground": ground, "props": props, "clouds": clouds,
+            "cliff": arena.get("cliff", 30)}

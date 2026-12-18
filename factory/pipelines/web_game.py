@@ -1,4 +1,5 @@
-"""game.json -> a playable browser folder. Four kinds: 2d, 2.5d and 3d sword fights share one rule book; td is tower defence."""
+"""game.json -> a playable browser folder. 2d, 2.5d and 3d sword fights share one rule book; td is tower defence, shooter a
+top-down squad shooter, fps a first-person shooter, brawler a top-down fighting action RPG (each its own runtime)."""
 from __future__ import annotations
 
 import hashlib
@@ -11,7 +12,7 @@ from typing import Any
 
 from factory import asset_lib
 from factory.config import PATHS, REPO_ROOT
-from factory.pipelines import web_fps, web_shooter, web_td
+from factory.pipelines import web_brawler, web_fps, web_shooter, web_td
 from factory.workers import shooter_props
 from factory.workers.char_worker import SPRITE_PRESETS, bake_character
 from factory.workers.td_env import build_td_env
@@ -21,7 +22,7 @@ from factory.workers.web_art import build_art
 from factory.workers.web_env import build_env
 
 KIT = REPO_ROOT / "kits/web"
-KINDS = ("2d", "2.5d", "3d", "td", "shooter", "fps")
+KINDS = ("2d", "2.5d", "3d", "td", "shooter", "fps", "brawler")
 WEBKIT = PATHS.apps_root / "webkit"
 SOUNDS = ("swing", "hit", "hurt", "step", "fall", "dodge", "alert", "cry", "ambience", "music")
 DEFAULT_SOUNDS = {
@@ -113,6 +114,11 @@ def _check_arena(game: dict[str, Any]) -> None:
 
 
 def validate(game: dict[str, Any]) -> None:
+    if game.get("kind") == "brawler":
+        try:
+            return web_brawler.validate(game)
+        except web_brawler.BrawlerSpecError as exc:
+            raise GameSpecError(str(exc)) from exc
     if game.get("kind") == "fps":
         try:
             return web_fps.validate(game)
@@ -172,6 +178,12 @@ def _characters(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any
                 shutil.copy2(f, out / f.name)
             stamp.write_text(want, encoding="utf-8")
         baked[name] = json.loads((out / f"{name}.json").read_text(encoding="utf-8"))
+    if game["kind"] == "brawler":  # a move list per fighter, not attacks
+        try:
+            web_brawler.check_moves(game, baked)
+        except web_brawler.BrawlerSpecError as exc:
+            raise GameSpecError(str(exc)) from exc
+        return baked
     for name, f in game.get("fighters", {}).items():
         clips = baked[f["char"]]["clips"]
         for a in [*f["attacks"], *([f["heavy"]] if "heavy" in f else [])]:
@@ -215,7 +227,7 @@ def _sounds(table: dict[str, Any], out: Path) -> dict[str, list[str]]:
     lib = PATHS.sound_library
     out.mkdir(parents=True, exist_ok=True)
     done: dict[str, list[str]] = {}
-    for name in dict.fromkeys((*SOUNDS, *web_td.SOUNDS, *web_shooter.SOUNDS, *web_fps.SOUNDS)):  # every name some kind of game plays
+    for name in dict.fromkeys((*SOUNDS, *web_td.SOUNDS, *web_shooter.SOUNDS, *web_fps.SOUNDS, *web_brawler.SOUNDS)):  # every name some kind of game plays
         ref = table.get(name)
         if ref is None:
             continue
@@ -240,7 +252,7 @@ def sync_kit(project: Path) -> None:
     """Engine code always comes from the factory, so a fix there reaches every game."""
     src = project / "src"
     shutil.rmtree(src, ignore_errors=True)
-    for part in ("core", "flat2d", "three", "td", "shooter", "fps"):
+    for part in ("core", "flat2d", "three", "td", "shooter", "fps", "brawler"):
         shutil.copytree(KIT / part, src / part)
     shutil.copy2(KIT / "index.html", project / "index.html")
     shutil.copy2(KIT / "vite.config.js", project / "vite.config.js")
@@ -287,14 +299,22 @@ def build_game(project: Path) -> dict[str, Any]:
     tower_defence = game["kind"] == "td"
     shooter = game["kind"] == "shooter"
     fps = game["kind"] == "fps"
+    brawler = game["kind"] == "brawler"
     if (not tower_defence and not shooter and not fps) or ((shooter or fps) and game.get("chars")):
         _characters(game, project, assets / "chars")
     stock = _stock_sounds(
-        web_fps.SOUNDS if fps else web_td.SOUNDS if tower_defence else web_shooter.SOUNDS if shooter else DEFAULT_SOUNDS
+        web_brawler.SOUNDS if brawler else web_fps.SOUNDS if fps else web_td.SOUNDS if tower_defence
+        else web_shooter.SOUNDS if shooter else DEFAULT_SOUNDS
     )
     out = {**game, "sounds": _sounds({**stock, **game.get("sounds", {})}, assets / "sfx")}
     report: dict[str, Any] = {"kind": game["kind"]}
-    if fps:
+    if brawler:
+        try:
+            out["arena"] = web_brawler.pack_arena(game, project, assets / "arena")
+        except web_brawler.BrawlerSpecError as exc:
+            raise GameSpecError(str(exc)) from exc
+        report["arena_props"] = len(out["arena"]["props"])
+    elif fps:
         packed = web_fps.pack_fps_assets(game, project, assets)
         out["models"] = packed["models"]
         out["ui"] = packed["ui"]

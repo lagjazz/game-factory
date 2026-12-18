@@ -1,0 +1,249 @@
+// How a computer fighter fights (kits/web/brawler). Returns the same intent the player's hands give:
+// {sx, sy, run, crouch, jump, guard, dash, move}. Pure; random numbers come from the sim's seed.
+//
+// skill (0..1) sets how fast it reacts, how often it guards, punishes and cancels into specials;
+// aggro (0..1) how much it presses forward. Only two enemies at a time take a turn at the player
+// ("attack tokens"); the rest circle at a distance, so a crowd reads as a crowd, not a pile.
+import { METER_MAX, wrap } from "./rules.js";
+import { contactOf } from "./sim.js";
+
+const TOKENS = 2;
+const CIRCLE = 3.6; // metres the waiting enemies keep
+const THINK = 9; // frames between plans
+const SHOT_GAP = 150; // frames between one fighter's fireballs
+
+/** How far ahead a move reaches (metres, the fighter's size), from where its fist or foot really goes. */
+export function reachOf(f, key) {
+  f.memory.reach ??= {};
+  if (f.memory.reach[key] != null) return f.memory.reach[key];
+  const move = f.moves[key];
+  const row = f.char.clips[move.clip];
+  const r = move.projectile ? move.projectile.range * 0.8 : row?.hits?.length ? contactOf(row).reach * f.scale + (move.travel ?? 0) + 0.3 : 0.9;
+  f.memory.reach[key] = r;
+  return r;
+}
+
+const startupOf = (f, key) => f.char.clips[f.moves[key].clip]?.hits?.[0]?.window?.[0] ?? 0.2;
+
+function engaged(sim, f) {
+  if (f.team === "player") return true;
+  const p = sim.player;
+  const ranked = sim.fighters
+    .filter((o) => o.team === "enemy" && o.state !== "ko")
+    .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y) || a.id - b.id);
+  return ranked.indexOf(f) < TOKENS;
+}
+
+/** The moves it could start now, that reach the foe at distance d. */
+function choices(sim, f, d, filter) {
+  return Object.keys(f.moves).filter((k) => {
+    const m = f.moves[k];
+    if (m.kind === "follow" || /^j\./.test(m.input ?? "")) return false;
+    if (m.kind === "super" && f.meter < (m.meter ?? 100)) return false;
+    if (!rested(sim, f, k)) return false;
+    if (filter && !filter(m, k)) return false;
+    if (!sim.canStart(f, m, k)) return false;
+    return d <= reachOf(f, k) + 0.1;
+  });
+}
+
+/**
+ * A computer fighter does not throw the same special again and again: each special rests a while after use, and a
+ * charge move ([4]6P) needs the time a person would spend holding back for it.
+ */
+const REST = { special: 150, super: 60, throw: 90, normal: 0 };
+function rested(sim, f, k) {
+  const m = f.moves[k];
+  const used = f.memory.usedAt?.[k] ?? -1e9;
+  let rest = f.team === "player" ? (m.kind === "special" ? 40 : 0) : REST[m.kind] ?? 0;
+  if (/^\[[46]\]/.test(m.input ?? "")) rest = Math.max(rest, 240);
+  if (m.kind === "throw" && /\d/.test(m.input ?? "") && f.team !== "player") rest = Math.max(rest, 360); // a command grab is a rare threat
+  return sim.frame - used >= rest;
+}
+
+/** Note what it starts, for rested(). */
+export function started(f, key, frame) {
+  f.memory.usedAt ??= {};
+  f.memory.usedAt[key] = frame;
+}
+
+function pick(sim, f, keys, weight) {
+  if (!keys.length) return null;
+  const w = keys.map((k) => Math.max(0.01, weight(f.moves[k], k)));
+  let r = sim.rand() * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < keys.length; i++) if ((r -= w[i]) <= 0) return keys[i];
+  return keys.at(-1);
+}
+
+/** The intent for fighter f this step. */
+export function decide(sim, f) {
+  const ai = f.def.ai ?? { skill: 0.9, aggro: 0.7 };
+  const skill = f.team === "player" ? (sim.opts.skill ?? 0.9) : ai.skill ?? 0.5;
+  const aggro = f.team === "player" ? 0.8 : ai.aggro ?? 0.6;
+  const b = f.memory;
+  const o = sim.targetOf(f);
+  if (!o) return {};
+  const dx = o.x - f.x;
+  const dy = o.y - f.y;
+  const d = Math.hypot(dx, dy);
+  const toward = Math.atan2(dy, dx);
+  const it = { sx: 0, sy: 0 };
+
+  // ---- in a move: cancel a blow that landed into something bigger ----
+  if (f.state === "attack") {
+    if ((f.connected || f.blocked) && !b.cancelTried) {
+      b.cancelTried = true;
+      if (sim.rand() < skill * (f.connected ? 1 : 0.4)) {
+        const keys = choices(sim, f, d, (m) => m.kind === "special" || m.kind === "super" || (m.kind === "normal" && m.tier !== "light"));
+        it.move = pick(sim, f, keys, (m, k) => (m.kind === "super" ? 4 : m.kind === "special" ? 2 + unused(sim, f, k) : 1));
+      }
+    }
+    return it;
+  }
+  b.cancelTried = false;
+
+  // ---- react to what the foe does (after a reaction delay set by skill) ----
+  const late = Math.round(14 - skill * 11);
+  // any foe close and swinging, not only the one it faces
+  const swinger = sim.foes(f).find((x) => x.state === "attack" && x.mt >= late && Math.hypot(x.x - f.x, x.y - f.y) < reachOf(x, x.moveKey) + 0.6);
+  const threat = !!swinger;
+  const shot = sim.projectiles.find((p) => p.owner.team !== f.team && Math.hypot(p.x - f.x, p.y - f.y) < 5 &&
+    Math.cos(Math.atan2(f.y - p.y, f.x - p.x) - Math.atan2(p.vy, p.vx)) > 0.7);
+  if (o.state === "jump" && o.vz < 1.5 && d < 2.6 && !b.antiAir) {
+    b.antiAir = true;
+    if (sim.rand() < skill) {
+      const keys = choices(sim, f, d, (m) => m.on_hit === "launch" || !!m.invuln);
+      if (keys.length) return { ...it, move: pick(sim, f, keys, () => 1) };
+    }
+  }
+  if (o.state !== "jump") b.antiAir = false;
+  if ((threat || shot) && !b.guardRoll) b.guardRoll = { guard: sim.rand() < skill * 0.9, jump: !!shot && sim.rand() < skill * 0.3 };
+  if (!threat && !shot) b.guardRoll = null;
+  if (b.guardRoll) {
+    if (b.guardRoll.jump && sim.canStart(f, { kind: "x" }, "") && f.state !== "jump") {
+      const a = Math.atan2(o.y - f.y, o.x - f.x);
+      return { ...it, sx: Math.cos(a), sy: Math.sin(a), jump: true };
+    }
+    if (b.guardRoll.guard) {
+      const m = threat ? swinger.move : shot?.move;
+      return { ...it, guard: true, crouch: m?.guard === "low" || (m?.guard !== "overhead" && f.crouch && sim.rand() < 0.5) };
+    }
+  }
+
+  // ---- punish a whiff or a blocked heavy ----
+  if (o.state === "attack" && !o.connected && o.row && o.t > (o.row.hits.at(-1).window[1] + 0.05) && !b.punished) {
+    b.punished = true;
+    if (sim.rand() < skill) {
+      const keys = choices(sim, f, d, (m) => m.kind !== "throw" && !m.projectile);
+      const k = pick(sim, f, keys, (m) => (m.kind === "super" ? 3 : m.damage / 40));
+      if (k) return { ...it, move: k };
+    }
+  }
+  if (o.state !== "attack") b.punished = false;
+
+  // ---- a foe on the floor or getting up cannot be hit: stand just off it, ready, instead of swinging at air ----
+  if (o.state === "knockdown" || o.state === "getup" || o.state === "ko") {
+    b.plan = { range: 1.3 };
+    b.next = sim.frame + 4;
+  }
+
+  // ---- plan: every few frames, choose where to be and what to throw ----
+  if (!b.next || sim.frame >= b.next) {
+    b.next = sim.frame + THINK + Math.floor(sim.rand() * 6);
+    b.plan = plan(sim, f, o, d, skill, aggro);
+  }
+  const p = b.plan;
+  if (p.move && rested(sim, f, p.move) && sim.canStart(f, f.moves[p.move], p.move) && d <= reachOf(f, p.move) + 0.1) {
+    b.plan = { ...p, move: null };
+    it.move = p.move;
+    return it;
+  }
+  // where to stand
+  let want = p.range;
+  if (!engaged(sim, f)) want = Math.max(want, CIRCLE);
+  const side = (f.id % 2 ? 1 : -1) * (p.strafe ? 1 : 0);
+  if (d > want + 0.25) {
+    const a = toward + side * 0.5;
+    it.sx = Math.cos(a);
+    it.sy = Math.sin(a);
+    it.run = d > want + 3.5 && f.team !== "player" ? true : d > want + 4.5;
+  } else if (d < want - 0.6) {
+    it.sx = -Math.cos(toward);
+    it.sy = -Math.sin(toward);
+  } else if (p.strafe) {
+    const a = toward + side * Math.PI / 2;
+    it.sx = Math.cos(a) * 0.6;
+    it.sy = Math.sin(a) * 0.6;
+  }
+  if (p.dash && d > 3 && d < 6 && !b.dashed) {
+    b.dashed = true;
+    it.dash = 6;
+  }
+  if (p.jumpIn && d < 3.6 && d > 2.2) {
+    b.plan = { ...p, jumpIn: false, move: "jump_kick" in f.moves ? null : p.move };
+    it.jump = true;
+    b.airKick = true;
+  }
+  if (f.state === "jump" && b.airKick && f.vz < 1.5 && d < 2.0) {
+    const air = Object.keys(f.moves).find((k) => /^j\./.test(f.moves[k].input ?? ""));
+    if (air && sim.canStart(f, f.moves[air], air)) {
+      b.airKick = false;
+      it.move = air;
+    }
+  }
+  if (f.state !== "jump") b.airKick = b.airKick && p.jumpIn === false ? false : b.airKick;
+  it.guard = !!p.turtle && d < 2.4;
+  it.crouch = !!p.low && d < 2.2;
+  return it;
+}
+
+/** How much this move has been left unused by the player-bot (it tries every special in a run). */
+function unused(sim, f, k) {
+  return f === sim.player && !sim.stats.used[k] ? 3 : 0;
+}
+
+function plan(sim, f, o, d, skill, aggro) {
+  const near = choices(sim, f, d, null);
+  const all = Object.keys(f.moves).filter((k) => !["follow"].includes(f.moves[k].kind) && !/^j\./.test(f.moves[k].input ?? ""));
+  const usable = all.filter((k) => f.moves[k].kind !== "super" || f.meter >= (f.moves[k].meter ?? 100));
+  const roll = sim.rand();
+  // a fireball at range
+  // a fireball at range, now and then (one out at a time), then walk in behind it
+  const ready = sim.frame - (f.memory.shotAt ?? -999) > SHOT_GAP && !sim.projectiles.some((p) => p.owner === f);
+  const shots = ready ? usable.filter((k) => f.moves[k].projectile) : [];
+  if (shots.length && d > 4.5 && roll < 0.25 + skill * 0.2) {
+    f.memory.shotAt = sim.frame;
+    return { move: shots[0], range: Math.min(d, 2.2) };
+  }
+  // up close a careful fighter often waits behind its guard for the foe to commit
+  if (d < 1.8 && sim.rand() < skill * 0.35) return { range: d, turtle: true, low: sim.rand() < 0.4 };
+  if (roll > aggro + 0.15 && f.team !== "player") return { range: 2.6 + sim.rand() * 1.2, strafe: true, turtle: sim.rand() < skill * 0.6 };
+  // otherwise walk in and pick a blow worth its start-up
+  const weight = (m, k) => {
+    let w = m.damage / 50;
+    if (m.kind === "special") w *= 1.2 + unused(sim, f, k);
+    if (m.invuln) w *= o.state === "jump" || o.state === "attack" ? 2 : 0.15; // a reversal, not a poke
+    if (m.kind === "super") w *= f.meter >= METER_MAX ? 4 : 2;
+    if (m.kind === "throw") w *= o.state === "block" || o.guarding ? 3 : 0.5;
+    if (m.guard === "low" && o.guarding && !o.crouch) w *= 2.2;
+    if (m.guard === "overhead" && o.crouch) w *= 2.2;
+    w *= 1 / (0.4 + startupOf(f, k));
+    return w;
+  };
+  const pool = (near.length ? near : usable.filter((k) => rested(sim, f, k))).filter((k) => !f.moves[k].projectile && (f.moves[k].kind !== "throw" || d < 1.4));
+  const key = pick(sim, f, pool, weight);
+  if (!key) return { range: 1.2 };
+  const r = reachOf(f, key);
+  const jumpIn = !near.length && d > 2.4 && sim.rand() < 0.12 * aggro && Object.values(f.moves).some((m) => /^j\./.test(m.input ?? ""));
+  return { move: key, range: Math.max(0.7, r - 0.35), dash: d > 4 && sim.rand() < aggro * 0.4, jumpIn, low: f.moves[key].input?.startsWith("2") };
+}
+
+/** The boon the computer would take: health when hurt, else the first offered. */
+export function chooseBoon(sim) {
+  const p = sim.player;
+  const heal = sim.choices.find((b) => b.heal);
+  if (heal && p.hp < p.hpMax * 0.55) return heal.id;
+  return (sim.choices.find((b) => !b.heal) ?? sim.choices[0]).id;
+}
+
+export const _test = { engaged, choices, wrap };

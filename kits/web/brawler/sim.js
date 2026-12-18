@@ -1,0 +1,821 @@
+// The fight, 60 steps a second, the same every time for the same seed (kits/web/brawler). Pure: no DOM, no three.
+// Blows land where the baked clip's fist or foot really is (char.clips[clip].limbs), on a body as tall as its head is
+// in that frame (char.clips[clip].head): a crouch ducks a high punch, a jump clears a sweep.
+import { InputLog, ordered, relDigit, wanted } from "./inputs.js";
+import {
+  BODY_R, CANCEL_AFTER, DASH, DIZZY, GRAVITY, HURT_R, JUGGLES, JUMP, KNOCKDOWN_LIE, LAUNCH, LENIENCY, METER_MAX,
+  STEP, STRIKE_R, STUN_DECAY_AFTER, SUPER_FREEZE, THROW_REACH, TIERS, rng, scaled, toCapsule, toWorld, wrap,
+} from "./rules.js";
+import { decide, started } from "./ai.js";
+
+const RECOVER = 0.35; // share of health back between trials (game.json "recover")
+const FREE = new Set(["idle", "walk", "run", "crouch", "block"]);
+const LOOPS = new Set(["idle", "crouch", "block", "block_low", "dizzy"]);
+const STEPS = new Set(["walk", "walk_back", "run"]); // clips the body plays by ground covered (three/fighters.js)
+const AIRBORNE = new Set(["jump", "launched"]);
+
+/**
+ * Where a move's blow lands, in the fighter's own space when the clip starts: {aim, reach}. aim is the angle from the
+ * way the fighter faces (a spinning back kick lands behind, aim near pi); reach is how far out. From the baked limb
+ * track at the furthest frame of the first blow. Cached on the clip.
+ */
+export function contactOf(row) {
+  if (row._contact) return row._contact;
+  let best = { aim: 0, reach: 0.8, z: 1.2 };
+  const h = row.hits?.[0];
+  const tr = h && row.limbs?.[h.limb];
+  if (tr) {
+    const fps = row.fps ?? 30;
+    let far = -1;
+    for (let i = Math.floor(h.window[0] * fps); i <= Math.min(tr.length - 1, Math.ceil(h.window[1] * fps)); i++) {
+      const r = Math.hypot(tr[i][0], tr[i][1]);
+      if (r > far) ((far = r), (best = { aim: Math.atan2(tr[i][1], tr[i][0]), reach: r, z: tr[i][2] }));
+    }
+  } else if (h) best = { aim: 0, reach: h.reach ?? 0.8, z: 1.2 };
+  Object.defineProperty(row, "_contact", { value: best, enumerable: false });
+  return best;
+}
+
+export class BrawlSim {
+  /** game: game.json; chars: {name: baked character json}; opts.autoplay: the player fights by itself (the gate). */
+  constructor(game, chars, seed = 1, opts = {}) {
+    this.game = game;
+    this.chars = chars;
+    this.seed = seed;
+    this.rand = rng(seed);
+    this.opts = opts;
+    this.frame = 0;
+    this.events = [];
+    this.fighters = [];
+    this.projectiles = [];
+    this.freeze = 0;
+    this.nextId = 1;
+    this.mods = { punch_damage: 0, start_meter: 0, armor: 0, special_cancel: false, dash: 0 };
+    this.taken = [];
+    this.stats = { hits: 0, blocks: 0, throws: 0, used: {}, maxCombo: 0, cleared: 0, ko: 0, supers: 0, clashes: 0 };
+    this.radius = game.arena?.radius ?? 9;
+    this.state = "title";
+    this.wave = 0;
+  }
+
+  // ---------- flow ----------
+
+  start() {
+    this.player = this.spawn(this.game.player, "player", 0, -4);
+    this.player.meter = this.mods.start_meter;
+    this.beginWave(0);
+  }
+
+  beginWave(i) {
+    this.wave = i;
+    this.fighters = this.fighters.filter((f) => f.team === "player");
+    this.projectiles = [];
+    const w = this.game.waves[i];
+    const keys = [...(w.enemies ?? []).flatMap((e) => Array(e.count ?? 1).fill(e.fighter)), ...(w.boss ? [w.boss] : [])];
+    keys.forEach((k, n) => {
+      const a = Math.PI / 2 + (n - (keys.length - 1) / 2) * 0.55;
+      const r = this.radius - 1.6;
+      this.spawn(k, "enemy", Math.cos(a) * r, Math.sin(a) * r);
+    });
+    this.player.target = null;
+    this.state = "intro";
+    this.stateT = w.boss ? 110 : 60;
+    this.events.push({ type: "wave", wave: i, name: w.name, boss: w.boss ? this.game.fighters[w.boss] : null, frame: this.frame });
+  }
+
+  chooseBoon(id) {
+    if (this.state !== "boon") return;
+    const b = this.game.boons.find((x) => x.id === id);
+    if (b) {
+      this.taken.push(id);
+      for (const k of ["punch_damage", "start_meter", "armor", "dash"]) if (b[k]) this.mods[k] += b[k];
+      if (b.special_cancel) this.mods.special_cancel = true;
+      if (b.heal) this.player.hp = Math.min(this.player.hpMax, this.player.hp + Math.round(this.player.hpMax * b.heal));
+      if (b.start_meter) this.player.meter = Math.min(METER_MAX, Math.max(this.player.meter, b.start_meter));
+      this.events.push({ type: "boon", boon: b, frame: this.frame });
+    }
+    this.beginWave(this.wave + 1);
+  }
+
+  /** Up to three boons not taken yet, the same for the same seed. */
+  offer() {
+    const left = (this.game.boons ?? []).filter((b) => !this.taken.includes(b.id) || b.heal);
+    const out = [];
+    while (out.length < 3 && left.length) out.push(left.splice(Math.floor(this.rand() * left.length), 1)[0]);
+    return out;
+  }
+
+  /** After a loss: the same wave again, full health. */
+  retry() {
+    const p = this.player;
+    Object.assign(p, { hp: p.hpMax, state: "idle", clip: "idle", t: 0, z: 0, vz: 0, stun: 0, meter: Math.max(p.meter, this.mods.start_meter) });
+    this.beginWave(this.wave);
+  }
+
+  // ---------- fighters ----------
+
+  spawn(key, team, x, y) {
+    const def = this.game.fighters[key];
+    const char = this.chars[def.char];
+    const moves = this.game.movesets[def.moves];
+    const f = {
+      id: this.nextId++, key, def, char, team, name: def.name, moves, list: ordered(moves),
+      height: char.height, scale: 1, x, y, z: 0, vx: 0, vy: 0, vz: 0, px: 0, py: 0, yaw: Math.atan2(-y, -x),
+      hp: def.hp, hpMax: def.hp, meter: 0, stun: 0, stunIdle: 0, state: "idle", st: 0, clip: "idle", t: 0,
+      move: null, moveKey: null, mt: 0, row: null, hitDone: [], connected: false, blocked: false, lastContact: 0,
+      hitstop: 0, stunFrames: 0, juggle: 0, comboHits: 0, comboDamage: 0, onGround: true, crouch: false, guarding: false,
+      flash: 0, target: null, invuln: 0, air: false, input: new InputLog(), tap: { d: 5, at: -99, prev: 5 }, memory: {},
+    };
+    this.fighters.push(f);
+    return f;
+  }
+
+  foes(f) {
+    return this.fighters.filter((o) => o.team !== f.team && o.state !== "ko");
+  }
+
+  nearestFoe(f) {
+    let best = null;
+    let bd = Infinity;
+    for (const o of this.foes(f)) {
+      const d = Math.hypot(o.x - f.x, o.y - f.y);
+      if (d < bd) ((bd = d), (best = o));
+    }
+    return best;
+  }
+
+  targetOf(f) {
+    const t = f.target && this.fighters.find((o) => o.id === f.target && o.state !== "ko");
+    if (t) return t;
+    const n = this.nearestFoe(f);
+    f.target = n?.id ?? null;
+    return n;
+  }
+
+  setClip(f, clip) {
+    const want = f.char.clips[clip] ? clip : "idle";
+    if (f.clip !== want) ((f.clip = want), (f.t = 0));
+  }
+
+  setState(f, state, clip) {
+    f.state = state;
+    f.st = 0;
+    if (clip) this.setClip(f, clip);
+  }
+
+  /** How tall the body is this frame (its head), scaled. */
+  headAt(f) {
+    const row = f.char.clips[f.clip];
+    const head = row?.head;
+    if (!head) return 1.6;
+    return head[Math.min(head.length - 1, Math.max(0, Math.floor(f.t * (row.fps ?? 30))))] * f.scale;
+  }
+
+  // ---------- moves ----------
+
+  throwVictim(f, move) {
+    const reach = (move.reach ?? THROW_REACH) * f.scale;
+    for (const o of this.foes(f)) {
+      if (!o.onGround || o.invuln > 0 || !(FREE.has(o.state) || o.state === "dash" || (o.state === "attack" && o.mt < 6))) continue;
+      const d = Math.hypot(o.x - f.x, o.y - f.y);
+      const a = Math.abs(wrap(Math.atan2(o.y - f.y, o.x - f.x) - f.yaw));
+      if (d <= reach + 0.25 && a < 1.2) return o;
+    }
+    return null;
+  }
+
+  canStart(f, move, key) {
+    if (move.kind === "throw" && !this.throwVictim(f, move)) return false;
+    const air = AIRBORNE.has(f.state) || (f.state === "attack" && f.air);
+    if (FREE.has(f.state) || (f.state === "dash" && f.st > DASH.frames - 4)) return !/^j\./.test(move.input ?? "");
+    if (f.state === "jump") return /^j\./.test(move.input ?? "") && f.st > 3;
+    if (f.state !== "attack" || air) return false;
+    if (!(f.connected || f.blocked) || f.mt > f.lastContact + CANCEL_AFTER + 10) return false;
+    const cancel = f.move.cancel ?? [];
+    if (move.kind === "normal") return cancel.includes("normal") && (key !== f.moveKey || move.tier === "light");
+    if (move.kind === "super") return cancel.includes("super") || (f.move.kind === "special" && f === this.player && this.mods.special_cancel);
+    return cancel.includes(move.kind);
+  }
+
+  startMove(f, key, move) {
+    const row = f.char.clips[move.clip];
+    // a fighter always turns square to its target as a move starts, as fighting games auto-face
+    // and so that the blow lands on it: a spinning back kick starts with the back to the foe
+    const tgt = this.targetOf(f);
+    const toward = tgt ? Math.atan2(tgt.y - f.y, tgt.x - f.x) : f.yaw;
+    if (f.state !== "jump") {
+      const { aim } = contactOf(row);
+      f.yaw = wrap(toward - (Math.abs(aim) > 0.3 && move.kind !== "throw" ? aim : 0));
+    }
+    f.heading = toward; // where travel carries it and fireballs fly
+    f.air = f.state === "jump";
+    f.state = "attack";
+    f.st = 0;
+    f.move = move;
+    f.moveKey = key;
+    f.row = row;
+    f.mt = 0;
+    f.hitDone = row.hits.map(() => new Set());
+    f.connected = false;
+    f.blocked = false;
+    f.spawned = false;
+    f.startX = f.x;
+    f.startY = f.y;
+    f.clip = move.clip;
+    f.t = 0;
+    this.stats.used[key] = (this.stats.used[key] ?? 0) + (f === this.player ? 1 : 0);
+    started(f, key, this.frame);
+    if (move.kind === "super") {
+      f.meter -= move.meter ?? 100;
+      this.freeze = SUPER_FREEZE;
+      if (f === this.player) this.stats.supers++;
+      this.events.push({ type: "super", f, key, move, frame: this.frame });
+    } else if (move.kind === "special") this.events.push({ type: "special", f, key, move, frame: this.frame });
+    this.events.push({ type: "startup", f, key, move, frame: this.frame });
+  }
+
+  /** Strike-invulnerable now? (getting up, a move's invincible start, a dash with the boon) */
+  untouchable(o) {
+    if (o.invuln > 0 || o.state === "getup" || o.state === "ko") return true;
+    if (o.state === "knockdown" && o.st > 6) return true;
+    const iv = o.state === "attack" && o.move.invuln;
+    return !!iv && o.mt * STEP >= iv[0] && o.mt * STEP <= iv[1];
+  }
+
+  // ---------- the step ----------
+
+  /** One 60th of a second. controls: the player's {sx, sy, pressed, held, crouch, run, jump, guard, lock}. */
+  step(controls = {}) {
+    this.frame++;
+    if (this.state === "title" || this.state === "boon") return;
+    if (this.freeze > 0) {
+      this.freeze--;
+      return;
+    }
+    if (this.state === "intro" && --this.stateT <= 0) this.state = "fight";
+    const fighting = this.state === "fight";
+    const human = !this.opts.autoplay;
+    // the hands are read every frame, hitstop or not, so a motion typed during a hit's freeze still counts
+    if (human && fighting) this.log(this.player, controls);
+    for (const f of this.fighters) {
+      if (f.hitstop > 0) {
+        f.hitstop--;
+        f.flash = Math.max(0, f.flash - STEP);
+        continue;
+      }
+      const intent = !fighting || f.state === "ko" ? {} : f === this.player && human ? this.playerIntent(f, controls) : decide(this, f);
+      this.update(f, intent);
+    }
+    if (fighting) {
+      for (const f of this.fighters) if (f.state === "attack" && f.hitstop === 0) this.strike(f);
+      this.moveShots();
+    }
+    this.separate();
+    this.flow();
+  }
+
+  log(f, c) {
+    if (c.lock) {
+      const foes = this.foes(f).sort((a, b) => a.id - b.id);
+      const i = foes.findIndex((o) => o.id === f.target);
+      f.target = foes.length ? foes[(i + 1) % foes.length].id : null;
+    }
+    f.input.push(this.frame, relDigit(c.sx ?? 0, c.sy ?? 0, f.yaw), c.pressed ?? [], c.held ?? []);
+  }
+
+  playerIntent(f, c) {
+    const digit = f.input.now?.d ?? 5;
+    const intent = { sx: c.sx ?? 0, sy: c.sy ?? 0, run: !!c.run, crouch: !!c.crouch, jump: !!c.jump, guard: !!c.guard || [4, 1, 7].includes(digit) };
+    // a double tap is a dash: forward, back or to a side
+    if (digit !== 5 && f.tap.prev === 5) {
+      if (digit === f.tap.d && this.frame - f.tap.at <= 12) intent.dash = digit;
+      f.tap = { d: digit, at: this.frame, prev: digit };
+    }
+    f.tap.prev = digit;
+    const want = wanted(f.input, f.list, {
+      air: f.state === "jump", crouch: !!c.crouch, meter: f.meter, allowed: (m, k) => this.canStart(f, m, k),
+    });
+    if (want) {
+      intent.move = want.key;
+      for (let i = want.at; i < f.input.frames.length; i++) f.input.frames[i].pressed.clear(); // used up
+    }
+    return intent;
+  }
+
+  face(f, yaw, rate) {
+    const d = wrap(yaw - f.yaw);
+    f.yaw = wrap(f.yaw + Math.max(-rate * STEP, Math.min(rate * STEP, d)));
+  }
+
+  update(f, it) {
+    f.st++;
+    f.flash = Math.max(0, f.flash - STEP);
+    f.invuln = Math.max(0, f.invuln - 1);
+    if (++f.stunIdle > STUN_DECAY_AFTER) f.stun = Math.max(0, f.stun - 0.5);
+    const tgt = this.targetOf(f);
+    const toT = tgt ? Math.atan2(tgt.y - f.y, tgt.x - f.x) : f.yaw;
+    const row = f.char.clips[f.clip];
+    const dur = row?.duration ?? 1;
+    // push from blows fades out
+    f.x += f.px * STEP;
+    f.y += f.py * STEP;
+    f.px *= 0.86;
+    f.py *= 0.86;
+    // a cancel out of a blow that landed, or a kick out of a jump
+    if (it.move && (f.state === "attack" || f.state === "jump") && this.canStart(f, f.moves[it.move], it.move)) {
+      this.startMove(f, it.move, f.moves[it.move]);
+      return;
+    }
+    switch (f.state) {
+      case "idle": case "walk": case "run": case "crouch": case "block":
+        this.free(f, it, toT, tgt);
+        break;
+      case "dash": {
+        const k = f.dash;
+        f.x += k.vx * STEP;
+        f.y += k.vy * STEP;
+        if (f.st >= DASH.frames) this.setState(f, "idle", "idle");
+        break;
+      }
+      case "jump": case "launched":
+        this.fly(f, it);
+        break;
+      case "attack":
+        this.attack(f, toT);
+        return;
+      case "hitstun": case "blockstun":
+        if (--f.stunFrames <= 0) this.recover(f);
+        break;
+      case "knockdown":
+        if (f.st > (row?.duration ?? 1.5) * 60 * 0.75 + KNOCKDOWN_LIE) this.setState(f, "getup", "getup");
+        break;
+      case "getup":
+        if (f.t >= (f.char.clips.getup?.duration ?? 1) - 0.05) {
+          f.invuln = 8;
+          this.setState(f, "idle", "idle");
+        }
+        break;
+      case "dizzy":
+        if (f.st > DIZZY) ((f.stun = 0), this.setState(f, "idle", "idle"));
+        break;
+      default:
+        break;
+    }
+    if (!STEPS.has(f.clip)) f.t = LOOPS.has(f.clip) ? (f.t + STEP) % dur : Math.min(f.t + STEP, dur);
+  }
+
+  free(f, it, toT, tgt) {
+    if (it.move) return this.startMove(f, it.move, f.moves[it.move]);
+    if (it.dash && f.onGround) {
+      const ahead = { 6: 0, 4: Math.PI, 2: -Math.PI / 2, 8: Math.PI / 2 }[it.dash] ?? 0;
+      const sp = (it.dash === 4 ? DASH.back : DASH.speed) * (f === this.player ? 1 + this.mods.dash : 1);
+      f.dash = { vx: Math.cos(f.yaw + ahead) * sp, vy: Math.sin(f.yaw + ahead) * sp };
+      if (f === this.player && this.mods.dash) f.invuln = DASH.frames;
+      this.setState(f, "dash", it.dash === 4 ? "walk_back" : it.dash === 6 ? "run" : "dodge");
+      this.events.push({ type: "dash", f, frame: this.frame });
+      return;
+    }
+    if (it.jump) {
+      const along = Math.hypot(it.sx, it.sy) > 0.3 ? Math.cos(Math.atan2(it.sy, it.sx) - f.yaw) : 0;
+      f.vz = JUMP.up;
+      f.vx = Math.cos(f.yaw) * along * JUMP.forward;
+      f.vy = Math.sin(f.yaw) * along * JUMP.forward;
+      f.onGround = false;
+      this.setState(f, "jump", "jump");
+      return;
+    }
+    f.crouch = !!it.crouch;
+    f.guarding = !!it.guard;
+    const len = Math.min(1, Math.hypot(it.sx ?? 0, it.sy ?? 0));
+    if (f.crouch) {
+      const threat = f.guarding && this.threatened(f);
+      this.setState(f, f.state === "crouch" ? "crouch" : "crouch", threat ? "block_low" : "crouch");
+      if (tgt) this.face(f, toT, 16);
+      return;
+    }
+    if (len > 0.3 && it.run) {
+      const dir = Math.atan2(it.sy, it.sx);
+      this.face(f, dir, 12);
+      f.x += Math.cos(dir) * f.def.run * len * STEP;
+      f.y += Math.sin(dir) * f.def.run * len * STEP;
+      if (f.state !== "run") this.setState(f, "run", "run");
+      return;
+    }
+    if (tgt) this.face(f, toT, 14);
+    if (f.guarding && this.threatened(f)) {
+      if (f.state !== "block") this.setState(f, "block", "block");
+      return;
+    }
+    if (len > 0.3) {
+      const dir = Math.atan2(it.sy, it.sx);
+      const back = Math.cos(dir - f.yaw) < -0.3;
+      const sp = f.def.walk * (back ? 0.85 : 1) * len;
+      f.x += Math.cos(dir) * sp * STEP;
+      f.y += Math.sin(dir) * sp * STEP;
+      if (f.state !== "walk" || f.clip !== (back ? "walk_back" : "walk")) this.setState(f, "walk", back ? "walk_back" : "walk");
+      return;
+    }
+    if (f.state !== "idle") this.setState(f, "idle", "idle");
+  }
+
+  /** Is a foe close and about to hit (or hitting)? Then a held guard shows as a block. */
+  threatened(f) {
+    return this.foes(f).some((o) => (o.state === "attack" && Math.hypot(o.x - f.x, o.y - f.y) < 3.2) || this.projectiles.some((p) => p.owner.team !== f.team && Math.hypot(p.x - f.x, p.y - f.y) < 4));
+  }
+
+  fly(f) {
+    f.vz -= GRAVITY * STEP;
+    f.z += f.vz * STEP;
+    f.x += f.vx * STEP;
+    f.y += f.vy * STEP;
+    f.onGround = false;
+    if (f.z <= 0 && f.vz < 0) {
+      f.z = 0;
+      f.vz = 0;
+      f.vx = f.vy = 0;
+      f.onGround = true;
+      if (f.state === "launched") {
+        f.juggle = 0;
+        this.setState(f, "knockdown", "knockdown");
+        f.t = Math.min(0.6, (f.char.clips.knockdown?.duration ?? 1) * 0.5); // already falling: the clip's end
+        this.events.push({ type: "land", f, heavy: true, frame: this.frame });
+      } else {
+        this.setState(f, "idle", "idle");
+        this.events.push({ type: "land", f, heavy: false, frame: this.frame });
+      }
+    }
+  }
+
+  recover(f) {
+    f.comboHits = 0;
+    f.comboDamage = 0;
+    if (f.stun >= (f.def.stun ?? 100) && f.state === "hitstun") {
+      this.setState(f, "dizzy", "dizzy");
+      this.events.push({ type: "dizzy", f, frame: this.frame });
+      return;
+    }
+    this.setState(f, f.crouch ? "crouch" : "idle", f.crouch ? "crouch" : "idle");
+  }
+
+  attack(f, toT) {
+    const row = f.row;
+    const move = f.move;
+    const fps = row.fps ?? 30;
+    f.mt++;
+    f.t = Math.min(f.mt * STEP * (row.rate ?? 1), row.duration);
+    const first = row.hits[0].window;
+    const last = row.hits.at(-1).window;
+    if (f.t < first[0] && !f.air) {
+      // a little homing in the start-up, keeping the move's own aim
+      const { aim } = contactOf(row);
+      this.face(f, wrap(toT - (Math.abs(aim) > 0.3 && move.kind !== "throw" ? aim : 0)), 5);
+      f.heading = toT;
+    }
+    // travel: the move carries the body forward up to the last blow
+    if (move.travel) {
+      const k = Math.min(1, f.t / Math.max(0.05, last[1]));
+      const ease = k * (2 - k);
+      const h = f.heading ?? f.yaw;
+      const nx = f.startX + Math.cos(h) * move.travel * ease;
+      const ny = f.startY + Math.sin(h) * move.travel * ease;
+      // up to the foe's body, not through it
+      const o = this.targetOf(f);
+      const blocked = o && Math.abs(o.z - f.z) < 1 && Math.hypot(o.x - nx, o.y - ny) < BODY_R * 2 + 0.08 &&
+        Math.hypot(o.x - nx, o.y - ny) < Math.hypot(o.x - f.x, o.y - f.y);
+      if (!blocked) ((f.x = nx), (f.y = ny));
+      else ((f.startX = f.x - Math.cos(h) * move.travel * ease), (f.startY = f.y - Math.sin(h) * move.travel * ease));
+    }
+    if (move.rise && !f.air) {
+      // the blow lands from the ground; the body rises after it, as a rising uppercut does
+      const k = Math.max(0, (f.t - first[0]) / Math.max(0.1, row.duration - first[0]));
+      f.z = Math.max(0, move.rise * Math.sin(Math.PI * Math.min(1, k * 1.15)));
+      f.onGround = f.z < 0.02;
+    }
+    if (f.air) this.flyAttack(f);
+    if (move.projectile && !f.spawned && f.t >= first[0]) this.shoot(f, move, row, fps);
+    if (f.t >= row.duration - 1e-6 || (f.air && f.onGround)) {
+      if (move.then && f.connected && f.moves[move.then]) return this.startMove(f, move.then, f.moves[move.then]);
+      f.move = null;
+      if (f.air && !f.onGround) {
+        // the kick is out; the body still falls the rest of its jump
+        f.air = false;
+        this.setState(f, "jump", "jump");
+        f.st = 8;
+        f.t = Math.min(0.7, f.char.clips.jump?.duration ?? 1);
+        return;
+      }
+      f.air = false;
+      if (!f.onGround) ((f.z = 0), (f.onGround = true));
+      this.setState(f, "idle", "idle");
+    }
+  }
+
+  flyAttack(f) {
+    f.vz -= GRAVITY * STEP;
+    f.z += f.vz * STEP;
+    f.x += f.vx * STEP;
+    f.y += f.vy * STEP;
+    if (f.z <= 0 && f.vz < 0) ((f.z = 0), (f.vz = 0), (f.onGround = true));
+  }
+
+  /** Blows in their window that touch a foe's body: hit, blocked, or a throw. */
+  strike(f) {
+    const row = f.row;
+    const move = f.move;
+    const fps = row.fps ?? 30;
+    row.hits.forEach((blow, i) => {
+      if (f.t < blow.window[0] || f.t > blow.window[1] + STEP * 2) return;
+      if (move.projectile) return;
+      if (move.kind === "throw") {
+        if (f.hitDone[i].size) return;
+        const o = this.throwVictim(f, move);
+        f.hitDone[i].add(o?.id ?? -1);
+        if (o) this.thrown(f, o, move);
+        return;
+      }
+      const track = row.limbs?.[blow.limb];
+      const p = track
+        ? toWorld(f, track[Math.min(track.length - 1, Math.floor(f.t * fps))], f.scale)
+        : toWorld(f, [blow.reach, 0, 1.2], f.scale);
+      for (const o of this.foes(f)) {
+        if (f.hitDone[i].has(o.id) || this.untouchable(o)) continue;
+        if (o.state === "knockdown" || (o.state === "launched" && o.juggle >= JUGGLES)) continue;
+        if (!this.touches(p, o, STRIKE_R[blow.limb] ?? 0.18)) continue;
+        f.hitDone[i].add(o.id);
+        if (this.blocks(o, f, move)) this.block(f, o, move, p);
+        else this.hit(f, o, move, p, i);
+      }
+    });
+  }
+
+  /** Does a fist or foot at p (radius r) touch o's body? Sideways there is some leniency; above the head there is
+   *  none, so a crouch really ducks a blow thrown at head height. */
+  touches(p, o, r) {
+    const top = o.z + this.headAt(o) + 0.05;
+    if (p[2] > top + r || p[2] < o.z - r) return false;
+    return Math.hypot(p[0] - o.x, p[1] - o.y) <= r + HURT_R + LENIENCY;
+  }
+
+  blocks(o, att, move) {
+    if (move.guard === "unblockable" || !o.guarding || !o.onGround) return false;
+    if (!(FREE.has(o.state) || o.state === "blockstun")) return false;
+    if (Math.abs(wrap(Math.atan2(att.y - o.y, att.x - o.x) - o.yaw)) > 1.75) return false; // from behind
+    if (move.guard === "low") return o.crouch;
+    if (move.guard === "overhead") return !o.crouch;
+    return true;
+  }
+
+  block(att, o, move, at, shot = false) {
+    const tier = TIERS[move.tier];
+    const chip = Math.round(move.damage * (move.chip ?? 0));
+    const armorKeeps = o === this.player && this.mods.armor > 0;
+    o.hp = Math.max(armorKeeps ? 1 : 0, o.hp - chip);
+    o.state = "blockstun";
+    o.st = 0;
+    o.stunFrames = tier.block;
+    this.setClip(o, o.crouch ? "block_low" : "block_hit");
+    o.t = 0;
+    const dir = Math.atan2(o.y - att.y, o.x - att.x);
+    o.px = Math.cos(dir) * tier.push * 9;
+    o.py = Math.sin(dir) * tier.push * 9;
+    if (!shot) {
+      att.blocked = true;
+      att.lastContact = att.mt;
+      att.hitstop = Math.max(2, tier.stop - 2);
+      att.meter = Math.min(METER_MAX, att.meter + 4);
+    }
+    o.hitstop = Math.max(2, tier.stop - 2);
+    o.meter = Math.min(METER_MAX, o.meter + 6);
+    this.stats.blocks++;
+    this.events.push({ type: "block", att, o, tier: move.tier, at, dir, chip, frame: this.frame });
+    if (o.hp <= 0) this.ko(att, o, move, at, dir);
+  }
+
+  hit(att, o, move, at, blowIndex, shot = false) {
+    const tier = TIERS[move.tier];
+    const comboing = ["hitstun", "launched", "dizzy"].includes(o.state) || (o.state === "knockdown" && o.st < 4);
+    o.comboHits = comboing ? o.comboHits + 1 : 1;
+    if (!comboing) o.comboDamage = 0;
+    const counter = o.state === "attack" && o.row && o.t < o.row.hits[0].window[0];
+    let dmg = scaled(move.damage, o.comboHits) * (counter ? 1.2 : 1);
+    if (att === this.player && this.mods.punch_damage && /fist|elbow/.test(o.row?.hits?.[blowIndex]?.limb ?? att.row?.hits?.[blowIndex]?.limb ?? "")) {
+      dmg *= 1 + this.mods.punch_damage;
+    }
+    if (o === this.player) dmg *= 1 - this.mods.armor;
+    dmg = Math.max(1, Math.round(dmg));
+    o.hp = Math.max(0, o.hp - dmg);
+    o.comboDamage += dmg;
+    o.stunIdle = 0;
+    if (o.state !== "dizzy") o.stun += dmg * 0.55;
+    o.flash = tier.flash;
+    if (!shot) {
+      att.connected = true;
+      att.lastContact = att.mt;
+      att.hitstop = Math.max(att.hitstop, tier.stop + (counter ? 2 : 0)); // a trade keeps the longer stop
+      att.meter = Math.min(METER_MAX, att.meter + (move.meter_gain ?? Math.round(dmg * 0.35)));
+    } else att.meter = Math.min(METER_MAX, att.meter + (move.meter_gain ?? 10));
+    o.hitstop = Math.max(o.hitstop, tier.stop + (counter ? 2 : 0));
+    o.meter = Math.min(METER_MAX, o.meter + Math.round(dmg * 0.2));
+    const dir = Math.atan2(o.y - att.y, o.x - att.x);
+    this.stats.hits += att === this.player ? 1 : 0;
+    if (att === this.player) this.stats.maxCombo = Math.max(this.stats.maxCombo, o.comboHits);
+    const limb = att.row?.hits?.[blowIndex]?.limb ?? "";
+    this.events.push({ type: "hit", att, o, tier: move.tier, damage: dmg, at, dir, counter, combo: o.comboHits, key: att.moveKey,
+      limb, shot, ko: o.hp <= 0, frame: this.frame });
+    if (o.hp <= 0) return this.ko(att, o, move, at, dir);
+    const more = !shot && att.row && blowIndex < att.row.hits.length - 1; // a blow with more to come keeps the foe close
+    this.react(o, move, dir, tier, limb, more);
+  }
+
+  react(o, move, dir, tier, limb, more = false) {
+    const back = (k) => ((o.px = Math.cos(dir) * k * 9 * (more ? 0.15 : 1)), (o.py = Math.sin(dir) * k * 9 * (more ? 0.15 : 1)));
+    const air = o.state === "launched" || o.state === "jump" || (o.state === "attack" && o.air) || o.z > 0.25;
+    if (air || (move.on_hit === "launch" && !more)) {
+      o.juggle += air ? 1 : 0;
+      o.state = "launched";
+      o.st = 0;
+      o.onGround = false;
+      o.vz = air ? Math.max(o.vz, LAUNCH.up * 0.55) : LAUNCH.up;
+      o.vx = Math.cos(dir) * LAUNCH.back;
+      o.vy = Math.sin(dir) * LAUNCH.back;
+      o.z = Math.max(o.z, 0.05);
+      this.setClip(o, "launched");
+      o.t = 0;
+      return;
+    }
+    o.yaw = wrap(dir + Math.PI); // turned toward the blow
+    if (move.on_hit === "knockdown" && !more) {
+      back(tier.push * 1.6);
+      this.setState(o, "knockdown", "knockdown");
+      o.t = 0;
+      return;
+    }
+    back(tier.push * (move.push ?? 1));
+    o.state = "hitstun";
+    o.st = 0;
+    o.stunFrames = tier.stun + (move.on_hit === "spin" ? 8 : 0) + (move.on_hit === "crumple" ? 30 : 0);
+    const side = limb.startsWith("l") ? "hurt_right" : "hurt_left";
+    const clip = o.crouch ? "hurt_low" : move.on_hit === "spin" || move.tier === "heavy" || move.tier === "crit_finisher" ? "hurt_heavy"
+      : move.tier === "medium" ? (o.comboHits % 2 ? "hurt_mid" : side) : "hurt";
+    this.setClip(o, clip);
+    o.t = 0;
+  }
+
+  thrown(att, o, move) {
+    const tier = TIERS[move.tier];
+    const dmg = Math.round(move.damage * (o === this.player ? 1 - this.mods.armor : 1));
+    o.hp = Math.max(0, o.hp - dmg);
+    o.comboHits = 1;
+    o.comboDamage = dmg;
+    att.connected = true;
+    att.lastContact = att.mt;
+    att.hitstop = o.hitstop = tier.stop;
+    att.meter = Math.min(METER_MAX, att.meter + 20);
+    o.flash = tier.flash;
+    const dir = att.yaw;
+    const at = [o.x, o.y, o.z + 1.1];
+    this.stats.throws += att === this.player ? 1 : 0;
+    this.events.push({ type: "hit", att, o, tier: move.tier, damage: dmg, at, dir, counter: false, combo: 1, key: att.moveKey, throw: true,
+      limb: "", ko: o.hp <= 0, frame: this.frame });
+    if (o.hp <= 0) return this.ko(att, o, move, at, dir);
+    o.yaw = wrap(dir + Math.PI);
+    o.px = Math.cos(dir) * 1.6 * 9;
+    o.py = Math.sin(dir) * 1.6 * 9;
+    this.setState(o, "knockdown", "knockdown");
+  }
+
+  ko(att, o, move, at, dir) {
+    o.state = "ko";
+    o.st = 0;
+    o.hp = 0;
+    o.vz = 4;
+    o.z = Math.max(o.z, 0.05);
+    o.onGround = false;
+    o.px = Math.cos(dir) * 3 * 9;
+    o.py = Math.sin(dir) * 3 * 9;
+    this.setClip(o, "death");
+    o.t = 0;
+    att.hitstop = o.hitstop = TIERS.crit_finisher.stop + 4;
+    if (att === this.player) this.stats.ko++;
+    this.events.push({ type: "ko", att, o, at, dir, frame: this.frame, last: o.team === "enemy" && this.foes(this.player).length === 0 });
+  }
+
+  // ---------- projectiles ----------
+
+  shoot(f, move, row, fps) {
+    f.spawned = true;
+    if (this.projectiles.some((p) => p.owner === f)) return; // one at a time
+    const blow = row.hits[0];
+    const track = row.limbs?.[blow.limb];
+    const p = track ? toWorld(f, track[Math.min(track.length - 1, Math.floor(f.t * fps))], f.scale) : toWorld(f, [0.7, 0, 1.2]);
+    const s = move.projectile;
+    const h = f.heading ?? f.yaw;
+    this.projectiles.push({ owner: f, move, x: p[0], y: p[1], z: Math.max(0.9, Math.min(1.35, p[2])), vx: Math.cos(h) * s.speed,
+      vy: Math.sin(h) * s.speed, life: s.range / s.speed, size: s.size, look: s.look ?? "tide", id: this.nextId++, born: this.frame });
+    this.events.push({ type: "shot", f, look: s.look, frame: this.frame });
+  }
+
+  moveShots() {
+    const gone = new Set();
+    for (const p of this.projectiles) {
+      p.x += p.vx * STEP;
+      p.y += p.vy * STEP;
+      p.life -= STEP;
+      if (p.life <= 0 || Math.hypot(p.x, p.y) > this.radius + 6) gone.add(p);
+    }
+    for (const a of this.projectiles) {
+      for (const b of this.projectiles) {
+        if (a.id >= b.id || a.owner.team === b.owner.team || gone.has(a) || gone.has(b)) continue;
+        if (Math.hypot(a.x - b.x, a.y - b.y) < a.size + b.size) {
+          gone.add(a).add(b);
+          this.stats.clashes++;
+          this.events.push({ type: "clash", at: [(a.x + b.x) / 2, (a.y + b.y) / 2, a.z], frame: this.frame });
+        }
+      }
+    }
+    for (const p of this.projectiles) {
+      if (gone.has(p)) continue;
+      for (const o of this.foes(p.owner)) {
+        if (this.untouchable(o) || o.state === "knockdown") continue;
+        if (toCapsule([p.x, p.y, p.z], o.x, o.y, o.z, o.z + this.headAt(o)) > p.size + HURT_R) continue;
+        const shot = { ...p.move, damage: p.move.projectile.damage };
+        const at = [p.x, p.y, p.z];
+        if (this.blocks(o, p.owner, shot)) this.block(p.owner, o, shot, at, true);
+        else this.hit(p.owner, o, shot, at, 0, true);
+        gone.add(p);
+        break;
+      }
+    }
+    for (const p of gone) if (!this.events.some((e) => e.type === "clash" && e.frame === this.frame)) this.events.push({ type: "fizzle", p, frame: this.frame });
+    this.projectiles = this.projectiles.filter((p) => !gone.has(p));
+  }
+
+  // ---------- bodies and the floor ----------
+
+  separate() {
+    const fs = this.fighters.filter((f) => f.state !== "ko");
+    for (let i = 0; i < fs.length; i++) {
+      for (let j = i + 1; j < fs.length; j++) {
+        const a = fs[i];
+        const b = fs[j];
+        if (Math.abs(a.z - b.z) > 1.0) continue;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 1e-6;
+        const over = BODY_R * 2 - d;
+        if (over <= 0) continue;
+        const ux = dx / d;
+        const uy = dy / d;
+        a.x -= ux * over * 0.5;
+        a.y -= uy * over * 0.5;
+        b.x += ux * over * 0.5;
+        b.y += uy * over * 0.5;
+      }
+    }
+    for (const f of this.fighters) {
+      const r = Math.hypot(f.x, f.y);
+      const max = this.radius - 0.4;
+      if (r > max) ((f.x *= max / r), (f.y *= max / r));
+      if (f.state === "ko" && f.z > 0) {
+        f.vz -= GRAVITY * STEP;
+        f.z = Math.max(0, f.z + f.vz * STEP);
+        f.onGround = f.z === 0;
+      }
+    }
+  }
+
+  flow() {
+    if (this.state !== "fight") return;
+    const p = this.player;
+    if (p.state === "ko") {
+      if (p.st++ > 150) {
+        this.state = "lost";
+        this.events.push({ type: "lost", wave: this.wave, frame: this.frame });
+      }
+      return;
+    }
+    const left = this.fighters.some((f) => f.team === "enemy" && f.state !== "ko");
+    if (left) return;
+    this.clearT = (this.clearT ?? 0) + 1;
+    if (this.clearT < 110) return;
+    this.clearT = 0;
+    this.stats.cleared++;
+    p.hp = Math.min(p.hpMax, p.hp + Math.round(p.hpMax * (this.game.recover ?? RECOVER))); // breath between trials
+    if (this.wave + 1 >= this.game.waves.length) {
+      this.state = "won";
+      this.setState(p, "win", "win");
+      this.events.push({ type: "won", frame: this.frame });
+      return;
+    }
+    this.state = "boon";
+    this.choices = this.offer();
+    this.events.push({ type: "boons", choices: this.choices, frame: this.frame });
+  }
+
+  /** Take this frame's events (sound, effects, HUD read them once). */
+  drain() {
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+}

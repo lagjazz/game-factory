@@ -1,0 +1,125 @@
+{
+  "name": "brawler_kade",
+  "model": "lib:chars/brawler_hero_l.glb",
+  "height": 1.84,
+  "faces": 40000,
+  "hold": "fist",
+  "clips": {
+    "idle": "lib:anims/fighting_animset_pro/KB_Idle_1.fbx",
+    "walk": "lib:anims/fighting_animset_pro/KB_WalkFwd1.fbx",
+    "walk_back": "lib:anims/fighting_animset_pro/KB_WalkBwd.fbx",
+    "run": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Jog_F_IP.fbx",
+    "crouch": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_Idle.fbx",
+      "loop": true
+    },
+    "jump": "lib:anims/fighting_animset_pro/KB_Jump_Realistic.fbx",
+    "dodge": "lib:anims/fighting_animset_pro/KB_Dodge_L.fbx",
+    "block": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Block_Loop.fbx",
+      "loop": true
+    },
+    "block_low": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_Block_Loop.fbx",
+      "loop": true
+    },
+    "block_hit": "lib:anims/fighting_animset_pro/KB_Block_Single.fbx",
+    "hurt": "lib:anims/fighting_animset_pro/KB_Hit_p_HighFront_Weak.fbx",
+    "hurt_mid": "lib:anims/fighting_animset_pro/KB_Hit_m_MidFront_Med.fbx",
+    "hurt_heavy": "lib:anims/fighting_animset_pro/KB_Hit_m_HighFront_Stagger.fbx",
+    "hurt_left": "lib:anims/fighting_animset_pro/KB_Hit_m_HighLeft_Med.fbx",
+    "hurt_right": "lib:anims/fighting_animset_pro/KB_Hit_m_HighRight_Med.fbx",
+    "hurt_low": "lib:anims/fighting_animset_pro/KB_crouch_Hit_p_MidFront_Weak.fbx",
+    "knockdown": "lib:anims/fighting_animset_pro/KB_MidKO.fbx",
+    "launched": "lib:anims/fighting_animset_pro/KB_UpperKO_Flip.fbx",
+    "getup": "lib:anims/fighting_animset_pro/KB_GetUpBack.fbx",
+    "dizzy": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Idle_7.fbx",
+      "loop": true
+    },
+    "death": "lib:anims/fighting_animset_pro/KB_KO_Head.fbx",
+    "win": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Stretch.fbx",
+      "trim": [
+        0,
+        3.5
+      ]
+    },
+    "jab": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_p_Jab_L_1.fbx",
+      "attack": true
+    },
+    "hook": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_p_Hook_R.fbx",
+      "attack": true
+    },
+    "front_kick": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_p_MidKickFront_R.fbx",
+      "attack": true
+    },
+    "high_kick": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_m_HighKick_R.fbx",
+      "attack": true,
+      "limb": "rfoot"
+    },
+    "low_jab": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_Jab_L.fbx",
+      "attack": true
+    },
+    "low_upper": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_m_Uppercut_R_2.fbx",
+      "attack": true,
+      "limb": "rfist"
+    },
+    "low_kick": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_LowKick_L.fbx",
+      "attack": true
+    },
+    "sweep": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_m_LowKickRound_R.fbx",
+      "attack": true,
+      "limb": "rfoot"
+    },
+    "jump_kick": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Jump_Loop2Kick.fbx",
+      "attack": true
+    },
+    "ember_lance": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Projectile_2.fbx",
+      "attack": true,
+      "limb": [
+        "lfist",
+        "rfist"
+      ]
+    },
+    "scythe_heel": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_AxeKick.fbx",
+      "attack": true,
+      "limb": "rfoot"
+    },
+    "flash_knee": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_m_KneeLeft.fbx",
+      "attack": true,
+      "limb": "lknee"
+    },
+    "ripcord": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_m_MidRabbitKick_R.fbx",
+      "attack": true,
+      "limb": "rfoot"
+    },
+    "reaper_wheel": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_m_HighKickRound_R_1.fbx",
+      "attack": true,
+      "limb": "rfoot"
+    },
+    "reaper_final": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_m_BackKick_R.fbx",
+      "attack": true,
+      "limb": "rfoot"
+    },
+    "throw": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_m_Backelbow_R.fbx",
+      "attack": true
+    }
+  }
+}

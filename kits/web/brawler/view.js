@@ -1,0 +1,490 @@
+// How the fight looks (kits/web/brawler): a stone terrace on a karst pillar above a sea of cloud, at golden hour,
+// seen from above at three-quarters; skinned fighters; the camera that follows the fight and punches with the blows.
+// Everything in the arena comes from assets/arena/ (factory/pipelines/web_brawler.py pack_arena).
+import * as THREE from "three";
+import { BloomEffect, EffectComposer, EffectPass, HueSaturationEffect, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
+import { N8AOPostPass } from "n8ao";
+import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { gltf } from "../three/environment.js";
+import { makeBody } from "../three/fighters.js";
+import { makeVfx } from "./vfx.js";
+import { TIERS } from "./rules.js";
+
+const DIR = "./assets/arena/";
+// sun colour, strength, sky light, fog colour, fog density, exposure, where the sun is (degrees from +x toward +y, and up)
+const LOOK = {
+  golden: { sun: 0xffc48a, power: 5.0, sky: 0.7, fog: 0xe0b48c, dense: 0.0085, exposure: 1.0, from: 230, up: 22 },
+  noon: { sun: 0xfff2e0, power: 4.2, sky: 0.8, fog: 0xbfd0de, dense: 0.006, exposure: 0.95, from: 215, up: 52 },
+  overcast: { sun: 0xdfe6f0, power: 1.4, sky: 1.15, fog: 0x9aa4ae, dense: 0.012, exposure: 1.0, from: 200, up: 50 },
+  moonlit: { sun: 0x9db8ff, power: 2.4, sky: 1.0, fog: 0x1a2436, dense: 0.02, exposure: 1.3, from: 205, up: 40 },
+};
+export const CAMERA = { fov: 36, pitch: 47, distance: 10.5, lift: 0.95 }; // a fighting game seen from above, not a map
+const v3 = (x, y, z) => new THREE.Vector3(x, z, -y);
+
+// ---------- the arena ----------
+
+function hash(n) {
+  const s = Math.sin(n * 127.1) * 43758.5453;
+  return s - Math.floor(s);
+}
+/** Smooth noise around a circle (a for angle, k for which noise). */
+function wobble(a, k) {
+  let v = 0;
+  for (let o = 1; o <= 4; o++) v += Math.sin(a * (o * 3 + k) + hash(o + k * 7) * 6.28) / o;
+  return v;
+}
+
+function stoneMaterial(maps, renderer, size, repeat = 1) {
+  const loader = new THREE.TextureLoader();
+  const load = (file, color) => {
+    const t = loader.load(DIR + file);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.setScalar(repeat / size);
+    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    if (color) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const arm = load(maps.arm);
+  return new THREE.MeshStandardMaterial({
+    map: load(maps.diff, true), normalMap: load(maps.nor), normalScale: new THREE.Vector2(1, -1),
+    roughnessMap: arm, metalnessMap: arm, aoMap: arm, aoMapIntensity: 0.9, metalness: 0, roughness: 1,
+  });
+}
+
+/**
+ * The fighting floor: a disc of laid stone, raised a hand's breadth, with a dressed edge. The stone is broken up so it
+ * does not read as wallpaper from above: slow patches of wear and dirt (the plateau's own ground), and two inlaid rings
+ * of darker stone that mark the circle like an old training ground.
+ */
+function floorOf(arena, renderer) {
+  const R = arena.radius;
+  const mat = stoneMaterial(arena.floor, renderer, arena.floor.size_m * 1.25);
+  const loader = new THREE.TextureLoader();
+  const dirt = arena.ground ? loader.load(DIR + arena.ground.diff) : null;
+  if (dirt) {
+    dirt.wrapS = dirt.wrapT = THREE.RepeatWrapping;
+    dirt.colorSpace = THREE.SRGBColorSpace;
+  }
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uDirt = { value: dirt };
+    sh.uniforms.uR = { value: R };
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vFloor;")
+      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvFloor = position.xz;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+      varying vec2 vFloor; uniform sampler2D uDirt; uniform float uR;
+      float fh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float fn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(fh(i), fh(i + vec2(1, 0)), f.x), mix(fh(i + vec2(0, 1)), fh(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+      {
+        float r = length(vFloor);
+        float big = fn(vFloor * 0.22) * 0.6 + fn(vFloor * 0.61) * 0.4;
+        // wear: stone lighter where feet go (the middle), darker and dirtier toward the rim
+        diffuseColor.rgb *= mix(0.82, 1.12, big) * mix(1.06, 0.86, smoothstep(uR * 0.4, uR, r));
+        ${dirt ? "vec3 d = texture2D(uDirt, vFloor * 0.11).rgb; float m = smoothstep(0.55, 0.8, fn(vFloor * 0.35 + 7.0)) * 0.55 + smoothstep(uR - 1.4, uR, r) * 0.5; diffuseColor.rgb = mix(diffuseColor.rgb, d * 0.9, clamp(m, 0.0, 0.75));" : ""}
+        // two inlaid rings of dark stone
+        float ring = smoothstep(0.05, 0.0, abs(r - uR * 0.92) - 0.16) + smoothstep(0.04, 0.0, abs(r - 2.2) - 0.08);
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.42, 0.4, 0.38), ring * 0.85);
+      }`);
+  };
+  const top = new THREE.Mesh(new THREE.CircleGeometry(R, 128).rotateX(-Math.PI / 2), mat);
+  top.receiveShadow = true;
+  // the uv of the circle runs 0..1 across it: scale to metres so the stones keep their size
+  top.geometry.attributes.uv.array.forEach((_, i, a) => (a[i] *= R * 2));
+  top.geometry.setAttribute("uv1", top.geometry.attributes.uv);
+  const edgeMat = stoneMaterial(arena.floor, renderer, arena.floor.size_m);
+  const edge = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.06, R + 0.2, 0.32, 128, 1, true).translate(0, -0.16, 0), edgeMat);
+  edge.geometry.attributes.uv.array.forEach((v, i, a) => (a[i] = i % 2 === 0 ? v * Math.PI * 2 * R : v * 0.32));
+  edge.receiveShadow = edge.castShadow = true;
+  const g = new THREE.Group();
+  g.add(top, edge);
+  return g;
+}
+
+/** The pillar top around the floor, its ragged edge, and the cliff that falls from it into the clouds. */
+function pillarOf(arena, renderer) {
+  const R = arena.radius;
+  const outer = R + 10.5;
+  const deep = arena.cliff;
+  const segs = 160;
+  // a terrain set may be sized for a whole hillside (90 m); seen from 10 m up it must tile at a few metres
+  const mat = arena.ground ? stoneMaterial(arena.ground, renderer, Math.min(6, Math.max(3, arena.ground.size_m))) : new THREE.MeshStandardMaterial({ color: 0x6d6658, roughness: 1 });
+  const edgeAt = (a) => outer + wobble(a, 1) * 1.6 + wobble(a, 5) * 0.5;
+  // the ground: rings from the floor's edge out to the ragged rim, sloping a little down
+  const rings = 10;
+  const pos = [];
+  const uv = [];
+  for (let r = 0; r <= rings; r++) {
+    for (let s = 0; s <= segs; s++) {
+      const a = (s / segs) * Math.PI * 2;
+      const k = r / rings;
+      const rad = R + 0.15 + (edgeAt(a) - R - 0.15) * k;
+      const y = -0.12 - k * k * 0.9 + (r > 0 && r < rings ? wobble(a * 3 + r, 2) * 0.08 * k : 0);
+      pos.push(Math.cos(a) * rad, y, -Math.sin(a) * rad);
+      uv.push(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+  }
+  // the cliff: the rim's ring carried down, bulging in and out like karst
+  const rows = 14;
+  for (let r = 1; r <= rows; r++) {
+    for (let s = 0; s <= segs; s++) {
+      const a = (s / segs) * Math.PI * 2;
+      const k = r / rows;
+      const rad = edgeAt(a) - k * 2.5 + wobble(a * 2 + r * 0.7, 3) * 0.9 * Math.sin(k * Math.PI) - k * k * 3;
+      const y = -1.02 - k * deep;
+      pos.push(Math.cos(a) * rad, y, -Math.sin(a) * rad);
+      uv.push((a / (Math.PI * 2)) * outer * Math.PI * 2 * 0.5, y * 0.8);
+    }
+  }
+  const idx = [];
+  const lines = rings + rows + 1;
+  for (let r = 0; r < lines - 1; r++) {
+    for (let s = 0; s < segs; s++) {
+      const a = r * (segs + 1) + s;
+      const b = a + segs + 1;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute("uv1", geo.attributes.uv);
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.receiveShadow = mesh.castShadow = true;
+  return mesh;
+}
+
+/** The sea of cloud below and the puffs that drift past the pillar. */
+function cloudsOf(arena, scene) {
+  const loader = new THREE.TextureLoader();
+  const updates = [];
+  if (!arena.clouds.length) return () => {};
+  const sea = loader.load(DIR + arena.clouds[0]);
+  sea.colorSpace = THREE.SRGBColorSpace;
+  sea.wrapS = sea.wrapT = THREE.RepeatWrapping;
+  sea.repeat.set(5, 5);
+  const seaMat = new THREE.MeshBasicMaterial({ map: sea, transparent: true, opacity: 0.95, depthWrite: false, fog: true, color: 0xfff0e0 });
+  const seaMesh = new THREE.Mesh(new THREE.PlaneGeometry(900, 900).rotateX(-Math.PI / 2), seaMat);
+  seaMesh.position.y = -arena.cliff * 0.72;
+  seaMesh.renderOrder = -1;
+  scene.add(seaMesh);
+  // a second layer a little higher, slower, for depth
+  const sea2 = sea.clone();
+  sea2.repeat.set(3, 3);
+  const sea2Mat = seaMat.clone();
+  sea2Mat.map = sea2;
+  sea2Mat.opacity = 0.45;
+  const sea2Mesh = new THREE.Mesh(seaMesh.geometry, sea2Mat);
+  sea2Mesh.position.y = seaMesh.position.y + 5;
+  scene.add(sea2Mesh);
+  updates.push((t) => {
+    sea.offset.set(t * 0.004, t * 0.0016);
+    sea2.offset.set(-t * 0.002, t * 0.003);
+  });
+  const puffs = arena.clouds.slice(1).map((f) => {
+    const t = loader.load(DIR + f);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  });
+  if (puffs.length) {
+    for (let i = 0; i < 16; i++) {
+      const mat = new THREE.SpriteMaterial({ map: puffs[i % puffs.length], transparent: true, depthWrite: false, opacity: 0.85, color: 0xfff1e2, fog: true });
+      const s = new THREE.Sprite(mat);
+      const a = hash(i * 3.1) * Math.PI * 2;
+      const r = arena.radius + 16 + hash(i * 7.7) * 70;
+      const y = -arena.cliff * (0.2 + hash(i * 1.3) * 0.5);
+      const size = 14 + hash(i * 5.1) * 26;
+      s.scale.set(size, size * 0.5, 1);
+      s.position.set(Math.cos(a) * r, y, -Math.sin(a) * r);
+      scene.add(s);
+      const speed = 0.25 + hash(i) * 0.5;
+      const home = s.position.clone();
+      updates.push((t) => s.position.set(home.x + Math.sin(t * 0.01 * speed + i) * 6 + t * speed * 0.05 % 30, home.y + Math.sin(t * 0.07 + i) * 0.6, home.z));
+    }
+  }
+  return (t) => updates.forEach((u) => u(t));
+}
+
+const CUT = new WeakMap();
+/** Does this colour map have holes (alpha well under 1 somewhere)? Sampled once, small. */
+function cutOut(map) {
+  const img = map?.image;
+  if (!img?.width) return false;
+  if (!CUT.has(img)) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 48;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0, 48, 48);
+    const d = g.getImageData(0, 0, 48, 48).data;
+    let holes = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 100) holes++;
+    CUT.set(img, holes > 48);
+  }
+  return CUT.get(img);
+}
+
+/** Props from the arena list, one instanced mesh per part, so six lamps are one draw call each part. */
+async function propsOf(arena, scene) {
+  const byGlb = new Map();
+  for (const p of arena.props) {
+    if (!byGlb.has(p.glb)) byGlb.set(p.glb, []);
+    byGlb.get(p.glb).push(p);
+  }
+  await Promise.all([...byGlb].map(async ([file, rows]) => {
+    const root = (await gltf.loadAsync(DIR + file)).scene;
+    root.updateMatrixWorld(true);
+    root.traverse((o) => {
+      if (!o.isMesh) return;
+      const mat = o.material;
+      // leaves, needles and grass cards whose export lost their cut-out flag: their colour map still has the holes
+      if (mat.alphaTest > 0 || mat.transparent || cutOut(mat.map)) Object.assign(mat, { alphaTest: 0.42, transparent: false, side: THREE.DoubleSide });
+      const mesh = new THREE.InstancedMesh(o.geometry, mat, rows.length);
+      const m = new THREE.Matrix4();
+      rows.forEach((p, i) => {
+        const at = new THREE.Matrix4().compose(v3(p.at[0], p.at[1], p.at[2] ?? 0),
+          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(p.yaw ?? 0)),
+          new THREE.Vector3().setScalar(p.scale ?? 1));
+        mesh.setMatrixAt(i, m.copy(at).multiply(o.matrixWorld));
+      });
+      const far = rows.every((p) => Math.hypot(p.at[0], p.at[1]) > arena.radius + 20);
+      mesh.castShadow = !far && !(mat.alphaTest > 0);
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      scene.add(mesh);
+    });
+  }));
+}
+
+async function skyOf(arena, scene, renderer, look) {
+  const hdr = await new HDRLoader().loadAsync(DIR + arena.sky.hdr);
+  hdr.mapping = THREE.EquirectangularReflectionMapping;
+  // turn the sky so its sun sits where our light comes from
+  const { data, width, height } = hdr.image;
+  let best = -1;
+  let at = 0;
+  for (let i = 0; i < width * height; i++) {
+    const v = THREE.DataUtils.fromHalfFloat(data[i * 4 + 1]);
+    if (v > best) ((best = v), (at = i));
+  }
+  const azimuth = ((at % width) / width - 0.5) * 2 * Math.PI;
+  const turn = azimuth + THREE.MathUtils.degToRad(look.from);
+  const pm = new THREE.PMREMGenerator(renderer);
+  scene.environment = pm.fromEquirectangular(hdr).texture;
+  scene.environmentIntensity = look.sky;
+  scene.environmentRotation.y = turn;
+  const bg = await new THREE.TextureLoader().loadAsync(DIR + arena.sky.background);
+  bg.mapping = THREE.EquirectangularReflectionMapping;
+  bg.colorSpace = THREE.SRGBColorSpace;
+  scene.background = bg;
+  scene.backgroundRotation.y = turn;
+  hdr.dispose();
+  pm.dispose();
+}
+
+/** Only a body's big parts cast shadows: eyes, brows, teeth and lashes cost a shadow draw each and show nothing. */
+function trimShadows(body) {
+  const parts = [];
+  body.group.traverse((o) => o.isMesh && parts.push(o));
+  parts.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count);
+  parts.forEach((m, i) => (m.castShadow = i < 3));
+  return body;
+}
+
+// ---------- the view ----------
+
+export async function createView(stage, game, chars, sim, say = () => {}, opts = {}) {
+  const reduced = !!opts.reduced;
+  const mobile = matchMedia("(pointer: coarse)").matches;
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false, depth: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.25 : 1.5));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.info.autoReset = false;
+  stage.append(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.3, 900);
+  const arena = game.arena;
+  const look = LOOK[arena.lighting] ?? LOOK.golden;
+  renderer.toneMappingExposure = look.exposure;
+
+  say("Sky");
+  await skyOf(arena, scene, renderer, look);
+  scene.fog = new THREE.FogExp2(look.fog, look.dense);
+  const sun = new THREE.DirectionalLight(look.sun, look.power);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 22, bottom: -22, near: 1, far: 140 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.035;
+  const a = THREE.MathUtils.degToRad(look.from);
+  const e = THREE.MathUtils.degToRad(look.up);
+  sun.position.set(Math.cos(a) * Math.cos(e) * 60, Math.sin(e) * 60, -Math.sin(a) * Math.cos(e) * 60);
+  scene.add(sun, sun.target);
+  // a cool fill from the opposite side, so the shadow side of a face is not black
+  const fill = new THREE.DirectionalLight(0x9fb8ff, 0.5);
+  fill.position.set(-sun.position.x, 25, -sun.position.z);
+  scene.add(fill);
+
+  say("Stone terrace");
+  scene.add(floorOf(arena, renderer), pillarOf(arena, renderer));
+  const clouds = cloudsOf(arena, scene);
+  say("Temple and pines");
+  await propsOf(arena, scene);
+  say("Fighters");
+  const files = {};
+  await Promise.all(Object.values(chars).map(async (c) => (files[c.name] = await gltf.loadAsync(`./assets/chars/${c.glb}`))));
+  const vfx = makeVfx(scene, camera, reduced);
+
+  const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
+  composer.addPass(new RenderPass(scene, camera));
+  if (!mobile) {
+    const ao = new N8AOPostPass(scene, camera);
+    Object.assign(ao.configuration, { aoRadius: 1.0, distanceFalloff: 1, intensity: 2.0, halfRes: true, gammaCorrection: false });
+    composer.addPass(ao);
+  }
+  composer.addPass(new EffectPass(camera, new BloomEffect({ intensity: 0.85, luminanceThreshold: 0.95, luminanceSmoothing: 0.25, mipmapBlur: true }),
+    new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new HueSaturationEffect({ saturation: 0.08 }),
+    new VignetteEffect({ darkness: 0.5, offset: 0.28 }), new SMAAEffect()));
+
+  function resize() {
+    renderer.setSize(innerWidth, innerHeight);
+    composer.setSize(innerWidth, innerHeight);
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+  }
+  addEventListener("resize", resize);
+  resize();
+
+  let bodies = new Map();
+  const focus = new THREE.Vector3(0, CAMERA.lift, 0);
+  let distance = CAMERA.distance;
+  let pitch = THREE.MathUtils.degToRad(CAMERA.pitch);
+  let trauma = 0;
+  let fovKick = 0;
+  let fovVel = 0;
+  let time = 0;
+  let close = null; // {f, until}: the camera leans in on a super or a finishing blow
+  let current = sim;
+
+  const view = {
+    renderer,
+    scene,
+    camera,
+    onFrame(cb) {
+      let last = performance.now();
+      renderer.setAnimationLoop((now) => {
+        cb(Math.min(0.1, Math.max(0, (now - last) / 1000)));
+        last = now;
+      });
+    },
+    toScreen(x, y, z) {
+      const v = v3(x, y, z).project(camera);
+      return v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1 ? null : { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
+    },
+    event(ev, s) {
+      vfx.event(ev, s);
+      if (ev.type === "hit" || ev.type === "block") {
+        const t = TIERS[ev.tier] ?? TIERS.light;
+        const scale = ev.type === "block" ? 0.45 : ev.o === s.player ? 1.2 : 1;
+        if (!reduced) {
+          trauma = Math.min(1, trauma + t.trauma * scale);
+          fovKick += t.fov * (ev.type === "block" ? 0.3 : 1);
+        }
+        if (ev.ko && ev.o.def.boss) close = { f: ev.o, until: time + 1.6, d: 7 };
+      }
+      if (ev.type === "super") close = { f: ev.f, until: time + 0.75, d: 6.5 };
+      if (ev.type === "ko" && !reduced) trauma = Math.min(1, trauma + 0.6);
+    },
+    reset(s) {
+      for (const b of bodies.values()) b.remove();
+      bodies = new Map();
+      vfx.reset();
+      current = s;
+    },
+    draw(dt) {
+      time += dt;
+      const s = current;
+      for (const f of s.fighters) {
+        let b = bodies.get(f.id);
+        if (!b) bodies.set(f.id, (b = trimShadows(makeBody(files[f.char.name], f, scene))));
+        // the struck body shivers in its hitstop, the striker holds still
+        const shiver = f.hitstop > 0 && ["hitstun", "blockstun", "launched", "knockdown", "ko", "dizzy"].includes(f.state) && !reduced ? 0.035 : 0;
+        b.group.position.set(f.x + (Math.random() - 0.5) * shiver, f.z, -f.y + (Math.random() - 0.5) * shiver);
+        b.draw(dt);
+      }
+      for (const [id, b] of bodies) {
+        if (s.fighters.some((f) => f.id === id)) continue;
+        b.remove();
+        bodies.delete(id);
+      }
+      vfx.update(dt, s);
+      clouds(time);
+      this.aim(dt, s);
+      renderer.info.reset();
+      composer.render(dt);
+    },
+    /** Frame the player and the foes near them; lean in for a super; shake and punch with the blows. */
+    aim(dt, s) {
+      const p = s.player;
+      if (!p) {
+        // the title: a slow turn around the terrace, the temple and the cloud sea
+        const t = time * 0.05;
+        camera.position.set(Math.cos(t) * 17, 7.5, Math.sin(t) * 17);
+        camera.lookAt(0, 1.2, -3);
+        renderer.info.reset();
+        return;
+      }
+      let cx = p.x;
+      let cy = p.y;
+      let spread = 0;
+      const near = s.fighters.filter((f) => f.team !== p.team && f.state !== "ko" && Math.hypot(f.x - p.x, f.y - p.y) < 9);
+      if (near.length) {
+        const mx = near.reduce((a, f) => a + f.x, 0) / near.length;
+        const my = near.reduce((a, f) => a + f.y, 0) / near.length;
+        cx = p.x * 0.6 + mx * 0.4;
+        cy = p.y * 0.6 + my * 0.4;
+        spread = Math.max(...near.map((f) => Math.hypot(f.x - p.x, f.y - p.y)));
+      }
+      let wantD = CAMERA.distance + Math.max(0, spread - 3) * 0.7;
+      let wantPitch = THREE.MathUtils.degToRad(CAMERA.pitch);
+      if (close && time < close.until) {
+        cx = close.f.x;
+        cy = close.f.y;
+        wantD = close.d;
+        wantPitch = THREE.MathUtils.degToRad(34);
+      } else close = null;
+      const k = 1 - Math.exp(-dt * (close ? 7 : 3.2));
+      focus.lerp(v3(cx, cy, CAMERA.lift), k);
+      distance += (wantD - distance) * k;
+      pitch += (wantPitch - pitch) * k;
+      // from the south, looking north at the temple
+      camera.position.set(focus.x, focus.y + Math.sin(pitch) * distance, focus.z + Math.cos(pitch) * distance);
+      // trauma shake: squared, so small knocks barely move it and big ones rattle
+      trauma = Math.max(0, trauma - dt * 1.6);
+      const amp = trauma * trauma;
+      const shakeX = amp * 0.45 * (Math.sin(time * 61) * 0.6 + Math.sin(time * 97 + 1.3) * 0.4);
+      const shakeY = amp * 0.45 * (Math.sin(time * 71 + 2.1) * 0.6 + Math.sin(time * 113) * 0.4);
+      camera.position.x += shakeX;
+      camera.position.y += shakeY;
+      camera.lookAt(focus.x + shakeX * 0.3, focus.y, focus.z);
+      if (amp > 0) camera.rotateZ(amp * 0.03 * Math.sin(time * 83));
+      // the FOV punch springs back
+      fovVel += (-fovKick * 160 - fovVel * 18) * dt;
+      fovKick += fovVel * dt;
+      const fov = CAMERA.fov + fovKick;
+      if (Math.abs(camera.fov - fov) > 1e-3) {
+        camera.fov = fov;
+        camera.updateProjectionMatrix();
+      }
+      sun.target.position.copy(focus).setY(0);
+      sun.position.set(focus.x + Math.cos(a) * Math.cos(e) * 60, Math.sin(e) * 60, focus.z - Math.sin(a) * Math.cos(e) * 60);
+    },
+    /** Compile every shader now, not at the first super. */
+    async warm() {
+      await renderer.compileAsync(scene, camera);
+    },
+  };
+  return view;
+}

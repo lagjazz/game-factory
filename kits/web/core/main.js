@@ -25,6 +25,7 @@ async function main() {
   if (game.kind === "td") return (await import("../td/main.js")).run(game, gf, loading);
   if (game.kind === "shooter") return (await import("../shooter/main.js")).run(game, gf, loading);
   if (game.kind === "fps") return (await import("../fps/main.js")).run(game, gf, loading);
+  if (game.kind === "brawler") return (await import("../brawler/main.js")).run(game, gf, loading);
   loading.say("Scenery and characters");
   const names = [...new Set(Object.values(game.fighters).map((f) => f.char))];
   const chars = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await json(`./assets/chars/${n}.json`)])));

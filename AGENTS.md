@@ -10,7 +10,7 @@ gf guide 00
 
 最重要的三条：
 
-1. UE 5.9 是主线（`/mnt/ai/apps/UE_5.9_src`，源码编译，见 `gf guide 02`）；2D、2.5D、浏览器和手机游戏用 `gf web-new`（`gf guide 13`；塔防看 `gf guide 17`，俯视射击看 `gf guide 18`，第一人称射击看 `gf guide 21`），网页一律用 Three.js，不用 UE 的网页导出。
+1. UE 5.9 是主线（`/mnt/ai/apps/UE_5.9_src`，源码编译，见 `gf guide 02`）；2D、2.5D、浏览器和手机游戏用 `gf web-new`（`gf guide 13`；塔防看 `gf guide 17`，俯视射击看 `gf guide 18`，第一人称射击看 `gf guide 21`，俯视格斗看 `gf guide 22`），网页一律用 Three.js，不用 UE 的网页导出。
 2. 绝不停止 Strata（GPU1，端口 8000）；GPU0 一次只做一件事。
 3. 门禁命令退出码不为 0，就是没完成。
 4. 做 3D 动作/射击游戏前，必须通读 `docs/VFX_AND_COMBAT_JUICE_SPEC.md`（打击爽感与爆头标准）和 `docs/WEB_FPS_AND_QUALITY_LESSONS.md`（绑骨动作、`gait.js`+`FootLock` 消除滑步、真实 PBR 与 `ready/sounds/combat/` 音效硬红线）。
