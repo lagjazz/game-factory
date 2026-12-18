@@ -141,6 +141,20 @@ describe("no gap one cannot pass but the way-finding would", () => {
         expect(g < 0.05 || g >= PASS - 0.01 || joined(d, c), `${JSON.stringify(d)} to ${JSON.stringify(c)}: ${g.toFixed(2)} m`).toBe(true);
       }
     });
+    it(`round things (fuel tanks) leave none either (seed ${seed})`, () => {
+      const t = makeTown({ ...brief, seed });
+      const walls = [...t.cover, ...t.buildings.flatMap((b) => b.walls)];
+      for (const [i, [x, y, r]] of t.rounds.entries()) {
+        for (const [ox, oy, or] of t.rounds.slice(i + 1)) {
+          const g = Math.hypot(ox - x, oy - y) - r - or;
+          expect(g < 0.05 || g >= 0.9, `tanks at ${x},${y} and ${ox},${oy}: ${g.toFixed(2)} m`).toBe(true);
+        }
+        for (const c of walls) {
+          const g = segDistance(c[0], c[1], c[2], c[3], x, y).d - r - 0.55 / 2;
+          expect(g < 0.05 || g >= 0.9, `tank at ${x},${y} to ${JSON.stringify(c)}: ${g.toFixed(2)} m`).toBe(true);
+        }
+      }
+    });
   }
 });
 

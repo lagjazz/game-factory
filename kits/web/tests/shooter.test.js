@@ -122,6 +122,49 @@ describe("the example level", () => {
   });
 });
 
+describe("an enemy's ground", () => {
+  it("never picks cover outside the ground it may walk (it would only press against the edge)", () => {
+    // the only cover is 6 m west of its zone; it may go 3 m past the edge, not 6
+    const g = game({
+      map: { cover: [[-6, -3, -6, 3, "high"]] },
+      fights: [{ name: "f", zone: [0, -10, 20, 10], groups: [{ unit: "foe", at: [1, 0], face: 180 }] }],
+      player: { unit: "p", at: [-15, 0] },
+    });
+    const s = new Shooter(g, 1);
+    const foe = s.units.find((u) => u.side === "them");
+    Object.assign(foe, { alert: true, aware: 1 });
+    foe.brain.last = { o: s.player, x: s.player.x, y: s.player.y, at: 0 };
+    const spots = [];
+    run(s, () => {
+      if (foe.brain.spot) spots.push(foe.brain.spot.x);
+      return {};
+    }, 6);
+    expect(spots.every((x) => x >= -3), `spots at x ${[...new Set(spots)].join(", ")}`).toBe(true);
+  });
+});
+
+describe("the computer player at a corner", () => {
+  it("goes round a corner after a foe it has not seen for a while, though the squad still reports it", () => {
+    // a house corner between us: the foe hugs its east wall, we stand below its south wall
+    const g = game({
+      map: { cover: [[-6, -4, 0, -4, "high"], [0, -4, 0, 4, "high"], [-6, 4, 0, 4, "high"]] },
+      fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [0.8, 3], face: 270 }] }],
+      player: { unit: "p", at: [-0.5, -6] },
+    });
+    const s = new Shooter(g, 1);
+    const foe = s.units.find((u) => u.side === "them");
+    foe.def = { ...foe.def, speed: 0 }; // it stays behind the corner, as the stuck one did
+    Object.assign(foe, { alert: true, aware: 1 });
+    let saw = false;
+    for (let i = 0; i < 40 / STEP && foe.alive; i++) {
+      s.usIntel = { o: foe, x: foe.x, y: foe.y, at: s.time }; // an ally keeps telling us where it is
+      s.step(playerBot(s));
+      if (!blockedAt(s.solids, s.player.x, s.player.y, 1.4, foe.x, foe.y, 1.4)) saw = true;
+    }
+    expect(saw).toBe(true);
+  });
+});
+
 describe("sight, stealth and calls", () => {
   const quiet = (over = {}) => game({ map: { cover: [] }, units: { p: { hp: 100, speed: 4, weapon: "rifle" }, foe: { hp: 40, speed: 3, weapon: "rifle" } }, ...over });
   it("a guard sees one standing in front of it after a moment, not at once", () => {

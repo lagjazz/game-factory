@@ -191,10 +191,11 @@ function covers(sim, s, tx, ty) {
 function pickSpot(sim, u, tx, ty, { anchor, flank, danger, closer = null }) {
   const taken = sim.units.filter((o) => o !== u && o.alive && o.brain.spot).map((o) => o.brain.spot);
   const want = closer ? Math.max(5, closer - 2) : u.side === "us" ? 11 : 14;
+  const ground = groundOf(u);
   let best = null;
   for (const s of sim.spots) {
     const d = near(u, s.x, s.y);
-    if (d > 16) continue;
+    if (d > 16 || !onGround(ground, s.x, s.y)) continue;
     if (anchor && near(anchor, s.x, s.y) > 7) continue;
     if (danger && near(s, danger.x, danger.y) < DANGER + 1) continue;
     if (taken.some((t) => near(t, s.x, s.y) < 1.3)) continue;
@@ -212,14 +213,20 @@ function pickSpot(sim, u, tx, ty, { anchor, flank, danger, closer = null }) {
   return best?.s ?? null;
 }
 
+/** The enemy holds its own ground: never further out than a little past its fight's zone, or the one it came to help. */
+function groundOf(u) {
+  if (!u.fight) return null;
+  const zones = [u.fight.zone, ...(u.helping?.zone ? [u.helping.zone] : [])];
+  const [x0, y0] = [Math.min(...zones.map((z) => z[0])), Math.min(...zones.map((z) => z[1]))];
+  const [x1, y1] = [Math.max(...zones.map((z) => z[2])), Math.max(...zones.map((z) => z[3]))];
+  return [x0 - 3, y0, x1 + 3, y1];
+}
+
+const onGround = (g, x, y) => !g || (x >= g[0] && x <= g[2] && y >= g[1] && y <= g[3]);
+
 function goTo(sim, u, b, [x, y]) {
-  if (u.fight) {
-    // the enemy holds its own ground: never further out than a little past its fight's zone, or the one it came to help
-    const zones = [u.fight.zone, ...(u.helping?.zone ? [u.helping.zone] : [])];
-    const [x0, y0] = [Math.min(...zones.map((z) => z[0])), Math.min(...zones.map((z) => z[1]))];
-    const [x1, y1] = [Math.max(...zones.map((z) => z[2])), Math.max(...zones.map((z) => z[3]))];
-    [x, y] = [Math.max(x0 - 3, Math.min(x1 + 3, x)), Math.max(y0, Math.min(y1, y))];
-  }
+  const g = groundOf(u);
+  if (g) [x, y] = [Math.max(g[0], Math.min(g[2], x)), Math.max(g[1], Math.min(g[3], y))];
   b.move = { goal: [x, y], path: sim.nav.path(u.x, u.y, x, y) };
 }
 

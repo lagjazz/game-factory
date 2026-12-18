@@ -300,8 +300,9 @@ const ZONES = {
     const wx = x0 + 2.5 + rnd() * Math.max(0, x1 - x0 - 17);
     const wy = front === "s" ? y1 - 2.5 - deep : y0 + 2.5;
     if (deep >= 4) out.buildings.push({ ...building([wx, wy, wx + 12, wy + deep].map(round2), front, "whole", rnd, {}), kind: "warehouse" });
-    const tx = wx + 12 < x1 - 6 ? x1 - 3.5 : x0 + 3.5;
-    out.rounds.push([round2(tx), round2((y0 + y1) / 2 - 1.8), 1.5, "tank"], [round2(tx), round2((y0 + y1) / 2 + 1.8), 1.5, "tank"]);
+    // two fuel tanks side by side, touching: a gap between them would be too narrow to pass but wide enough to get lost in
+    const tx = wx + 12 < x1 - 7 ? x1 - 3.5 : x0 + 3.5;
+    out.rounds.push([round2(tx), round2((y0 + y1) / 2 - 1.5), 1.5, "tank"], [round2(tx), round2((y0 + y1) / 2 + 1.5), 1.5, "tank"]);
     out.yards.push([x0, y0, x1, y1].map(round2));
   },
 };
