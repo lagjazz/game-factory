@@ -414,6 +414,10 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     renderer,
     scene,
     camera,
+    /** fighter id -> body, for the gate (planted feet) */
+    get bodies() {
+      return bodies;
+    },
     onFrame(cb) {
       let last = performance.now();
       renderer.setAnimationLoop((now) => {
@@ -538,8 +542,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       const stand = () => {
         const extra = Object.values(chars).map((c) =>
           makeBody(files[c.name], { def: {}, height: c.height, char: c, clip: "idle", t: 0, yaw: 0, onGround: true }, scene));
-        const shots = ["ember", "tide"].map((look, k) => ({ id: -1 - k, look, x: k, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }));
-        vfx.shots(0, { projectiles: shots });
+        const unstand = vfx.stand();
         const undo = [];
         scene.traverse((o) => {
           if (!o.visible) (undo.push(() => (o.visible = false)), (o.visible = true));
@@ -549,7 +552,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         return () => {
           for (const u of undo) u();
           for (const b of extra) b.remove();
-          vfx.shots(0, { projectiles: [] });
+          unstand();
         };
       };
       // the game loop runs while compileAsync waits and would take the fireballs away, so stand them up twice

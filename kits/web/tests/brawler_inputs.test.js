@@ -109,3 +109,21 @@ describe("move lists read like a fighting game", () => {
     expect(pick(log)).toBe(null);
   });
 });
+
+describe("the pad's left stick", async () => {
+  const { padMove } = await import("../brawler/input.js");
+  const none = [];
+  it("walks at a little tilt and runs pushed all the way, so a mobbed hero can get away", () => {
+    expect(padMove([0.5, 0], none).run).toBe(false);
+    expect(padMove([0.95, 0], none).run).toBe(true);
+    expect(padMove([0.7, -0.7], none).run).toBe(true); // diagonals too
+  });
+  it("does not run while guarding, runs with RT at any tilt, and the d-pad walks", () => {
+    const rb = []; rb[5] = true;
+    const rt = []; rt[7] = true;
+    const right = []; right[15] = true;
+    expect(padMove([1, 0], rb).run).toBe(false);
+    expect(padMove([0.4, 0], rt).run).toBe(true);
+    expect(padMove([0, 0], right)).toMatchObject({ x: 1, run: false });
+  });
+});

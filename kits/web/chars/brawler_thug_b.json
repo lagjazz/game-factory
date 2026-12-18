@@ -6,8 +6,8 @@
   "hold": "fist",
   "clips": {
     "idle": "lib:anims/fighting_animset_pro/KB_Idle_1.fbx",
-    "walk": "lib:anims/fighting_animset_pro/KB_WalkFwd1.fbx",
-    "walk_back": "lib:anims/fighting_animset_pro/KB_WalkBwd.fbx",
+    "walk": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Walk_F_IP.fbx",
+    "walk_back": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Walk_B_IP.fbx",
     "run": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Jog_F_IP.fbx",
     "crouch": {
       "fbx": "lib:anims/fighting_animset_pro/KB_crouch_Idle.fbx",

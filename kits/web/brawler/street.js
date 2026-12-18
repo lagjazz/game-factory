@@ -68,14 +68,25 @@ function wetFloor(arena, stoneMaterial, renderer) {
   return floor;
 }
 
-/** Each lamp: a point light, and on the wet floor below it a long smear of its colour toward the camera. */
+/** Each lamp: a point light (or, with "light": false, only a pool of colour on the floor), and on the wet floor below it a long smear of its colour toward the camera. */
 function lampsOf(arena, scene) {
   const glow = softTexture(1);
   for (const l of arena.lights) {
     const c = new THREE.Color(l.color);
-    const light = new THREE.PointLight(c, l.power, l.range ?? 12, 2);
-    light.position.copy(v3(...l.at));
-    scene.add(light);
+    if (l.light === false) {
+      // a small lamp: only a pool of its colour on the floor. Every real light is worked out in every lit shader,
+      // and on Windows (ANGLE -> Direct3D) each one makes those shaders slower to build: seconds each
+      const r = Math.min(l.range ?? 5, 6) * 0.55;
+      const pool = new THREE.Mesh(new THREE.CircleGeometry(r, 24).rotateX(-Math.PI / 2),
+        new THREE.MeshBasicMaterial({ map: glow, color: c, transparent: true, opacity: Math.min(0.55, l.power / 22), blending: THREE.AdditiveBlending, depthWrite: false, fog: true }));
+      pool.position.copy(v3(l.at[0], l.at[1], 0.03));
+      pool.renderOrder = 2;
+      scene.add(pool);
+    } else {
+      const light = new THREE.PointLight(c, l.power, l.range ?? 12, 2);
+      light.position.copy(v3(...l.at));
+      scene.add(light);
+    }
     if (!l.streak) continue;
     // the camera looks north, so a reflection runs south from the foot of the light
     const len = 2.2 + l.at[2] * 0.9;

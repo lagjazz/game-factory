@@ -137,6 +137,9 @@ def _check_fighters(game: dict[str, Any]) -> None:
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
 STYLES = ("terrace", "street")  # terrace: a round floor on a cliff top; street: a rectangle walled in by buildings
 MAX_LIGHTS = 12
+# real lights: every lit shader works each one out, and on Windows (ANGLE -> Direct3D) building those shaders took
+# seconds a light; the rest are "light": false, a pool of colour on the floor
+MAX_REAL_LIGHTS = 5
 
 
 def _num(v: Any) -> bool:
@@ -166,6 +169,10 @@ def _check_street(arena: dict[str, Any]) -> None:
             raise BrawlerSpecError(f"arena.lights[{i}].color must be like #ff2bd6")
         if not _num(li.get("power")) or li["power"] <= 0:
             raise BrawlerSpecError(f"arena.lights[{i}].power must be above 0")
+        if "light" in li and not isinstance(li["light"], bool):
+            raise BrawlerSpecError(f"arena.lights[{i}].light is true or false (false: only a pool of colour)")
+    if sum(1 for li in lights if li.get("light", True)) > MAX_REAL_LIGHTS:
+        raise BrawlerSpecError(f"arena.lights: at most {MAX_REAL_LIGHTS} real lights; give the small ones \"light\": false")
     _points(arena, "cables", 7, "x1, y1, z1, x2, y2, z2, sag")
     _points(arena, "steam", 3, "x, y, z")
     rain = arena.get("rain", 0)

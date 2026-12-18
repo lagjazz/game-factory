@@ -3,12 +3,25 @@
 // Space: jump   C or Ctrl (held): crouch   Shift (held): run   L (held) or holding away from the foe: guard
 // Tab: next target   Esc / P: pause   M: move list.
 // Xbox pad (pad.js): left stick or d-pad move; X / Y light / heavy punch, A / B light / heavy kick; LB jump; RB guard;
-// LT crouch; RT run; View next target; Menu pause; R3 move list.
+// LT crouch; RT run (or the stick pushed all the way); View next target; Menu pause; R3 move list.
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 const KEYS = { KeyU: "LP", KeyI: "HP", KeyJ: "LK", KeyK: "HK", Numpad4: "LP", Numpad5: "HP", Numpad1: "LK", Numpad2: "HK" };
 import { A, B, buttonsOf, gamepad, LB, LT, MENU, R3, RB, RT, VIEW, X, Y } from "./pad.js";
 
 const PAD = { [X]: "LP", [Y]: "HP", [A]: "LK", [B]: "HK" };
+export const RUN_TILT = 0.9; // the left stick pushed this far runs, as in most action games; RT runs at any tilt
+
+/** A pad's axes and held buttons -> movement: {x, y, guard, crouch, run}. The stick pushed all the way runs
+ * (unless guarding); a little tilt walks facing the foe; the d-pad walks. */
+export function padMove(axes, down) {
+  let [x, y] = [axes[0] ?? 0, -(axes[1] ?? 0)];
+  const tilt = Math.hypot(x, y);
+  if (down[14]) x = -1;
+  if (down[15]) x = 1;
+  if (down[12]) y = 1;
+  if (down[13]) y = -1;
+  return { x, y, guard: !!down[RB], crouch: !!down[LT], run: !!down[RT] || (tilt >= RUN_TILT && !down[RB]) };
+}
 
 export function listen({ onPause = () => {}, onMoves = () => {}, onPick = () => {} } = {}) {
   const held = new Set();
@@ -40,12 +53,7 @@ export function listen({ onPause = () => {}, onMoves = () => {}, onPick = () => 
     if (down[MENU] && !padWas[MENU]) onPause();
     if (down[R3] && !padWas[R3]) onMoves();
     padWas = down;
-    let [x, y] = [gp.axes[0] ?? 0, -(gp.axes[1] ?? 0)];
-    if (down[14]) x = -1;
-    if (down[15]) x = 1;
-    if (down[12]) y = 1;
-    if (down[13]) y = -1;
-    return { x, y, guard: down[RB], crouch: down[LT], run: down[RT] };
+    return padMove(gp.axes, down);
   }
 
   return {

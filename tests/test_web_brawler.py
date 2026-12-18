@@ -208,6 +208,8 @@ def test_a_street_arena_is_a_rectangle_with_lights():
     ("lights", [{"at": [0, 0, 3], "color": "pink", "power": 3}], "color"),
     ("lights", [{"at": [0, 0, 3], "color": "#ffffff", "power": 0}], "power"),
     ("lights", [{"at": [0, 0, 3], "color": "#ffffff", "power": 1}] * 13, "12"),
+    ("lights", [{"at": [0, 0, 3], "color": "#ffffff", "power": 1}] * 6, "real lights"),
+    ("lights", [{"at": [0, 0, 3], "color": "#ffffff", "power": 1, "light": "no"}], "light"),
     ("cables", [[0, 0, 6, 1, 1]], "cables"),
     ("steam", [[0, 0]], "steam"),
     ("rain", 3, "rain"),

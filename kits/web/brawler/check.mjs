@@ -7,6 +7,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CHROME, serve } from "../core/serve.mjs";
+import { fastFrames, judgeBodies, watchBodies } from "../core/fastscreen.mjs";
 import { BrawlSim } from "./sim.js";
 import { InputLog, ordered, wanted } from "./inputs.js";
 import { chooseBoon, reachOf } from "./ai.js";
@@ -219,38 +220,12 @@ const FAKE_PAD = () => {
   navigator.getGamepads = () => [pad, null, null, null];
 };
 
-// A 180 Hz screen: the page's frames come three to each of the game's 60 steps, as on a fast gaming monitor.
-const FAST_SCREEN = () => {
-  let queue = [];
-  setInterval(() => {
-    const now = performance.now();
-    const due = queue;
-    queue = [];
-    for (const cb of due) cb(now);
-  }, 1000 / 180);
-  window.requestAnimationFrame = (cb) => (queue.push(cb), queue.length);
-};
-
-/** Bodies on a fast screen: frames between the game's steps once piled the pose on itself and the fighters flew off
- * (the mixer writes a bone only when its clip moved). Every hips bone must stay within its body. */
+/** Bodies on a 180 Hz screen (core/fastscreen.mjs): whole, and planted feet planted. */
 async function fastScreen(open, until, shot) {
-  const f = await open("?bot=1&seed=2", FAST_SCREEN);
+  const f = await open("?bot=1&seed=2", fastFrames);
   await until(f.page, () => window.__gf.sim.state === "fight");
-  const worst = await f.page.evaluate(async () => {
-    let far = 0;
-    const t0 = performance.now();
-    while (performance.now() - t0 < 6000) {
-      await new Promise((r) => setTimeout(r, 7));
-      window.__gf.view.scene.traverse((o) => {
-        if (!o.isBone || !/Hips$/.test(o.name)) return;
-        const d = o.position.length();
-        far = Math.max(far, Number.isFinite(d) ? d : 1e9);
-      });
-    }
-    return { far, fps: Math.round(window.__gf.frames / window.__gf.clock) };
-  });
-  checks.fast_screen = { hips_m: +worst.far.toFixed(2), fps: worst.fps };
-  if (worst.far > 3) problems.push(`at ${worst.fps} fps a fighter's hips went ${worst.far.toFixed(1)} m from its body`);
+  checks.fast_screen = await watchBodies(f.page, 8000);
+  problems.push(...judgeBodies(checks.fast_screen));
   await shot(f.page, "12_fast_screen");
   await f.ctx.close();
 }
@@ -368,6 +343,7 @@ async function browser() {
     await a.ctx.close();
 
     const b = await open("?bot=1&seed=2");
+    const built = await b.page.evaluate(() => window.__gf.view.renderer.info.programs.length);
     await until(b.page, () => window.__gf.sim.state === "fight");
     await until(b.page, () => (window.__gf.events.hit ?? 0) >= 3, null, 45000);
     await b.page.waitForTimeout(400);
@@ -389,6 +365,9 @@ async function browser() {
       await b.page.waitForTimeout(450);
       await shot(b.page, "05_super_blows");
     } else problems.push("no super in Chrome within a minute with three bars");
+    // a shader built mid-fight costs nothing here and seconds on Windows (ANGLE turns it into Direct3D): none may be
+    checks.fight.new_shaders = (await b.page.evaluate(() => window.__gf.view.renderer.info.programs.length)) - built;
+    if (checks.fight.new_shaders > 0) problems.push(`${checks.fight.new_shaders} shaders were built during the fight, after the warm-up: stand what makes them up in view.warm (vfx.stand)`);
     await b.ctx.close();
 
     await fastScreen(open, until, shot);

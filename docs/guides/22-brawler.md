@@ -117,9 +117,11 @@ gf web-serve $P                # 4. 自己玩
 | 报错 | 处理 |
 |---|---|
 | `keyboard: ...` / `pad: ...` | 键盘或 Xbox 手柄（假手柄注入 `navigator.getGamepads`）开不了局、走不动、出不了招、倒地按键 1.5 秒内起不来、选不了 boon：看 `input.js`、`hud.js` |
-| `at N fps a fighter's hips went x m from its body` | 180 Hz 屏幕（每个 60 Hz 的 sim 步画 3 帧）上人物飞走。three 的 mixer 只在片段值变了时才写骨骼，两步之间的帧骨骼还是上一帧画出来的姿势，惯性偏移、腿转向、脚 IK 又叠一次。凡是用 `Inertia` 的身体，都用 `inertia.mix(mixer, dt)` 代替 `mixer.update(dt)`：先把片段姿势放回去再更新 |
+| `on a 180 Hz screen a body's hips went ...` / `planted feet skate ...` / `no body walked with planted feet` | 180 Hz 屏幕（每个 60 Hz 的 sim 步画 3 帧）上人物飞走。three 的 mixer 只在片段值变了时才写骨骼，两步之间的帧骨骼还是上一帧画出来的姿势，惯性偏移、腿转向、脚 IK 又叠一次。凡是用 `Inertia` 的身体，都用 `inertia.mix(mixer, dt)` 代替 `mixer.update(dt)`：先把片段姿势放回去再更新 |
 
-开局卡顿：`view.warm()` 在加载画面里把每个人物和每种火球都摆出来一次，编译着色器、上传全部贴图、走一遍阴影和后期，再收走。Windows 上 Chrome 走 ANGLE→Direct3D，编译比 Linux 慢得多，没预热的话第一帧会卡好几秒。场景里不要临时 `new PointLight`：灯的数量一变，所有受光材质都要重编译。火球的灯是开局建好的两盏，用时调亮度。
+开局卡顿：`view.warm()` 在加载画面里把每个人物、每种火球和一条拳脚拖尾（`vfx.stand()`）都摆出来一次，编译着色器、上传全部贴图、走一遍阴影和后期，再收走。Windows 上 Chrome 走 ANGLE→Direct3D，编译比 Linux 慢得多，没预热的话第一帧会卡好几秒。场景里不要临时 `new PointLight`：灯的数量一变，所有受光材质都要重编译。火球的灯是开局建好的一盏，用时调亮度。街巷的灯最多 5 盏真灯（`MAX_REAL_LIGHTS`），其余写 `"light": false`，只在地上画一片光晕：每盏真灯都要在每个受光着色器里算一遍，Windows 上编译时间跟着涨。门禁查开打后有没有新编着色器（`new_shaders` 必须是 0）。
+
+走路用 mobility 包的正常走路（`MOB1_M1_Walk_F_IP` / `Walk_B_IP`），不要用格斗包的 `KB_WalkFwd1`：那是架势垫步，前脚迈、后脚拖，俯视看就是一条腿伸不直被拖着走。手柄左摇杆推满就跑（RB 防御时除外），轻推是面向敌人走，十字键走。
 
 ## 加一个新人物
 

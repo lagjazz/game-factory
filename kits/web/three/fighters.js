@@ -171,6 +171,11 @@ export function makeBody(src, f, scene) {
       get planted() {
         return planted && planted.map((on, k) => on && !locks[k]?.stepping); // a foot stepping back is off the ground
       },
+      /** For the gate: the step clip shown, how far into it, and what it measured. */
+      get gait() {
+        const g = gaits[shown];
+        return g ? { clip: shown, stride, speed: g.speed, duration: g.duration, planted: g.contacts.map((c) => c.filter(Boolean).length / c.length) } : { clip: shown };
+      },
       draw(dt) {
         const name = actions[f.clip] ? f.clip : "idle";
         if (name !== shown) {

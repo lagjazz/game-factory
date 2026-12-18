@@ -205,7 +205,7 @@ export function makeVfx(scene, camera, reduced = false) {
   let time = 0;
   const ribbons = new Map(); // fighter id + limb -> ribbon
   const orbs = new Map(); // projectile id -> mesh
-  const shotLights = [0, 1].map(() => {
+  const shotLights = [0].map(() => {
     const l = new THREE.PointLight(0xffffff, 0, 5, 2);
     scene.add(l);
     return l;
@@ -434,6 +434,20 @@ export function makeVfx(scene, camera, reduced = false) {
         freeLight(o.light);
         orbs.delete(id);
       }
+    },
+
+    /** For the warm-up: one of each thing the fight makes as it goes (a ribbon, a fireball of each look), shown
+     * now so its shader is built under the loading screen. Returns what takes them away again. */
+    stand() {
+      const ribbon = ribbonOf(scene);
+      ribbon.mesh.geometry.setDrawRange(0, 6);
+      const shots = ["ember", "tide"].map((look, k) => ({ id: -1 - k, look, x: k, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }));
+      this.shots(0, { projectiles: shots });
+      return () => {
+        scene.remove(ribbon.mesh);
+        ribbon.mesh.geometry.dispose();
+        this.shots(0, { projectiles: [] });
+      };
     },
 
     reset() {
