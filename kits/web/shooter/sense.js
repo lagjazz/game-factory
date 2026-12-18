@@ -124,8 +124,9 @@ export function callHelp(sim) {
 
 /** Can v walk to u in HELP.walk metres? A path search, so the answer is kept for a few seconds. */
 function canWalkTo(sim, v, u) {
-  const kept = v.brain.helpWalk;
-  if (kept && kept.to === u && sim.time - kept.at < 3) return kept.ok;
+  const walks = (v.brain.helpWalk ??= new Map());
+  const kept = walks.get(u);
+  if (kept && sim.time - kept.at < 3) return kept.ok;
   const pts = sim.nav.path(v.x, v.y, u.x, u.y);
   let len = 0;
   let [x, y] = [v.x, v.y];
@@ -134,6 +135,6 @@ function canWalkTo(sim, v, u) {
     [x, y] = [px, py];
   }
   const ok = pts.length > 0 && len <= HELP.walk;
-  v.brain.helpWalk = { to: u, at: sim.time, ok };
+  walks.set(u, { at: sim.time, ok });
   return ok;
 }

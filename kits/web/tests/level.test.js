@@ -124,6 +124,26 @@ describe("dressing", () => {
   });
 });
 
+describe("no gap one cannot pass but the way-finding would", () => {
+  // two pieces of cover either touch, or leave a body's width (0.9 m) and both half-thicknesses between them
+  const PASS = 0.45 * 2 + 0.55;
+  const gap = ([ax, ay, bx, by], [cx, cy, dx, dy]) => Math.min(segDistance(ax, ay, bx, by, cx, cy).d, segDistance(ax, ay, bx, by, dx, dy).d, segDistance(cx, cy, dx, dy, ax, ay).d, segDistance(cx, cy, dx, dy, bx, by).d);
+  const dressed = (t) => t.props.filter((p) => p.solid).map((p) => t.cover.find((c) => Math.abs((c[0] + c[2]) / 2 - p.at[0]) < 0.02 && Math.abs((c[1] + c[3]) / 2 - p.at[1]) < 0.02 && c[4] === p.kind)).filter(Boolean);
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    it(`the dressing leaves none (seed ${seed})`, () => {
+      const t = makeTown({ ...brief, seed });
+      const all = [...t.cover, ...t.buildings.flatMap((b) => b.walls)];
+      // two pieces that both meet a third (a wire run on to a wall, the wall's next piece at the corner) are joined
+      const joined = (d, c) => all.some((e) => e !== d && e !== c && gap(d, e) < 0.05 && gap(c, e) < 0.05);
+      for (const d of dressed(t)) for (const c of all) {
+        if (c === d) continue;
+        const g = gap(d, c);
+        expect(g < 0.05 || g >= PASS - 0.01 || joined(d, c), `${JSON.stringify(d)} to ${JSON.stringify(c)}: ${g.toFixed(2)} m`).toBe(true);
+      }
+    });
+  }
+});
+
 describe("cars and houses", () => {
   it("a car never leaves a gap to a house wall too narrow to walk through", async () => {
     const { pinches } = await import("../shooter/level/town.js");

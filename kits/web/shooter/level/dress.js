@@ -3,13 +3,20 @@
 // it, stores by a warehouse door, drums by the fuel tanks, power poles and lamps along the pavements.
 // Nothing is put in a doorway or a cross street. Solid things are map.cover segments; the rest, map.town.props.
 // See docs/guides/20-level-layout.md ("摆放规则").
+import { crossAt, segDistance, THICK } from "../map.js";
 import { CROSS, ROAD, STREET } from "./sizes.js";
 
 const OUT = { n: [0, 1], s: [0, -1], w: [-1, 0], e: [1, 0] };
 const DOOR_CLEAR = 1.6; // nothing within this of a doorway's middle
 const POLE_EVERY = 26;
 const LAMP_EVERY = 18;
+const PASS = 0.45 * 2 + THICK; // two pieces of cover either touch or leave a soldier room between them
 const r2 = (v) => Math.round(v * 100) / 100;
+
+/** How close two segments come (they do not cross: cover pieces never do). */
+function gapOf([ax, ay, bx, by], [cx, cy, dx, dy]) {
+  return Math.min(segDistance(ax, ay, bx, by, cx, cy).d, segDistance(ax, ay, bx, by, dx, dy).d, segDistance(cx, cy, dx, dy, ax, ay).d, segDistance(cx, cy, dx, dy, bx, by).d);
+}
 
 function seg(x, y, yaw, len, kind) {
   const [dx, dy] = [(Math.cos(yaw) * len) / 2, (Math.sin(yaw) * len) / 2];
@@ -28,9 +35,37 @@ function makeRules(town, zones, rnd) {
   const props = [];
   const cover = [];
   const put = (kind, x, y, why, extra = {}) => props.push({ kind, at: [r2(x), r2(y)], why, ...extra });
-  const solid = (s, why) => {
+  // a gap narrower than a soldier the way-finding grid would still try to walk through, and he would stick there
+  const walls = town.buildings.flatMap((b) => b.walls);
+  const pinches = (s, met = []) => [...town.cover, ...cover, ...walls].some((c) => {
+    const g = gapOf(s, c);
+    if (g <= 0.05 || g >= PASS) return false;
+    // a wire run on to meet a wall is joined to that wall and to the pieces that meet it (the corner), not to a door's far jamb
+    return !met.some((m) => c === m || gapOf(c, m) <= 0.05);
+  });
+  /** Wire is strung to close a way: each end runs on (up to PASS) to meet the nearest thing in line with it. */
+  const strung = (s) => {
+    const [ax, ay, bx, by, kind] = s;
+    const len = Math.hypot(bx - ax, by - ay);
+    const [ux, uy] = [(bx - ax) / len, (by - ay) / len];
+    const all = [...town.cover, ...cover, ...walls];
+    const reach = (x, y, dx, dy) => {
+      let best = null;
+      for (const c of all) {
+        const t = crossAt(x, y, x + dx * PASS, y + dy * PASS, c[0], c[1], c[2], c[3]);
+        if (t !== null && (best === null || t < best.t)) best = { t, c };
+      }
+      return best && { at: [x + dx * PASS * best.t, y + dy * PASS * best.t], met: best.c };
+    };
+    const a = reach(ax, ay, -ux, -uy);
+    const b = reach(bx, by, ux, uy);
+    return { seg: [...(a?.at ?? [ax, ay]), ...(b?.at ?? [bx, by]), kind].map((v) => (typeof v === "number" ? r2(v) : v)), met: [a?.met, b?.met].filter(Boolean) };
+  };
+  const solid = (given, why) => {
+    const { seg: s, met } = given[4] === "wire" ? strung(given) : { seg: given, met: [] };
     const [ax, ay, bx, by] = s;
     if (!clear(ax, ay) || !clear(bx, by) || !clear((ax + bx) / 2, (ay + by) / 2)) return false;
+    if (pinches(s, met)) return false;
     cover.push(s);
     props.push({ kind: s[4], at: [r2((ax + bx) / 2), r2((ay + by) / 2)], yaw: r2(Math.atan2(by - ay, bx - ax)), why, solid: true });
     return true;
@@ -48,8 +83,9 @@ function rubble(town, k, rnd) {
     const along = Math.atan2(nx, -ny); // the wall's direction
     const side = rnd() < 0.5 ? 1 : -1;
     const off = d.wide / 2 + 1.1;
-    const [x, y] = [d.x + nx * 1.1 + Math.cos(along) * off * side, d.y + ny * 1.1 + Math.sin(along) * off * side];
-    k.solid(seg(x, y, along + (rnd() - 0.5) * 0.4, 1.6, "rubble"), "fell out of the breach");
+    const turn = along + (rnd() - 0.5) * 0.4;
+    // just outside the wall; further out if that would leave a gap no one could squeeze through
+    [1.1, 1.9, 2.4].some((out) => k.solid(seg(d.x + nx * out + Math.cos(along) * off * side, d.y + ny * out + Math.sin(along) * off * side, turn, 1.6, "rubble"), "fell out of the breach"));
     k.debris(d.x - 1.5 + nx * 1.5, d.y - 1.5 + ny * 1.5, d.x + 1.5 + nx * 1.5, d.y + 1.5 + ny * 1.5, 5, "fell out of the breach");
   }
   for (const b of town.buildings.filter((b) => b.state === "ruin")) {
