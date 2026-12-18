@@ -90,6 +90,7 @@ export class Sim {
 
   attack(f, move) {
     f.move = move;
+    f.whooshed = false;
     this.play(f, "attack", move.clip);
     const foes = this.alive(f.team === "player" ? "enemy" : "player");
     const aim = foes.map((e) => ({ e, d: Math.hypot(e.x - f.x, e.y - f.y) })).filter((o) => o.d < 3.6).sort((a, b) => a.d - b.d)[0];
@@ -226,10 +227,24 @@ export class Sim {
     return fx;
   }
 
+  // directional flinch: a fighter with hurtClips reacts toward the side it was hit from
+  hurtClip(f, incoming) {
+    const map = f.def.hurtClips;
+    if (!map || this.world.side) return "hurt";
+    const rel = Math.atan2(Math.sin(incoming - f.yaw), Math.cos(incoming - f.yaw));
+    const pick = Math.abs(rel) > 2.3 ? "back" : rel > 0.7 ? "left" : rel < -0.7 ? "right" : "front";
+    const clip = map[pick];
+    return clip && f.char.clips[clip] ? clip : "hurt";
+  }
+
   cut(f, clip) {
     if (!clip.window) return;
     const now = bladeAt(f, clip, f.t, this.world.side);
     const [a, b] = clip.window;
+    if (!f.whooshed && f.t >= a) {
+      f.whooshed = true;
+      this.events.push({ type: "whoosh", f, move: f.move });
+    }
     if (f.blade && f.t >= a && f.t <= b) {
       for (const e of this.alive(f.team === "player" ? "enemy" : "player")) {
         if (f.hitIds.has(e.id)) continue;
@@ -249,16 +264,19 @@ export class Sim {
     e.hp = Math.max(0, e.hp - move.damage);
     const kill = e.hp <= 0;
     const pause = (move.hitstop ?? 0.07) * (kill ? 1.6 : 1);
-    f.stop = e.stop = pause;
+    // punch-through freeze: the player never fully stalls in a hitstop, the victim does
+    f.stop = f === this.player ? pause * 0.35 : pause;
+    e.stop = e === this.player ? pause * 0.35 : pause;
     e.flash = 0.12;
     const angle = this.world.side ? (e.x >= f.x ? 0 : Math.PI) : angleTo(f, e);
     const force = move.knock ?? 4;
     e.push = [Math.cos(angle) * force, Math.sin(angle) * force];
     const tough = e.def.armor && e.state === "attack" && !kill && move !== f.def.heavy;
     if (!tough) {
+      const clip = kill ? "death" : this.hurtClip(e, angle + Math.PI);
       e.yaw = angle + Math.PI;
       if (this.world.side) e.yaw = Math.cos(e.yaw) >= 0 ? 0 : Math.PI;
-      this.play(e, kill ? "dead" : "hurt", kill ? "death" : "hurt");
+      this.play(e, kill ? "dead" : "hurt", clip);
     }
     if (e === this.player) {
       e.invuln = 0.7;

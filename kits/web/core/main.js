@@ -58,7 +58,9 @@ async function main() {
       hud.number(view.toScreen(e.e.x, e.e.y, e.e.z + e.e.height * 0.8), e.damage, mine ? "mine" : e.kill ? "big" : "");
       if (mine) hud.hurt();
     }
-    if (e.type === "swing" || e.type === "telegraph") sound.play("swing", 0.5, pan);
+    if (e.type === "swing") sound.play("swing", 0.28, pan); // the wind-up: soft cloth, the sound of intent
+    if (e.type === "telegraph") sound.play("swing", 0.5, pan); // for enemies the wind-up is the warning
+    if (e.type === "whoosh") sound.play("swing", 0.65, pan); // the blade cuts air at full speed
     if (e.type === "step") sound.play("step", e.f === sim.player ? 0.22 : 0.1, pan);
     if (e.type === "alert") sound.play("alert", 0.5, pan);
     if (e.type === "death") {

@@ -3,13 +3,9 @@ import * as THREE from "three";
 import { BloomEffect, EffectComposer, EffectPass, HueSaturationEffect, RenderPass, SMAAEffect, TiltShiftEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { N8AOPostPass } from "n8ao";
 import { buildEnvironment } from "./environment.js";
+import { camSettings, clampPitch } from "./camera.js";
 import { loadModels, loadSprites } from "./fighters.js";
 import { makeEffects } from "./effects.js";
-
-const CAM = {
-  "2.5d": { fov: 30, pitch: 27, distance: 14.5, height: 1.5 },
-  "3d": { fov: 58, pitch: 14, distance: 4.9, height: 1.55 },
-};
 
 export async function createView(stage, game, chars, env, first) {
   const iso = game.kind === "2.5d";
@@ -21,7 +17,7 @@ export async function createView(stage, game, chars, env, first) {
   renderer.info.autoReset = false;
   stage.append(renderer.domElement);
   const scene = new THREE.Scene();
-  const set = CAM[game.kind];
+  const set = camSettings(game.kind, game.camera);
   const camera = new THREE.PerspectiveCamera(set.fov, 1, 0.1, 400);
   const place = await buildEnvironment(scene, renderer, env);
   const make = iso ? await loadSprites(chars, renderer) : await loadModels(chars);
@@ -51,7 +47,7 @@ export async function createView(stage, game, chars, env, first) {
 
   let bodies = new Map();
   let yaw = THREE.MathUtils.degToRad(game.level.start[2] ?? 90); // the way the camera looks, in our plane
-  let pitch = THREE.MathUtils.degToRad(set.pitch);
+  let pitch = clampPitch(THREE.MathUtils.degToRad(set.pitch));
   if (iso) yaw = Math.PI / 2;
   first.player.yaw = yaw;
   let shake = 0;
@@ -81,7 +77,7 @@ export async function createView(stage, game, chars, env, first) {
     event(e, sim) {
       if (e.type === "hit") {
         effects.hit(e.point, e.angle, e.kill);
-        shake = Math.max(shake, (e.kill ? 0.16 : 0.09) * (e.e === sim.player ? 1.5 : 1));
+        shake = Math.max(shake, (e.kill ? 0.22 : 0.09) * (e.e === sim.player ? 1.8 : 1));
       }
       if (e.type === "telegraph") effects.warn(e.f);
     },
@@ -94,7 +90,7 @@ export async function createView(stage, game, chars, env, first) {
       const p = sim.player;
       if (!iso) {
         yaw -= look[0] * 0.0025;
-        pitch = Math.max(-0.1, Math.min(0.9, pitch + look[1] * 0.002));
+        pitch = clampPitch(pitch + look[1] * 0.002);
         idle = look[0] || look[1] ? 0 : idle + dt;
         // after a moment without the mouse, drift behind the hero, or toward the fight
         if (idle > 1.5) {
@@ -134,6 +130,14 @@ export async function createView(stage, game, chars, env, first) {
       camera.position.x += (Math.random() - 0.5) * shake;
       camera.position.y += (Math.random() - 0.5) * shake;
       camera.lookAt(focus.x, focus.y + (iso ? 0.9 : 0.15), focus.z);
+      if (shake > 0.002) {
+        // punch in with the impact and settle back out
+        camera.fov = set.fov * (1 + shake * 0.6);
+        camera.updateProjectionMatrix();
+      } else if (camera.fov !== set.fov) {
+        camera.fov = set.fov;
+        camera.updateProjectionMatrix();
+      }
       effects.update(dt, sim);
       place.update(dt, new THREE.Vector3(p.x, 0, -p.y));
       renderer.info.reset();
