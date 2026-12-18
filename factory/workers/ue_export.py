@@ -127,6 +127,18 @@ for data in reg.get_assets_by_path(JOB["root"], recursive=True):
                                           for m in mats if m.get_editor_property("material_interface")}
     except Exception as exc:
         failed.append({"asset": path, "error": str(exc)[:300]})
+if JOB["textures"]:
+    for data in reg.get_assets_by_path(JOB["root"], recursive=True):
+        if str(data.asset_class_path.asset_name) != "Texture2D":
+            continue
+        path = str(data.package_name)
+        if not fnmatch.fnmatch(path.rsplit("/", 1)[-1].lower(), JOB["match"]):
+            continue
+        try:
+            f = save_texture(data.get_asset())
+            (done if f else failed).append({"asset": path, "kind": "Texture2D", "tga": f} if f else {"asset": path, "error": "tga export said no"})
+        except Exception as exc:
+            failed.append({"asset": path, "error": str(exc)[:300]})
 with open(JOB["report"], "w") as f:
     json.dump({"done": done, "failed": failed, "skeletons": skeletons, "materials": materials, "colors": colors, "slots": slots}, f)
 '''
@@ -185,7 +197,7 @@ def stage(src: Path, project: Path, under: str = "") -> str:
     return game
 
 
-def export(src: Path, out_dir: Path, under: str = "", match: str = "*", meshes: bool = False, timeout: int = 3600,
+def export(src: Path, out_dir: Path, under: str = "", match: str = "*", meshes: bool = False, textures: bool = False, timeout: int = 3600,
            work_root: Path | None = None) -> dict[str, Any]:
     """Every animation (and mesh, with meshes=True) in the pack -> out_dir/<same folders>/<name>.fbx."""
     from factory.adapters.ue5_adapter import run_ue5_python
@@ -197,7 +209,7 @@ def export(src: Path, out_dir: Path, under: str = "", match: str = "*", meshes: 
     out_dir.mkdir(parents=True, exist_ok=True)
     report = work / "report.json"
     report.unlink(missing_ok=True)
-    job = json.dumps({"root": game, "out": str(out_dir.resolve()), "match": match.lower(), "meshes": meshes, "report": str(report)})
+    job = json.dumps({"root": game, "out": str(out_dir.resolve()), "match": match.lower(), "meshes": meshes, "textures": textures, "report": str(report)})
     run = run_ue5_python(UE_SCRIPT % {"job": job}, work / "ue.log", project_dir=project, timeout=timeout)
     if not report.exists():
         raise RuntimeError(f"Unreal wrote no report (exit {run['returncode']}); see {work / 'ue.log'}")

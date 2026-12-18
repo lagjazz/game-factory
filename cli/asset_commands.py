@@ -243,7 +243,8 @@ def ue_mixamo(src: Path, dst: Path):
 @click.option("--under", default="", help="Folder under /Game the pack's assets expect (only when they would not find each other)")
 @click.option("--match", default="*", show_default=True, help='Only assets named like this, case ignored (e.g. "*inplace*")')
 @click.option("--meshes", is_flag=True, help="Export static and skeletal meshes too, with their textures and ue_meta.json (then gf unity-model)")
-def ue_export_cmd(src: Path, out_dir: Path, under: str, match: str, meshes: bool):
+@click.option("--textures", is_flag=True, help="Export every texture asset as .tga too (VFX flipbooks and masks for the web kit)")
+def ue_export_cmd(src: Path, out_dir: Path, under: str, match: str, meshes: bool, textures: bool):
     """An Unreal pack of .uasset files (unzipped) -> FBX through UE 5.9, headless. Animations by default.
     Then: gf ue-anim for Mannequin motions, gf ue-mixamo for characters."""
     import json
@@ -251,7 +252,7 @@ def ue_export_cmd(src: Path, out_dir: Path, under: str, match: str, meshes: bool
     from factory.workers.ue_export import export
 
     try:
-        report = export(src, out_dir, under, match, meshes)
+        report = export(src, out_dir, under, match, meshes, textures)
     except (FileNotFoundError, RuntimeError, MemoryError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(json.dumps(report, indent=2))
