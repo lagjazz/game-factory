@@ -11,17 +11,17 @@ from typing import Any
 
 from factory import asset_lib
 from factory.config import PATHS, REPO_ROOT
-from factory.pipelines import web_shooter, web_td
+from factory.pipelines import web_fps, web_shooter, web_td
+from factory.workers import shooter_props
 from factory.workers.char_worker import SPRITE_PRESETS, bake_character
 from factory.workers.td_env import build_td_env
 from factory.workers.td_units import build_td_units
-from factory.workers import shooter_props
 from factory.workers.town_kit import build_town_kit
 from factory.workers.web_art import build_art
 from factory.workers.web_env import build_env
 
 KIT = REPO_ROOT / "kits/web"
-KINDS = ("2d", "2.5d", "3d", "td", "shooter")
+KINDS = ("2d", "2.5d", "3d", "td", "shooter", "fps")
 WEBKIT = PATHS.apps_root / "webkit"
 SOUNDS = ("swing", "hit", "hurt", "step", "fall", "dodge", "alert", "cry", "ambience", "music")
 DEFAULT_SOUNDS = {
@@ -113,6 +113,11 @@ def _check_arena(game: dict[str, Any]) -> None:
 
 
 def validate(game: dict[str, Any]) -> None:
+    if game.get("kind") == "fps":
+        try:
+            return web_fps.validate(game)
+        except web_fps.FpsSpecError as exc:
+            raise GameSpecError(str(exc)) from exc
     if game.get("kind") == "shooter":
         try:
             return web_shooter.validate(game)
@@ -210,7 +215,7 @@ def _sounds(table: dict[str, Any], out: Path) -> dict[str, list[str]]:
     lib = PATHS.sound_library
     out.mkdir(parents=True, exist_ok=True)
     done: dict[str, list[str]] = {}
-    for name in dict.fromkeys((*SOUNDS, *web_td.SOUNDS, *web_shooter.SOUNDS)):  # every name some kind of game plays
+    for name in dict.fromkeys((*SOUNDS, *web_td.SOUNDS, *web_shooter.SOUNDS, *web_fps.SOUNDS)):  # every name some kind of game plays
         ref = table.get(name)
         if ref is None:
             continue
@@ -235,7 +240,7 @@ def sync_kit(project: Path) -> None:
     """Engine code always comes from the factory, so a fix there reaches every game."""
     src = project / "src"
     shutil.rmtree(src, ignore_errors=True)
-    for part in ("core", "flat2d", "three", "td", "shooter"):
+    for part in ("core", "flat2d", "three", "td", "shooter", "fps"):
         shutil.copytree(KIT / part, src / part)
     shutil.copy2(KIT / "index.html", project / "index.html")
     shutil.copy2(KIT / "vite.config.js", project / "vite.config.js")
@@ -281,12 +286,23 @@ def build_game(project: Path) -> dict[str, Any]:
     assets.mkdir(parents=True, exist_ok=True)
     tower_defence = game["kind"] == "td"
     shooter = game["kind"] == "shooter"
-    if (not tower_defence and not shooter) or (shooter and game.get("chars")):
+    fps = game["kind"] == "fps"
+    if (not tower_defence and not shooter and not fps) or ((shooter or fps) and game.get("chars")):
         _characters(game, project, assets / "chars")
-    stock = _stock_sounds(web_td.SOUNDS if tower_defence else web_shooter.SOUNDS if shooter else DEFAULT_SOUNDS)
+    stock = _stock_sounds(
+        web_fps.SOUNDS if fps else web_td.SOUNDS if tower_defence else web_shooter.SOUNDS if shooter else DEFAULT_SOUNDS
+    )
     out = {**game, "sounds": _sounds({**stock, **game.get("sounds", {})}, assets / "sfx")}
     report: dict[str, Any] = {"kind": game["kind"]}
-    if game["kind"] == "2d":
+    if fps:
+        packed = web_fps.pack_fps_assets(game, project, assets)
+        out["models"] = packed["models"]
+        out["ui"] = packed["ui"]
+        out["music"] = packed["music"]
+        out["textures"] = packed.get("textures", {})
+        report["models"] = sorted(packed["models"].keys())
+        report["music"] = sorted(packed["music"].keys())
+    elif game["kind"] == "2d":
         out["art"] = build_art(game.get("art", {}), project / "art", assets / "art")
     elif shooter:  # the tower defence battlefield, its vehicles, the soldiers' guns
         out["weapons"] = shooter_guns(game, project, assets / "guns")

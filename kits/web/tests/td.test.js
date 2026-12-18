@@ -261,7 +261,10 @@ describe("river water", () => {
     const scene = new THREE.Scene();
     buildWater(scene, [[0, 10], [1, 0], [0, -10]]);
     const water = scene.children[0];
-    const n = water.geometry.attributes.normal;
+    // the shader makes its own wave normals, so judge the winding the GPU culls by
+    const geo = water.geometry.clone();
+    geo.computeVertexNormals();
+    const n = geo.attributes.normal;
     for (let i = 0; i < n.count; i++) expect(n.getY(i)).toBeGreaterThan(0.9);
   });
 });

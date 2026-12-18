@@ -1,0 +1,127 @@
+{
+  "kind": "fps",
+  "title": "IRON RIFT",
+  "subtitle": "Sunset Container Terminal Tactical FPS",
+  "player": {
+    "hp": 100,
+    "armorMax": 150,
+    "armorDelay": 1.0,
+    "armorRegen": 55,
+    "damageMult": 1.25
+  },
+  "weapons": {
+    "rifle": {
+      "name": "SCAR-H Tactical",
+      "damage": 28,
+      "rpm": 620,
+      "mag": 32,
+      "spread": 0.022,
+      "adsSpread": 0.004,
+      "recoil": 0.048
+    },
+    "shotgun": {
+      "name": "M4 Combat Shotgun",
+      "damage": 16,
+      "pellets": 8,
+      "rpm": 210,
+      "mag": 8,
+      "spread": 0.068,
+      "adsSpread": 0.042,
+      "recoil": 0.125
+    },
+    "rocket": {
+      "name": "AT4 Rocket Launcher",
+      "damage": 155,
+      "splash": 6.8,
+      "rpm": 52,
+      "mag": 3,
+      "spread": 0.005,
+      "adsSpread": 0.002,
+      "recoil": 0.15
+    }
+  },
+  "chars": {
+    "wolf_merc": "kits/web/chars/ir_wolf_merc.json",
+    "boar_merc": "kits/web/chars/ir_boar_merc.json",
+    "white_robot": "kits/web/chars/ir_white_robot.json",
+    "exo_boss": "kits/web/chars/ir_exo_boss.json"
+  },
+  "models": {
+    "rifle": "lib:guns/assault_rifle_5.glb",
+    "shotgun": "lib:guns/shotgun_2.glb",
+    "rocket": "lib:guns/rocket_launcher_3.glb",
+    "robot_dog": "lib:props/ir_robot_dog.glb",
+    "container_6m": "lib:props/cy_container_6m.glb",
+    "container_12m": "lib:props/cy_container_12m.glb",
+    "container_12m_open": "lib:props/cy_container_12m_open.glb",
+    "gantry_crane_1": "lib:buildings/cy_gantry_crane_1.glb",
+    "gantry_crane_2": "lib:buildings/cy_gantry_crane_2.glb",
+    "port_floodlight": "lib:props/cy_port_floodlight.glb",
+    "security_fence": "lib:props/cy_security_fence_8m.glb",
+    "seawall": "lib:props/cy_seawall.glb",
+    "crane_rails": "lib:props/cy_crane_rails.glb",
+    "cargo_ship_hull": "lib:vehicles/cy_cargo_ship_hull.glb",
+    "cargo_ship_1": "lib:vehicles/ms_transport.glb",
+    "reach_stacker": "lib:vehicles/ir_reach_stacker.glb",
+    "crate_stack": "lib:props/crate_stack_1.glb",
+    "oil_drum": "lib:props/oil_drum_1.glb",
+    "fuel_container": "lib:props/mp_fuel_container1.glb",
+    "harbor_warehouse": "lib:buildings/cy_harbor_warehouse.glb",
+    "harbor_silo": "lib:buildings/cy_harbor_silo.glb"
+  },
+  "textures": {
+    "concrete": "lib:textures/cy_concrete",
+    "industrial": "lib:textures/cy_industrial"
+  },
+  "ui": {
+    "loadingBg": "/mnt/ai/game-factory-data/staging/iron_rift/concepts/ir_loading_bg.png",
+    "favicon": "/mnt/ai/game-factory-data/staging/iron_rift/concepts/ir_favicon.png"
+  },
+  "music": {
+    "title": "/mnt/ai/game-factory-data/staging/iron_rift/music/ir_title_bgm.ogg",
+    "combat": "/mnt/ai/game-factory-data/staging/iron_rift/music/ir_combat_bgm.ogg",
+    "boss": "/mnt/ai/game-factory-data/staging/iron_rift/music/ir_boss_bgm.ogg"
+  },
+  "waves": [
+    { "name": "Dockside Contact", "enemies": [
+      { "type": "wolf_merc", "count": 4 },
+      { "type": "boar_merc", "count": 1 }
+    ]},
+    { "name": "Heavy Sweep", "enemies": [
+      { "type": "wolf_merc", "count": 4 },
+      { "type": "boar_merc", "count": 2 },
+      { "type": "robot_dog", "count": 2 }
+    ]},
+    { "name": "Synthetic Vanguard", "enemies": [
+      { "type": "wolf_merc", "count": 3 },
+      { "type": "white_robot", "count": 3 },
+      { "type": "robot_dog", "count": 2 }
+    ]},
+    { "name": "Container Ambush", "enemies": [
+      { "type": "boar_merc", "count": 3 },
+      { "type": "white_robot", "count": 4 },
+      { "type": "robot_dog", "count": 3 }
+    ]},
+    { "name": "Harbor Siege", "enemies": [
+      { "type": "wolf_merc", "count": 4 },
+      { "type": "boar_merc", "count": 3 },
+      { "type": "white_robot", "count": 4 },
+      { "type": "robot_dog", "count": 3 }
+    ]},
+    { "name": "Pack Hunters", "enemies": [
+      { "type": "wolf_merc", "count": 3 },
+      { "type": "white_robot", "count": 5 },
+      { "type": "robot_dog", "count": 5 }
+    ]},
+    { "name": "Blackout Strike", "enemies": [
+      { "type": "boar_merc", "count": 4 },
+      { "type": "white_robot", "count": 6 },
+      { "type": "robot_dog", "count": 4 }
+    ]},
+    { "name": "Iron Warden", "boss": true, "enemies": [
+      { "type": "exo_boss", "count": 1 },
+      { "type": "white_robot", "count": 3 },
+      { "type": "robot_dog", "count": 3 }
+    ]}
+  ]
+}

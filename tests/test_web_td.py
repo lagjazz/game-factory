@@ -120,10 +120,11 @@ def test_build_needs_no_character_and_no_scene(tmp_path, monkeypatch):
     assert (tmp_path / "src/td/sim.js").exists()
 
 
-@pytest.mark.parametrize(("kind", "script"), [("td", "src/td/check.mjs"), ("3d", "src/check.mjs")])
+@pytest.mark.parametrize(("kind", "script"), [("td", "src/td/check.mjs"), ("fps", "src/fps/check.mjs"), ("3d", "src/check.mjs")])
 def test_each_kind_has_its_own_gate(tmp_path, monkeypatch, kind, script):
     (tmp_path / "game.json").write_text(json.dumps({"kind": kind}))
     (tmp_path / "src/td").mkdir(parents=True)
+    (tmp_path / "src/fps").mkdir(parents=True)
     ran = []
 
     class Done:
@@ -276,6 +277,7 @@ def test_a_picture_of_a_level_and_wave(tmp_path, monkeypatch):
 
     (tmp_path / "game.json").write_text(json.dumps({"kind": "td"}))
     (tmp_path / "src/td").mkdir(parents=True)
+    (tmp_path / "src/fps").mkdir(parents=True)
     ran = []
 
     class Done:

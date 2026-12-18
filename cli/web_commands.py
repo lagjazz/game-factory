@@ -91,7 +91,7 @@ def run_check(project: Path, shots: Path, quick: bool = False) -> dict:
     spec = project / "game.json"
     game = json.loads(spec.read_text(encoding="utf-8")) if spec.is_file() else {}
     kind = game.get("kind")
-    part = {"td": "td/check.mjs", "shooter": "shooter/check.mjs"}.get(kind, "check.mjs")
+    part = {"td": "td/check.mjs", "shooter": "shooter/check.mjs", "fps": "fps/check.mjs"}.get(kind, "check.mjs")
     # a shooter's gate plays every level, and a long route's games last longer
     levels = [game, *game.get("levels", [])] if kind == "shooter" else [game]
     fights = sum(len(level.get("fights", game.get("fights", []))) for level in levels)

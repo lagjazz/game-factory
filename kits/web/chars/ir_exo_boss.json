@@ -1,0 +1,21 @@
+{
+  "name": "ir_exo_boss",
+  "model": "lib:chars/ir_exo_boss.glb",
+  "height": 2.55,
+  "faces": 16000,
+  "hold": "gun",
+  "weapon": {
+    "model": "lib:guns/machine_gun_1.glb",
+    "length": 1.35
+  },
+  "grip_from": "rifle_aim_idle.fbx",
+  "clips": {
+    "idle": "rifle_idle.fbx",
+    "aim": "rifle_aim_idle.fbx",
+    "walk": "rifle_walk_fwd.fbx",
+    "run": "rifle_run_fwd.fbx",
+    "fire": "rifle_fire.fbx",
+    "hurt": "rifle_hit.fbx",
+    "death": "rifle_death_back.fbx"
+  }
+}
