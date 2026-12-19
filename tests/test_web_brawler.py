@@ -51,6 +51,30 @@ def test_named_combos_pass():
     wb.validate(g)
 
 
+def test_an_ex_special_and_combo_routes_pass():
+    g = _game()
+    g["movesets"]["hero"]["palm"]["ex"] = {"damage": 90, "on_hit": "knockdown", "invuln": [0, 0.3], "cancel": ["special", "super"],
+                                           "projectile": {"look": "ember", "speed": 14, "damage": 90}}
+    g["fighters"]["jin"]["routes"] = [{"how": "2LK 2LP › 236P", "note": "the low confirm"}]
+    wb.validate(g)
+
+
+@pytest.mark.parametrize("path, value, words", [
+    (("movesets", "hero", "jab", "ex"), {"damage": 60}, "ex"),
+    (("movesets", "hero", "palm", "ex"), {}, "ex"),
+    (("movesets", "hero", "palm", "ex"), {"on_hit": "explode"}, "ex"),
+    (("movesets", "hero", "palm", "ex"), {"colour": "red"}, "ex"),
+    (("movesets", "hero", "palm", "ex"), {"damage": -5}, "ex"),
+    (("movesets", "hero", "palm", "ex"), {"invuln": [0.3, 0.1]}, "ex"),
+    (("movesets", "hero", "palm", "ex"), {"projectile": {"look": "rainbow"}}, "ex"),
+    (("movesets", "hero", "palm", "ex"), {"cancel": ["teleport"]}, "ex"),
+    (("fighters", "jin", "routes"), "LP LP HP", "routes"),
+    (("fighters", "jin", "routes"), [{"note": "no how"}], "routes"),
+])
+def test_a_bad_ex_or_route_is_named(path, value, words):
+    test_a_bad_value_is_named(path, value, words)
+
+
 @pytest.mark.parametrize("path, value, words", [
     (("player",), "nobody", "player"),
     (("fighters", "jin", "char"), "ghost", "chars"),

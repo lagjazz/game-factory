@@ -7,6 +7,7 @@
 // a breath between turns, and none at a hero still blinking from getting up: two at once pin a hero to the floor.
 import { METER_MAX, travelOf, wrap } from "./rules.js";
 import { contactOf } from "./sim.js";
+import { EX, canRush } from "./combo.js";
 
 const TOKENS = 2;
 const CIRCLE = 3.6; // metres the waiting enemies keep
@@ -127,8 +128,18 @@ export function decide(sim, f) {
       return { guard: false };
     }
   }
+  if (it.move) it.ex = spendsEx(f, f.moves[it.move]);
   return it;
 }
+
+/** A computer fighter throws the EX version only with the meter nearly full, where it would go to waste: spent
+ *  sooner, half bars starve the supers (the gate's bot fell from 16/16 wins to 13/16). */
+function spendsEx(f, m) {
+  return !!m?.ex && f.meter >= METER_MAX - EX.cost;
+}
+
+/** The bot hero and fighters marked ai.rush cancel a landed blow into a rush and follow with a heavier one. */
+const rushes = (f) => f.team === "player" || !!f.def.ai?.rush;
 
 /** May foe f start a move at the hero now? Not while another foe is in one, nor soon after, nor at a hero just up. */
 function myTurn(sim, f) {
@@ -157,8 +168,17 @@ function think(sim, f) {
   const toward = Math.atan2(dy, dx);
   const it = { sx: 0, sy: 0 };
 
+  // ---- out of a rush: the heavier blow it was for ----
+  if (f.state === "dash" && f.rush) {
+    const keys = choices(sim, f, Math.max(0, d - 0.6), (m) => m.kind === "normal" && m.tier !== "light");
+    return keys.length ? { ...it, move: pick(sim, f, keys, (m) => m.damage) } : it;
+  }
   // ---- in a move: cancel a blow that landed into something bigger ----
   if (f.state === "attack") {
+    if (f.connected && rushes(f) && canRush(f) && !b.cancelTried && sim.rand() < skill * 0.3) {
+      b.cancelTried = true;
+      return { ...it, dash: 6 };
+    }
     if ((f.connected || f.blocked) && !b.cancelTried) {
       b.cancelTried = true;
       if (sim.rand() < skill * (f.connected ? 1 : 0.4)) {

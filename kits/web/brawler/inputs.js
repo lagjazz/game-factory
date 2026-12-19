@@ -5,6 +5,8 @@
 // sweeping round the other side (896) counts the same, so a motion works whichever way the fighter is turned.
 // Crouching is a button of its own: "2LP" in a move list means crouching LP, not a stick motion.
 
+import { EX, pair } from "./combo.js";
+
 export const BUTTONS = ["LP", "HP", "LK", "HK"];
 export const BUFFER = 8; // frames a press is remembered (133 ms; docs/VFX_AND_COMBAT_JUICE_SPEC.md wants 120–180)
 // frames a motion may take, generous: a quarter circle on a pad stick in a scramble is slower than on an arcade lever
@@ -78,16 +80,16 @@ export class InputLog {
   /**
    * Did the stick go through `motion` (in order, either side) in the frames up to index `end`? On a top-down stick the
    * motion may be drawn toward any foe, not only the one faced: every way round is tried, the way faced at the press
-   * first. Returns the octant taken as "forward" (where the move should go), or null.
+   * first. Returns the octant taken as "forward" (where the move should go), or null. faced: only the way faced.
    */
-  motionBefore(motion, end) {
+  motionBefore(motion, end, facedOnly = false) {
     const last = this.frames[end];
     const faced = last && last.o != null && last.d !== 5 ? (last.o - OCT_OF[last.d] + 8) % 8 : 0;
     if (!motion) return faced;
     const window = WINDOW[motion] ?? 14;
     const start = Math.max(0, end - window);
     const tries = [motion, [...motion].map((c) => String(MIRROR[c])).join("")];
-    for (let n = 0; n < 8; n++) {
+    for (let n = 0; n < (facedOnly ? 1 : 8); n++) {
       const r = (faced + n) % 8;
       const digit = (fr) => (fr.o == null ? 5 : REL[(fr.o - r + 8) % 8]);
       const hit = tries.some((seq) => {
@@ -112,6 +114,28 @@ export class InputLog {
   }
 }
 
+const TAP_GAP = 12; // frames between the two taps of a dash
+
+/**
+ * The newest double tap in the log: the stick pushed one way, let back to neutral, pushed the same way again within
+ * TAP_GAP frames, the second push within BUFFER frames and after frame `since` (a tap already used). Read from the
+ * log, which is kept every frame, so taps made during a blow's hitstop count. {d, f} or null.
+ */
+export function doubleTap(log, since = -Infinity) {
+  const fr = log.frames;
+  for (let i = fr.length - 1; i >= Math.max(1, fr.length - 1 - BUFFER); i--) {
+    const d = fr[i].d;
+    if (d === 5 || fr[i - 1].d === d || fr[i].f <= since) continue; // not where the stick arrived at d
+    let neutral = false;
+    for (let j = i - 1; j >= 0 && fr[i].f - fr[j].f <= TAP_GAP; j--) {
+      if (fr[j].d === 5) neutral = true;
+      else if (neutral && fr[j].d === d && (j === 0 || fr[j - 1].d !== d)) return { d, f: fr[i].f };
+      else if (neutral) break; // went elsewhere between the taps
+    }
+  }
+  return null;
+}
+
 /** Moves of a move list, best first: supers, throws, specials, then normals; longer motions before shorter ones. */
 export function ordered(moves) {
   return Object.entries(moves)
@@ -126,6 +150,12 @@ export function ordered(moves) {
  * A press within the buffer still counts, so a button hit during recovery fires when the fighter can act.
  */
 export function wanted(log, list, ctx) {
+  // a motion drawn the way the fighter faces first; only then one found by turning it (a 214 still in the window
+  // must not turn a 623 into a 236)
+  return pass(log, list, ctx, true) ?? pass(log, list, ctx, false);
+}
+
+function pass(log, list, ctx, faced) {
   for (const { key, move, input } of list) {
     if (input.air !== !!ctx.air) continue;
     // "2LP" is a crouching normal (the crouch button), not a stick motion; standing normals need the crouch let go
@@ -135,18 +165,22 @@ export function wanted(log, list, ctx) {
     const at = log.pressedAt(input.button);
     if (at < 0) continue;
     const motion = crouchNormal ? "" : input.motion;
+    if (faced && (!motion || input.charge)) continue; // the first pass is for drawn motions only
     let dir = null;
     if (input.charge) {
       if (!(log.chargedBefore(at) && log.motionBefore("6", at) != null)) continue;
     } else if (motion) {
-      dir = log.motionBefore(motion, at);
+      dir = log.motionBefore(motion, at, faced);
       if (dir == null) continue;
     }
     if (ctx.allowed && !ctx.allowed(move, key)) continue;
     // which button it was: "236P" thrown with HP can be a different ball than with LP
     const fr = log.frames[at]?.pressed;
     const button = input.button === "P" ? (fr?.has("HP") ? "HP" : "LP") : input.button === "K" ? (fr?.has("HK") ? "HK" : "LK") : input.button;
-    return { key, move, at, dir, button };
+    // both strengths at once (within EX.late frames of each other): the EX version, if there is meter for it
+    const both = move.kind === "special" && !!move.ex && (input.button === "P" || input.button === "K")
+      && pair(input.button).every((b) => log.frames.slice(Math.max(0, at - EX.late)).some((x) => x.pressed.has(b)));
+    return { key, move, at, dir, button, ex: both && (ctx.meter ?? 0) >= EX.cost };
   }
   return null;
 }

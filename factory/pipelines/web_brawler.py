@@ -133,6 +133,8 @@ def _check_move(where: str, mv: Any) -> None:
     shot = mv.get("projectile")
     if shot is not None:
         _check_shot(f"{where}.projectile", shot)
+    if "ex" in mv:
+        _check_ex(f"{where}.ex", mv)
 
 
 SHOT_LOOKS = ("tide", "crimson", "ember")  # kiball.js: blue ki, red ki, a fire comet
@@ -155,6 +157,34 @@ def _check_shot(where: str, shot: dict[str, Any]) -> None:
             ok = v in SHOT_LOOKS if k == "look" else k in SHOT_NUMBERS and _positive(v)
             if not ok:
                 raise BrawlerSpecError(f"{where}.by_button.{button}.{k}: look ({', '.join(SHOT_LOOKS)}) or a positive {'/'.join(SHOT_NUMBERS)}")
+
+
+EX_KEYS = ("damage", "tier", "on_hit", "invuln", "travel", "rise", "projectile", "strike_r", "push", "cancel")
+CANCELS = ("normal", "special", "super")  # what a move that landed may be cancelled into
+
+
+def _check_ex(where: str, mv: dict[str, Any]) -> None:
+    """The EX (OD) version of a special, the motion with both punches (or both kicks) for half a bar: what changes."""
+    ex = mv["ex"]
+    if mv["kind"] != "special":
+        raise BrawlerSpecError(f"{where}: only a special has an ex version")
+    if not isinstance(ex, dict) or not ex:
+        raise BrawlerSpecError(f"{where} lists what the ex version changes: {', '.join(EX_KEYS)}")
+    for k, v in ex.items():
+        if k not in EX_KEYS:
+            raise BrawlerSpecError(f"{where}.{k}: an ex version changes only {', '.join(EX_KEYS)}")
+        if k == "tier" and v not in TIERS or k == "on_hit" and v not in ON_HIT:
+            raise BrawlerSpecError(f"{where}.{k} must be one of {', '.join(TIERS if k == 'tier' else ON_HIT)}")
+        if k == "invuln" and not (isinstance(v, list) and len(v) == 2 and all(_num(x) for x in v) and 0 <= v[0] < v[1]):
+            raise BrawlerSpecError(f"{where}.invuln is [from, to] seconds of the clip")
+        if k == "cancel" and not (isinstance(v, list) and v and all(c in CANCELS for c in v)):
+            raise BrawlerSpecError(f"{where}.cancel lists what it cancels into: {', '.join(CANCELS)}")
+        if k in ("damage", "travel", "rise", "strike_r", "push") and not _positive(v):
+            raise BrawlerSpecError(f"{where}.{k} must be above 0")
+    if "projectile" in ex:
+        if "projectile" not in mv or not isinstance(ex["projectile"], dict):
+            raise BrawlerSpecError(f"{where}.projectile changes the move's own projectile")
+        _check_shot(f"{where}.projectile", {**mv["projectile"], **ex["projectile"], "by_button": {}})
 
 
 def _check_moveset(name: str, moves: Any) -> None:
@@ -195,6 +225,14 @@ def _check_combos(name: str, combos: Any, moves: dict[str, Any]) -> None:
             raise BrawlerSpecError(f"{where}.{row['name']}: unknown moves {unknown}")
 
 
+def _check_routes(name: str, routes: Any) -> None:
+    """Combo routes shown in the move list: [{how: "2LK 2LP › 236P", note}], the way to put moves together."""
+    ok = isinstance(routes, list) and all(isinstance(r, dict) and isinstance(r.get("how"), str) and r["how"].strip()
+                                          and isinstance(r.get("note", ""), str) for r in routes)
+    if not ok:
+        raise BrawlerSpecError(f"fighters.{name}.routes must be a list of {{how, note}}")
+
+
 def _check_fighters(game: dict[str, Any]) -> None:
     chars, sets = game.get("chars", {}), game.get("movesets", {})
     for name, f in game["fighters"].items():
@@ -208,6 +246,7 @@ def _check_fighters(game: dict[str, Any]) -> None:
         if "palette" in f and f["palette"] not in PALETTES:
             raise BrawlerSpecError(f"fighters.{name}.palette must be one of {', '.join(PALETTES)}")
         _check_combos(name, f.get("combos", []), sets.get(f["moves"], {}))
+        _check_routes(name, f.get("routes", []))
     if game.get("player") not in game["fighters"]:
         raise BrawlerSpecError(f"player {game.get('player')!r} is not in fighters")
     kinds = {mv["kind"] for mv in sets[game["fighters"][game["player"]]["moves"]].values()}

@@ -339,6 +339,21 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
           sparks.emit(new THREE.Vector3(e.f.x + Math.cos(a) * 0.5, 0.2 + Math.random() * 1.6, -e.f.y - Math.sin(a) * 0.5),
             new THREE.Vector3(Math.cos(a) * 1.5, 3 + Math.random() * 4, -Math.sin(a) * 1.5), 0.6, 0.018, 2, pal.hot, pal.cool);
         }
+      } else if (e.type === "ex") {
+        // an EX: a quick gold flare round the body and sparks rising, a lesser super flash
+        const p = new THREE.Vector3(e.f.x, 1.0, -e.f.y);
+        glow.emit(p, new THREE.Vector3(), 0.3, 0.4, 1.6, [2.4, 1.9, 0.6, 1]);
+        rings.spawn(new THREE.Vector3(e.f.x, 0.05, -e.f.y), 0.3, 1.9, 0.35, [2.4, 1.9, 0.6], true, null, 0.06);
+        for (let i = 0; i < 28; i++) {
+          const a = (i / 28) * Math.PI * 2;
+          sparks.emit(new THREE.Vector3(e.f.x + Math.cos(a) * 0.4, 0.2 + Math.random() * 1.4, -e.f.y - Math.sin(a) * 0.4),
+            new THREE.Vector3(Math.cos(a) * 1.2, 2.5 + Math.random() * 3, -Math.sin(a) * 1.2), 0.45, 0.016, 3, [2.6, 2.1, 0.8], [1.2, 0.5, 0.1]);
+        }
+      } else if (e.type === "rush") {
+        // the rush: a green burst at the heels and a ring, the colour SF6 players read as Drive
+        puff([e.f.x, e.f.y, 0], 6, 0.6, [0.35, 0.9, 0.5, 0.6]);
+        rings.spawn(new THREE.Vector3(e.f.x, 0.05, -e.f.y), 0.25, 1.5, 0.3, [0.6, 2.2, 1.0], true, null, 0.08);
+        glow.emit(new THREE.Vector3(e.f.x, 1.0, -e.f.y), new THREE.Vector3(), 0.22, 0.35, 1.2, [0.6, 2.0, 1.0, 1]);
       } else if (e.type === "dash") puff([e.f.x, e.f.y, 0], 3, 0.45);
       else if (e.type === "dizzy") rings.spawn(new THREE.Vector3(e.f.x, 2.0, -e.f.y), 0.2, 0.6, 0.6, [2.2, 2.0, 0.6], true, null, 0.12);
       void sim;

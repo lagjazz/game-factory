@@ -88,6 +88,11 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       say(w, e.move.tier === "light" ? 0.45 : 0.65, [e.f.x, e.f.y, 1], 0.04, 0.94 + Math.random() * 0.12);
     }
     if (e.type === "shot") say("projectile", 0.8, [e.f.x, e.f.y, 1.2], 0.1);
+    if (e.type === "ex") {
+      if (!bot && e.f === sim.player) rumble(0.4, 120);
+      say("super", 0.45, [e.f.x, e.f.y, 1.2], 0.3, 1.25);
+    }
+    if (e.type === "rush") say("whiff_heavy", 0.8, [e.f.x, e.f.y, 1], 0.05, 0.8);
     if (e.type === "clash") say("heavy", 0.9, e.at);
     if (e.type === "super") {
       if (!bot) rumble(0.8, 300);

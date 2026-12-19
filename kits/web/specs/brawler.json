@@ -19,7 +19,33 @@
       "run": 5.6,
       "stun": 130,
       "moves": "jin",
-      "palette": "tide"
+      "palette": "tide",
+      "routes": [
+        {
+          "how": "2LK ▸ 2LP ▸ 236P",
+          "note": "Low confirm"
+        },
+        {
+          "how": "j.HK ▸ HP ▸ 236P",
+          "note": "Jump-in"
+        },
+        {
+          "how": "LP ▸ → → ▸ HP ▸ 623P",
+          "note": "Rush extension"
+        },
+        {
+          "how": "2HP ▸ 623P",
+          "note": "Launch and juggle"
+        },
+        {
+          "how": "214 LK+HK ▸ 623P",
+          "note": "EX wheel juggle"
+        },
+        {
+          "how": "LP ▸ LP ▸ HP ▸ 236236P",
+          "note": "Chain into super"
+        }
+      ]
     },
     "lotus_a": {
       "char": "brawler_thug_b",
@@ -123,6 +149,7 @@
         "guard": "mid",
         "on_hit": "stun",
         "cancel": [
+          "normal",
           "special",
           "super"
         ],
@@ -177,6 +204,7 @@
         "guard": "low",
         "on_hit": "stun",
         "cancel": [
+          "normal",
           "special",
           "super"
         ],
@@ -219,7 +247,16 @@
           "size": 0.38,
           "look": "tide"
         },
-        "name": "Tide Palm 潮掌"
+        "name": "Tide Palm 潮掌",
+        "ex": {
+          "damage": 105,
+          "projectile": {
+            "look": "ember",
+            "speed": 15,
+            "damage": 105,
+            "size": 0.46
+          }
+        }
       },
       "crane_rise": {
         "clip": "crane_rise",
@@ -237,7 +274,15 @@
         "chip": 0.25,
         "name": "Rising Crane 鹤升",
         "strike_r": 0.32,
-        "travel": 0.8
+        "travel": 0.8,
+        "ex": {
+          "damage": 150,
+          "invuln": [
+            0,
+            0.5
+          ],
+          "rise": 1.9
+        }
       },
       "gale_wheel": {
         "clip": "gale_wheel",
@@ -249,7 +294,16 @@
         "on_hit": "knockdown",
         "travel": 3.2,
         "chip": 0.25,
-        "name": "Gale Wheel 旋风轮"
+        "name": "Gale Wheel 旋风轮",
+        "ex": {
+          "damage": 125,
+          "on_hit": "launch",
+          "travel": 4.0,
+          "cancel": [
+            "special",
+            "super"
+          ]
+        }
       },
       "tide_rush": {
         "clip": "tide_rush",
