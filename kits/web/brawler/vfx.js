@@ -299,8 +299,10 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         // a block is a flat blue-white flash and a few sparks off the forearms
         const p = v3(e.at);
         hitfx?.spawn("block", p, 0, PALETTE.plain);
-        glow.emit(p, new THREE.Vector3(), 0.1, 0.25, 0.7, [1.2, 1.8, 2.6, 1]);
-        rings.spawn(p, 0.12, 0.55, 0.16, [0.6, 0.9, 1.4], false, camera, 0.1);
+        if (!hitfx) {
+          glow.emit(p, new THREE.Vector3(), 0.1, 0.25, 0.7, [1.2, 1.8, 2.6, 1]);
+          rings.spawn(p, 0.12, 0.55, 0.16, [0.6, 0.9, 1.4], false, camera, 0.1);
+        }
         for (let i = 0; i < 8; i++) sparks.emit(p, new THREE.Vector3((Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6), 0.18, 0.012, 7, [1.6, 2.2, 3.0], [0.2, 0.4, 1.0]);
       } else if (e.type === "land") {
         puff([e.f.x, e.f.y, 0], e.heavy ? 12 : 4, e.heavy ? 1.0 : 0.5);
@@ -310,7 +312,8 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         if (!hitfx) rings.spawn(v3(e.at), 0.3, 2.8, 0.5, [2.0, 1.8, 1.5], false, camera, 0.05);
       } else if (e.type === "clash") {
         burst(e.at, 0, "heavy", PALETTE.plain, 1.4);
-        rings.spawn(v3(e.at), 0.2, 2.2, 0.36, [2.0, 2.0, 2.0], false, camera, 0.06);
+        if (kiballs) kiballs.burst({ x: e.at[0], y: e.at[1], z: e.at[2], size: 0.5, look: "tide" });
+        else rings.spawn(v3(e.at), 0.2, 2.2, 0.36, [2.0, 2.0, 2.0], false, camera, 0.06);
       } else if (e.type === "fizzle") {
         kiballs?.burst(e.p, e.p.life > 0);
         const pal = PALETTE[e.p.look === "ember" ? "ember" : "tide"];
@@ -319,9 +322,12 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         // the flash of a super: a tall column of the fighter's colour and a ring on the floor
         const pal = tint(e.f);
         const p = new THREE.Vector3(e.f.x, 1.0, -e.f.y);
-        glow.emit(p, new THREE.Vector3(), 0.55, 0.6, 2.6, [...pal.core, 1]);
         rings.spawn(new THREE.Vector3(e.f.x, 0.05, -e.f.y), 0.4, 3.6, 0.6, pal.hot, true, null, 0.06);
-        rings.spawn(p, 0.2, 1.8, 0.45, pal.core, false, camera, 0.06);
+        if (kiballs) kiballs.burst({ x: e.f.x, y: e.f.y, z: 1.0, size: 0.45, look: e.f.def.palette === "ember" || e.f.def.palette === "molten" ? "ember" : "tide" });
+        else {
+          glow.emit(p, new THREE.Vector3(), 0.55, 0.6, 2.6, [...pal.core, 1]);
+          rings.spawn(p, 0.2, 1.8, 0.45, pal.core, false, camera, 0.06);
+        }
         for (let i = 0; i < 60; i++) {
           const a = (i / 60) * Math.PI * 2;
           sparks.emit(new THREE.Vector3(e.f.x + Math.cos(a) * 0.5, 0.2 + Math.random() * 1.6, -e.f.y - Math.sin(a) * 0.5),

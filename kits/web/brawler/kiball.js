@@ -155,6 +155,7 @@ export function makeKiBalls(scene, camera, maps) {
           Object.assign(b, { id: p.id, look: p.look === "ember" ? "ember" : "tide", age: 0, seed: Math.random() * 10 });
           show(b, b.look);
           b.g.visible = true;
+          if (dt > 0) this.burst(p, false); // a flash at the palms as it leaves them
         }
         place(b, p, dt);
       }

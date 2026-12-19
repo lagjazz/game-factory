@@ -64,6 +64,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       say(e.throw ? "throw" : HIT_SOUND[e.tier] ?? "light", e.tier === "light" ? 0.7 : 0.95, e.at, 0.03, e.att === p ? climb(e.combo) : 1);
       if (!bot && (e.o === p || e.att === p)) rumble({ light: 0.25, medium: 0.45, heavy: 0.7, crit_finisher: 1 }[e.tier] ?? 0.3, e.o === p ? 180 : 90);
       if (e.tier !== "light" && Math.random() < 0.55) say("pain", e.o === p ? 0.55 : 0.6, e.at, 0.35);
+      if (e.shot) say("blast", 0.85, e.at, 0.05);
       if (e.ko && e.o.team === "enemy" && (e.o.def.boss || sim.foes(p).length === 0)) slow = reduced ? 0 : 1.2;
     }
     if (e.type === "block") say("block", 0.75, e.at);

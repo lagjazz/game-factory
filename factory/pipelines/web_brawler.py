@@ -24,19 +24,21 @@ _BAKE_SCRIPT = Path(__file__).resolve().parent.parent / "workers/arena_bake_blen
 
 SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what the runtime plays
     "whiff": "slide_whoosh",
-    "light": "punch",
-    "medium": "punch",
-    "heavy": "war_flesh",
-    "crit": "gore_hit",
+    # layered by tier (factory/workers/fight_sfx.py): punch + crunch + a low thump, deeper and longer as it gets heavier
+    "light": "fight_light",
+    "medium": "fight_medium",
+    "heavy": "fight_heavy",
+    "crit": "fight_crit",
     "block": "war_thump",
     "throw": "body_fall",
     "fall": "body_fall",
     "step": "footstep_stone",
-    "projectile": "overdrive_on",
+    "projectile": "ki_fire",
+    "blast": "ki_blast",
     "super": "boss_braam",
     "ko": "perfect_sting",
     "lose": "leak_downer",
-    "shout": "war_shout",
+    "shout": "kiai",
     "pain": "war_pain",
     "click": "ui_click",
 }
