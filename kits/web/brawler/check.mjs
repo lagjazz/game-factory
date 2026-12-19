@@ -116,7 +116,8 @@ function combos() {
     if (!ok) problems.push(`combo "${name}" did not land: ${JSON.stringify(detail)}`);
   };
   // a normal that cancels into a special
-  const normal = keyOf((m) => m.kind === "normal" && !m.input.startsWith("2") && !m.input.startsWith("j.") && m.tier === "medium" && (m.cancel ?? []).includes("special"));
+  const standing = (tier) => keyOf((m) => m.kind === "normal" && !m.input.startsWith("2") && !m.input.startsWith("j.") && m.tier === tier && (m.cancel ?? []).includes("special"));
+  const normal = standing("medium") ?? standing("heavy");
   const special = keyOf((m) => m.kind === "special" && !m.projectile && m.on_hit === "knockdown") ?? keyOf((m) => m.kind === "special" && !m.projectile);
   if (normal && special) {
     const { sim } = duel(reachOf(p0, normal) - 0.45);

@@ -447,7 +447,7 @@ def process(arm, meshes):
     clips = {}
     for spec in JOB["clips"]:
         speed = spec.get("speed", 1.0)
-        flying = spec["name"].startswith("jump")
+        flying = spec.get("flying", spec["name"].startswith("jump"))  # airborne clips keep their height
         poses = ground(arm, meshes, retarget(arm, spec["fbx"]), flying)
         if spec.get("trim"):
             a, b = (round(t * FPS) for t in spec["trim"])

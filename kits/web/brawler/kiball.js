@@ -1,0 +1,201 @@
+// The fireballs, built from pack sprites instead of a shaded sphere: a ki blast is a white-hot heart in a blue halo,
+// a vortex and curling wisps spinning round it, electric crackle flickering over it and a comet tail streaming
+// behind; it bursts in a blue blast. The ember lance is a fire comet with a hot heart. Each layer is a quad facing
+// the camera; the tail turns to the way the ball flies on screen. One shader (the hit sparks' own: hitfx.js) and a
+// fixed pool of balls, so nothing is built mid-fight. Textures: HIT_FX in factory/pipelines/web_brawler.py.
+import * as THREE from "three";
+
+// a layer: [texture, columns, rows, width (x the ball's radius), colour, spin (rad/s), flipbook fps (0: one cell
+// picked at random, re-picked flick times a second), what it does]
+const LOOKS = {
+  tide: [
+    ["ki_core", 1, 1, 5.0, [0.04, 0.12, 0.42], 0, 0, "halo"],
+    ["ki_flame", 2, 2, 3.8, [0.2, 0.42, 0.95], 0, 18, "lick"],
+    ["ki_swirl", 1, 1, 3.3, [0.08, 0.3, 0.85], 11, 0, "spin"],
+    ["ki_wisp", 2, 2, 3.0, [0.12, 0.38, 0.9], -8, 16, "spin"],
+    ["ki_crackle", 2, 2, 3.4, [0.5, 0.75, 1.15], 0, 0, "flick"],
+    ["ki_core", 1, 1, 1.35, [0.7, 0.8, 0.95], 0, 0, "core"],
+  ],
+  ember: [
+    ["ember_core", 1, 1, 3.8, [0.55, 0.3, 0.12], 0, 0, "halo"],
+    ["ember_core", 1, 1, 2.0, [1.4, 1.0, 0.6], 0, 0, "core"],
+  ],
+};
+// the tails: [texture, columns, rows, length and width (x radius), colour, flipbook fps, where its head is along
+// the axis (0 .. 1), axis the tail runs along away from the head ("+x", "-x" or "+y" of the texture)]
+const TAILS = {
+  tide: [
+    ["ki_plume", 1, 1, 8, 4.2, [0.2, 0.45, 1.0], 0, 0.12, "+y"],
+    ["ki_tail", 1, 1, 7, 2.0, [0.3, 0.5, 0.85], 0, 0.18, "+x"],
+  ],
+  ember: [["ember_tail", 2, 4, 8, 2.6, [1.3, 0.9, 0.55], 18, 0.85, "-x"]],
+};
+const BALLS = 4;
+const FLICK = 14;
+
+const VERT = `uniform vec4 uCell; varying vec2 vUv;
+  void main() { vUv = uCell.xy + uv * uCell.zw; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
+const FRAG = `uniform sampler2D uMap; uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv;
+  void main() { vec4 t = texture2D(uMap, vUv); float a = t.a * uAlpha; if (a < 0.004) discard;
+    gl_FragColor = vec4(uColor * t.rgb * a, a); }`;
+
+function quad(geo, map) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uMap: { value: map }, uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uColor: { value: new THREE.Color() }, uAlpha: { value: 1 } },
+    vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 18;
+  return mesh;
+}
+
+function cell(mesh, cols, rows, k) {
+  const c = k % cols;
+  const r = Math.floor(k / cols) % rows;
+  mesh.material.uniforms.uCell.value.set(c / cols, 1 - (r + 1) / rows, 1 / cols, 1 / rows);
+}
+
+/** Which way, on screen, a step along (dx, dz) in the world points from p: radians, 0 to the right. */
+export function screenAngle(camera, p, dx, dz) {
+  const a = p.clone().project(camera);
+  const b = new THREE.Vector3(p.x + dx, p.y, p.z + dz).project(camera);
+  return Math.atan2(b.y - a.y, (b.x - a.x) * camera.aspect);
+}
+
+/** maps: {name: texture} (hitfx.maps). Returns {track(projectiles, dt), burst(p), stand(), clear()}; null without
+ * the textures (then vfx.js draws its own sphere). */
+export function makeKiBalls(scene, camera, maps) {
+  if (!maps?.ki_core || !maps?.ki_tail) return null;
+  const geo = new THREE.PlaneGeometry(1, 1);
+  const balls = Array.from({ length: BALLS }, () => {
+    const g = new THREE.Group();
+    const layers = {};
+    for (const look of Object.keys(LOOKS)) {
+      layers[look] = {
+        tails: TAILS[look].map(([name]) => g.add(quad(geo, maps[name] ?? null)).children.at(-1)),
+        parts: LOOKS[look].map(([name]) => g.add(quad(geo, maps[name] ?? null)).children.at(-1)),
+      };
+    }
+    g.visible = false;
+    scene.add(g);
+    return { g, layers, id: null, look: "tide", age: 0, seed: Math.random() * 10 };
+  });
+  // the blasts: a few quads that flash out and fade where a ball went off
+  const blasts = Array.from({ length: 6 }, () => {
+    const m = quad(geo, maps.ki_burst ?? maps.ki_core);
+    m.visible = false;
+    scene.add(m);
+    return { m, age: 1, life: 1, size: 1, spin: 0 };
+  });
+  let nextBlast = 0;
+
+  function show(b, look) {
+    for (const [k, l] of Object.entries(b.layers)) {
+      const on = k === look;
+      [...l.parts, ...l.tails].forEach((m) => (m.visible = on && !!m.material.uniforms.uMap.value));
+    }
+  }
+
+  function place(b, p, dt) {
+    b.age += dt;
+    const r = p.size;
+    const at = new THREE.Vector3(p.x, p.z, -p.y);
+    b.g.position.copy(at);
+    const pulse = 1 + 0.1 * Math.sin(b.age * 34 + b.seed) + 0.05 * Math.sin(b.age * 57);
+    const L = b.layers[b.look];
+    LOOKS[b.look].forEach(([, cols, rows, w, colour, spin, fps, kind], i) => {
+      const m = L.parts[i];
+      m.quaternion.copy(camera.quaternion);
+      m.rotateZ(spin * b.age + i * 1.3 + b.seed);
+      const grow = Math.min(1, b.age / 0.08); // it bursts out of the palms
+      const wob = kind === "halo" ? pulse * 1.05 : kind === "core" ? 2 - pulse : pulse;
+      m.scale.setScalar(w * r * wob * (0.4 + 0.6 * grow));
+      const n = cols * rows;
+      if (fps) cell(m, cols, rows, Math.floor(b.age * fps + i) % n);
+      else if (kind === "flick") {
+        cell(m, cols, rows, Math.floor(b.age * FLICK + b.seed * 7) % n);
+        m.rotation.z += Math.floor(b.age * FLICK) * 2.1;
+      } else cell(m, 1, 1, 0);
+      const c = m.material.uniforms.uColor.value.setRGB(...colour);
+      if (kind === "flick") c.multiplyScalar(0.6 + 0.4 * Math.random());
+    });
+    // the tails stream behind, along the way the ball flies on screen
+    const speed = Math.hypot(p.vx, p.vy) || 1;
+    const back = screenAngle(camera, at, p.vx / speed, -p.vy / speed) + Math.PI;
+    TAILS[b.look].forEach(([, cols, rows, len, wid, colour, fps, head, axis], i) => {
+      const t = L.tails[i];
+      // turn the quad so that its tail axis points back along the flight
+      const turn = axis === "+x" ? back : axis === "-x" ? back + Math.PI : back - Math.PI / 2;
+      t.quaternion.copy(camera.quaternion);
+      t.rotateZ(turn);
+      const stretch = len * r * (0.85 + 0.15 * Math.sin(b.age * 41 + i));
+      const width = wid * r * pulse;
+      const along = axis === "+y" ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(axis === "+x" ? 1 : -1, 0, 0);
+      t.scale.set(axis === "+y" ? width : stretch, axis === "+y" ? stretch : width, 1);
+      // shift it so that its head sits on the ball (in the quad's own rotated frame)
+      const off = (0.5 - head) * stretch;
+      t.position.copy(along.multiplyScalar(off).applyQuaternion(t.quaternion));
+      t.material.uniforms.uColor.value.setRGB(...colour);
+      cell(t, cols, rows, fps ? Math.floor(b.age * fps) % (cols * rows) : 0);
+    });
+  }
+
+  return {
+    /** Draw these projectiles; dt real seconds. */
+    track(projectiles, dt) {
+      const live = new Set(projectiles.map((p) => p.id));
+      for (const b of balls) if (b.id !== null && !live.has(b.id)) ((b.id = null), (b.g.visible = false));
+      for (const p of projectiles) {
+        let b = balls.find((x) => x.id === p.id);
+        if (!b) {
+          b = balls.find((x) => x.id === null);
+          if (!b) continue;
+          Object.assign(b, { id: p.id, look: p.look === "ember" ? "ember" : "tide", age: 0, seed: Math.random() * 10 });
+          show(b, b.look);
+          b.g.visible = true;
+        }
+        place(b, p, dt);
+      }
+    },
+    /** A ball going off (on a body, on a guard, or at the end of its flight). */
+    burst(p, big = true) {
+      const s = blasts[nextBlast];
+      nextBlast = (nextBlast + 1) % blasts.length;
+      const ember = p.look === "ember";
+      Object.assign(s, { age: 0, life: big ? 0.32 : 0.2, size: p.size * (big ? 9 : 5), spin: Math.random() * 6.28 });
+      s.m.position.set(p.x, p.z, -p.y);
+      s.m.material.uniforms.uColor.value.setRGB(...(ember ? [1.5, 0.8, 0.35] : [0.9, 1.25, 1.6]));
+      s.m.visible = true;
+    },
+    update(dt) {
+      for (const s of blasts) {
+        if (!s.m.visible) continue;
+        s.age += dt;
+        const k = s.age / s.life;
+        if (k >= 1) {
+          s.m.visible = false;
+          continue;
+        }
+        s.m.quaternion.copy(camera.quaternion);
+        s.m.rotateZ(s.spin + k * 0.8);
+        s.m.scale.setScalar(s.size * (0.35 + 0.65 * (1 - (1 - k) ** 3)));
+        s.m.material.uniforms.uAlpha.value = k < 0.15 ? 1 : (1 - (k - 0.15) / 0.85) ** 1.6;
+      }
+    },
+    /** For the warm-up: a ball of each look and a blast, shown so every texture is on the card. */
+    stand() {
+      const shots = [{ id: -11, look: "tide", x: 0, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }, { id: -12, look: "ember", x: 1, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }];
+      this.track(shots, 0.016);
+      this.burst(shots[0]);
+      return () => {
+        this.track([], 0);
+        blasts.forEach((s) => (s.m.visible = false));
+      };
+    },
+    clear() {
+      this.track([], 0);
+    },
+  };
+}

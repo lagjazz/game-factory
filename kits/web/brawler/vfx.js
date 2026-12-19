@@ -2,6 +2,8 @@
 // body, ribbons behind the striking fist or foot, the fireballs, dust, and the aura of a super. Pooled, additive, short.
 // Everything spawns on the contact frame (docs/VFX_AND_COMBAT_JUICE_SPEC.md: contact = hitstop = flash = VFX).
 import * as THREE from "three";
+import { makeKiBalls } from "./kiball.js";
+import { makeTelegraphs } from "./telegraph.js";
 import { TIERS, toWorld } from "./rules.js";
 
 const MAX_SPARKS = 900;
@@ -213,7 +215,9 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
   let lightT = 0;
   let time = 0;
   const ribbons = new Map(); // fighter id + limb -> ribbon
-  const orbs = new Map(); // projectile id -> mesh
+  const orbs = new Map(); // projectile id -> mesh (only without the pack sprites)
+  const kiballs = makeKiBalls(scene, camera, hitfx?.maps);
+  const tele = makeTelegraphs(scene, hitfx?.maps);
   const shotLights = [0].map(() => {
     const l = new THREE.PointLight(0xffffff, 0, 5, 2);
     scene.add(l);
@@ -284,6 +288,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
   const vfx = {
     /** One sim event, on the frame it happens. */
     event(e, sim) {
+      if (e.type === "startup") tele?.start(e.f, e.move);
       if (e.type === "hit") {
         const pal = tint(e.att);
         const tier = e.counter ? (e.tier === "light" ? "medium" : "heavy") : e.tier;
@@ -307,6 +312,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         burst(e.at, 0, "heavy", PALETTE.plain, 1.4);
         rings.spawn(v3(e.at), 0.2, 2.2, 0.36, [2.0, 2.0, 2.0], false, camera, 0.06);
       } else if (e.type === "fizzle") {
+        kiballs?.burst(e.p, e.p.life > 0);
         const pal = PALETTE[e.p.look === "ember" ? "ember" : "tide"];
         glow.emit(new THREE.Vector3(e.p.x, e.p.z, -e.p.y), new THREE.Vector3(), 0.25, 0.3, 1.2, [...pal.hot, 1]);
       } else if (e.type === "super") {
@@ -331,6 +337,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
       for (const m of [sparks.mat, dust.mat, glow.mat]) m.uniforms.uTime.value = time;
       rings.update(dt);
       hitfx?.update(dt);
+      tele?.update(dt);
       lightT -= dt;
       light.intensity = lightT > 0 ? light.intensity : light.intensity * Math.exp(-dt * 40);
       this.ribbons(sim);
@@ -405,6 +412,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
 
     /** Fireballs: a tide orb (a swirling sphere of sea-light) or an ember lance (a spear of fire). */
     shots(dt, sim) {
+      if (kiballs) return this.wakes(dt, sim);
       const live = new Set();
       for (const p of sim.projectiles) {
         live.add(p.id);
@@ -454,10 +462,28 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
       }
     },
 
+    /** The sprite fireballs (kiball.js) and the spray they leave behind. */
+    wakes(dt, sim) {
+      kiballs.track(sim.projectiles, dt);
+      kiballs.update(dt);
+      for (const p of sim.projectiles) {
+        const pal = PALETTE[p.look === "ember" ? "ember" : "tide"];
+        const yaw = Math.atan2(p.vy, p.vx);
+        const at = new THREE.Vector3(p.x, p.z, -p.y);
+        const back = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
+        for (let i = 0; i < (reduced ? 1 : 2); i++) {
+          const jitter = new THREE.Vector3((Math.random() - 0.5) * p.size, (Math.random() - 0.5) * p.size, (Math.random() - 0.5) * p.size);
+          sparks.emit(at.clone().add(jitter), back.clone().multiplyScalar(2 + Math.random() * 3).add(jitter.multiplyScalar(5)), 0.28, 0.018, 3, pal.hot, pal.cool);
+        }
+      }
+    },
+
     /** For the warm-up: one of each thing the fight makes as it goes (a ribbon, a fireball of each look), shown
      * now so its shader is built under the loading screen. Returns what takes them away again. */
     stand() {
       const unhit = hitfx?.stand() ?? (() => {});
+      const unball = kiballs?.stand() ?? (() => {});
+      const untele = tele?.stand() ?? (() => {});
       const ribbon = ribbonOf(scene);
       ribbon.mesh.geometry.setDrawRange(0, 6);
       const shots = ["ember", "tide"].map((look, k) => ({ id: -1 - k, look, x: k, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }));
@@ -466,6 +492,8 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         scene.remove(ribbon.mesh);
         ribbon.mesh.geometry.dispose();
         this.shots(0, { projectiles: [] });
+        unball();
+        untele();
         unhit();
       };
     },
@@ -478,6 +506,8 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         freeLight(o.light);
       }
       orbs.clear();
+      kiballs?.clear();
+      tele?.clear();
     },
   };
   return vfx;

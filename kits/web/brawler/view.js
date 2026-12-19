@@ -417,6 +417,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     renderer,
     scene,
     camera,
+    /** the camera's framing ({pitch, distance, lift}): a probe may lower it to see the fighters side-on */
+    cam,
     /** fighter id -> body, for the gate (planted feet) */
     get bodies() {
       return bodies;

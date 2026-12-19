@@ -93,6 +93,7 @@ export class Hud {
     }
     if (e.type === "hit" && e.damage > 0) this.number(e, p, view);
     if (e.type === "hit" && e.counter && e.att === p) this.toast("COUNTER", view.toScreen(e.o.x, e.o.y, 2.1));
+    else if (e.type === "hit" && e.punish && e.att === p) this.toast("PUNISH", view.toScreen(e.o.x, e.o.y, 2.1));
     if (e.type === "hit" && e.o === p) {
       const h = this.q("[data-hurt]");
       h.classList.remove("on");
@@ -162,7 +163,7 @@ export class Hud {
     this.numAt = ((this.numAt ?? -1) + 1) % this.nums.length;
     const el = this.nums[this.numAt];
     el.textContent = Math.round(e.damage);
-    el.className = `bw-num ${e.o === p ? "hurt" : e.tier}${e.counter ? " counter" : ""}`;
+    el.className = `bw-num ${e.o === p ? "hurt" : e.tier}${e.counter || e.punish ? " counter" : ""}`;
     el.style.left = `${at.x + (Math.random() - 0.5) * 30}px`;
     el.style.top = `${at.y}px`;
     void el.offsetWidth; // restart the bounce

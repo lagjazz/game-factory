@@ -9,6 +9,10 @@ import * as THREE from "three";
 const SHEETS = {
   hit_burst_dir: [3, 2], hit_impact_shards: [2, 2], hit_anime_shock: [4, 4], hit_star_four: [1, 1],
   hit_radial_streaks: [1, 1], hit_spiky_ring: [1, 1], hit_ring_soft: [1, 1], hit_dust_burst: [8, 4],
+  // the fireballs' sprites (kiball.js draws them; loaded here so they warm up with the sparks)
+  ki_core: [1, 1], ki_swirl: [1, 1], ki_tail: [1, 1], ki_crackle: [2, 2], ki_wisp: [2, 2], ki_burst: [1, 1],
+  ki_flame: [2, 2], ki_plume: [1, 1], ember_tail: [2, 4], ember_core: [1, 1],
+  tele_fan: [1, 1], tele_fan_line: [1, 1], // the foes' telegraphs (vfx.js)
 };
 const FLIPBOOK = new Set(["hit_anime_shock", "hit_dust_burst"]);
 const POOL = 40;
@@ -127,6 +131,8 @@ export async function makeHitFx(scene, camera, urls = {}) {
   });
 
   return {
+    /** name -> texture, for the fireballs (kiball.js) */
+    maps,
     /** A blow of this tier at at (THREE.Vector3), pointing angle radians on screen (0: to the right). */
     spawn(tier, at, angle, pal) {
       const cs = COLOURS(pal);

@@ -49,6 +49,20 @@ HIT_FX: dict[str, str] = {  # anime hit sparks (kits/web/brawler/hitfx.js), whit
     "hit_spiky_ring": "lib:effects/hit_spiky_ring.png",
     "hit_ring_soft": "lib:effects/hit_ring_soft.png",
     "hit_dust_burst": "lib:effects/hit_dust_burst.png",  # 8x4 flipbook
+    # the fireballs (kits/web/brawler/kiball.js): coloured sprites, drawn additive
+    "ki_core": "lib:effects/ki_core.png",  # energy ball with a halo
+    "ki_swirl": "lib:effects/ki_swirl.png",  # spinning vortex
+    "ki_tail": "lib:effects/ki_tail.png",  # comet tail, head on the left
+    "ki_crackle": "lib:effects/ki_crackle.png",  # 2x2 electric crackles
+    "ki_wisp": "lib:effects/ki_wisp.png",  # 2x2 wisps curling round the ball
+    "ki_burst": "lib:effects/ki_burst.png",  # the blast going off
+    "ki_flame": "lib:effects/ki_flame.png",  # 2x2 flame licks left behind
+    "ki_plume": "lib:effects/ki_plume.png",  # blue flame, base at the bottom: the flaming tail
+    "ember_tail": "lib:effects/ember_tail.png",  # 2x4 fire comet, head on the right
+    "ember_core": "lib:effects/ember_core.png",  # fire ball
+    # a foe's heavy blow coming: a fan on the floor (vfx.js), apex at the bottom
+    "tele_fan": "lib:effects/tele_fan.png",
+    "tele_fan_line": "lib:effects/tele_fan_line.png",
 }
 BUTTONS = ("LP", "HP", "LK", "HK", "P", "K", "LP+LK")
 MOTIONS = ("", "2", "4", "6", "236", "214", "623", "421", "41236", "63214", "236236", "214214")

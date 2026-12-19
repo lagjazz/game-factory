@@ -6,6 +6,7 @@ import { InputLog, ordered, relDigit, wanted } from "./inputs.js";
 import {
   BODY_R, CANCEL_AFTER, DASH, DIZZY, GRAVITY, HURT_R, JUGGLES, JUMP, KNOCKDOWN_LIE, DOWN, LAUNCH, LENIENCY, METER_MAX,
   STEP, STRIKE_R, tempoAt, travelOf, STUN_DECAY_AFTER, SUPER_FREEZE, THROW_REACH, TIERS, rng, scaled, toCapsule, toWorld, wrap,
+  PUNISH, MERCY,
 } from "./rules.js";
 import { decide, started } from "./ai.js";
 
@@ -608,11 +609,12 @@ export class BrawlSim {
     o.comboHits = comboing ? o.comboHits + 1 : 1;
     if (!comboing) o.comboDamage = 0;
     const counter = o.state === "attack" && o.row && o.t < o.row.hits[0].window[0];
-    let dmg = scaled(move.damage, o.comboHits) * (counter ? 1.2 : 1);
+    const punish = o.state === "attack" && !!o.row && !o.connected && !o.blocked && o.t > o.row.hits.at(-1).window[1];
+    let dmg = scaled(move.damage, o.comboHits) * (counter ? 1.2 : 1) * (punish ? PUNISH.damage : 1);
     if (att === this.player && this.mods.punch_damage && /fist|elbow/.test(o.row?.hits?.[blowIndex]?.limb ?? att.row?.hits?.[blowIndex]?.limb ?? "")) {
       dmg *= 1 + this.mods.punch_damage;
     }
-    if (o === this.player) dmg *= 1 - this.mods.armor;
+    if (o === this.player) dmg *= (1 - this.mods.armor) * (o.hp < o.hpMax * MERCY.below ? MERCY.take : 1);
     dmg = Math.max(1, Math.round(dmg));
     o.hp = Math.max(0, o.hp - dmg);
     o.comboDamage += dmg;
@@ -622,16 +624,16 @@ export class BrawlSim {
     if (!shot) {
       att.connected = true;
       att.lastContact = att.mt;
-      att.hitstop = Math.max(att.hitstop, tier.stop + (counter ? 2 : 0)); // a trade keeps the longer stop
+      att.hitstop = Math.max(att.hitstop, tier.stop + (counter ? 2 : 0) + (punish ? PUNISH.stop : 0)); // a trade keeps the longer stop
       att.meter = Math.min(METER_MAX, att.meter + (move.meter_gain ?? Math.round(dmg * 0.35)));
     } else att.meter = Math.min(METER_MAX, att.meter + (move.meter_gain ?? 10));
-    o.hitstop = Math.max(o.hitstop, tier.stop + (counter ? 2 : 0));
+    o.hitstop = Math.max(o.hitstop, tier.stop + (counter ? 2 : 0) + (punish ? PUNISH.stop : 0));
     o.meter = Math.min(METER_MAX, o.meter + Math.round(dmg * 0.2));
     const dir = Math.atan2(o.y - att.y, o.x - att.x);
     this.stats.hits += att === this.player ? 1 : 0;
     if (att === this.player) this.stats.maxCombo = Math.max(this.stats.maxCombo, o.comboHits);
     const limb = att.row?.hits?.[blowIndex]?.limb ?? "";
-    this.events.push({ type: "hit", att, o, tier: move.tier, damage: dmg, at, dir, counter, combo: o.comboHits, key: att.moveKey,
+    this.events.push({ type: "hit", att, o, tier: move.tier, damage: dmg, at, dir, counter, punish, combo: o.comboHits, key: att.moveKey,
       limb, shot, ko: o.hp <= 0, frame: this.frame });
     if (o.hp <= 0) return this.ko(att, o, move, at, dir);
     const more = !shot && att.row && blowIndex < att.row.hits.length - 1; // a blow with more to come keeps the foe close

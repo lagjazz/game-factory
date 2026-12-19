@@ -4,7 +4,7 @@
 import { Sound } from "../core/audio.js";
 import { BrawlSim } from "./sim.js";
 import { chooseBoon } from "./ai.js";
-import { STEP, TIERS } from "./rules.js";
+import { PUNISH, STEP, TIERS } from "./rules.js";
 import { createView } from "./view.js";
 import { Hud } from "./hud.js";
 import { listen } from "./input.js";
@@ -59,7 +59,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     const p = sim.player;
     if (e.type === "hit") {
       // contact = hitstop = flash = effects, all on this step: the gate reads this record
-      gf.juice.push({ frame: e.frame, render: gf.frames, tier: e.tier, stop: e.o.hitstop, want: TIERS[e.tier].stop + (e.counter ? 2 : 0) + (e.ko ? 4 : 0), flash: e.o.flash, key: e.key });
+      gf.juice.push({ frame: e.frame, render: gf.frames, tier: e.tier, stop: e.o.hitstop, want: TIERS[e.tier].stop + (e.counter ? 2 : 0) + (e.punish ? PUNISH.stop : 0) + (e.ko ? 4 : 0), flash: e.o.flash, key: e.key });
       if (gf.juice.length > 400) gf.juice.shift();
       say(e.throw ? "throw" : HIT_SOUND[e.tier] ?? "light", e.tier === "light" ? 0.7 : 0.95, e.at, 0.03, e.att === p ? climb(e.combo) : 1);
       if (!bot && (e.o === p || e.att === p)) rumble({ light: 0.25, medium: 0.45, heavy: 0.7, crit_finisher: 1 }[e.tier] ?? 0.3, e.o === p ? 180 : 90);

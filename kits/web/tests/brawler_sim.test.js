@@ -132,6 +132,38 @@ describe("brawler sim", () => {
     expect(p.mt).toBe(mt + 1);
   });
 
+  it("a blow into a foe's recovery after a whiff is a punish: more damage, a longer stop, flagged", () => {
+    const { sim, p, d } = duel(0.95);
+    // the dummy swings a hook at nothing and is still coming back from it
+    sim.startMove(d, "hook", d.moves.hook);
+    d.t = d.row.hits.at(-1).window[1] + 0.05;
+    d.mt = 30;
+    sim.hit(p, d, MOVES.jab, [d.x, d.y, 1], 0);
+    const hit = sim.drain().find((e) => e.type === "hit");
+    expect(hit.punish).toBe(true);
+    expect(d.hp).toBe(400 - Math.round(30 * 1.25));
+    expect(p.hitstop).toBe(TIERS.light.stop + 3);
+  });
+
+  it("a hit on a foe that connected is no punish; neither is one in its start-up (that is a counter)", () => {
+    const { sim, p, d } = duel(0.95);
+    sim.startMove(d, "hook", d.moves.hook);
+    d.t = d.row.hits.at(-1).window[1] + 0.05;
+    d.connected = true;
+    sim.hit(p, d, MOVES.jab, [d.x, d.y, 1], 0);
+    expect(sim.drain().find((e) => e.type === "hit").punish).toBe(false);
+  });
+
+  it("a hero low on health takes less from each blow (mercy), so a fight is not lost to one stray combo", () => {
+    const { sim, p, d } = duel(0.95);
+    p.hp = 200; // a fifth of 1000
+    sim.hit(d, p, MOVES.hook, [p.x, p.y, 1], 0);
+    expect(p.hp).toBe(200 - Math.round(75 * 0.75));
+    Object.assign(p, { hp: 900, state: "idle" }); // a fresh blow, not the second of a combo
+    sim.hit(d, p, { ...MOVES.hook, tier: "medium" }, [p.x, p.y, 1], 0);
+    expect(p.hp).toBe(900 - 75);
+  });
+
   it("a whiff out of reach does nothing", () => {
     const { sim, d } = duel(2.4);
     const ev = run(sim, 40, (i) => (i === 0 ? press("LP") : idle));

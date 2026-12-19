@@ -33,6 +33,11 @@ export function tempoAt(move, t, first, last) {
   if (t > last[1] && t < last[1] + k.hang) return k.hold;
   return 1;
 }
+// a blow into the recovery of a move that hit nothing (a whiff) is a punish: it hurts more and stops longer, so
+// reading a foe's swing and answering it pays (the spec's 挥空惩罚)
+export const PUNISH = { damage: 1.25, stop: 3 };
+// a hero this low on health takes less from each blow, so one stray combo does not end the run (低血量减伤)
+export const MERCY = { below: 0.25, take: 0.75 };
 export const GRAVITY = 20; // m/s², a little floaty, like a fighting game
 export const JUMP = { up: 6.8, forward: 3.2 };
 export const LAUNCH = { up: 7.2, back: 1.6 };
