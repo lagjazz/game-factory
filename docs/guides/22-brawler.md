@@ -189,6 +189,23 @@ gf web-serve $P                # 4. 自己玩
 
 Unity/Max 的动作包（比如 TKD 踢腿包）骨骼叫 `Bip001 R Forearm` 这种名字。`blender -b -P tools/anim/biped_to_mixamo.py -- 输出目录 a.fbx b.fbx ...` 把骨骼改成 Mixamo 的名字再写出来（名字对照在 `factory/workers/biped.py`），烘焙就能直接用。导入时要让 Blender 自动摆骨骼方向（Biped 的骨骼沿 X 轴，不改的话人是躺着的）；导出的帧范围按动作本身，不是场景默认的 250 帧。
 
+### iClone / Reallusion 动作包（`tools/anim/iclone_to_mixamo.py`）
+
+`/mnt/mybook/Assets/new/iClone_Animation`（72 个文件夹，约 2900 个 FBX）和 `Maxion_Animation` 用同一副 53 根骨骼，名字已经是 Mixamo 的（没有 `mixamorig:` 前缀，多一根 `Neck1`）。问题是骨骼的静止朝向全是单位矩阵，也就是每根骨骼在骨架空间里都"朝上"，腿和胳膊也一样。烘焙器拿骨骼的 Y 轴当肢体方向，所以直接用的话人是倒立的，两臂乱甩。转换器导入时让 Blender 把骨骼顺着肢体摆好，再写出来：
+
+```bash
+blender -b -P tools/anim/iclone_to_mixamo.py -- /mnt/ai/game-factory-data/cache/newpacks/iclone_mx \
+    /mnt/mybook/Assets/new/iClone_Animation/31/Standing_Block_Idle.fbx  /mnt/mybook/Assets/new/iClone_Animation/23
+```
+
+- 参数可以是文件，也可以是文件夹（会递归找 `.fbx`）。
+- 输出文件名带包的文件夹号，例如 `31_Standing_Block_Idle.fbx`，因为不同文件夹里常有同名动作。
+- 每个包里的 `Beta.fbx` 是只有两帧的角色模型，会跳过。
+- 缺躯干或四肢骨骼的文件也会跳过，并说明缺哪根。
+- 单个文件坏了只记 `ICLONE FAIL`，不会中断整批；有失败时退出码为 1。
+
+名字和判断逻辑在 `factory/workers/iclone.py`。转出来的文件和别的 Mixamo 动作一样，写进角色 spec 的 `fbx` 就行（素材不进仓库，用绝对路径）。
+
 ### 动作包里没有的招：用 Kimodo 生成
 
 NVIDIA Kimodo（本机 `/mnt/ai/apps/Kimodo`，模型 Kimodo-SOMA-RP-v1.2，NVIDIA Open Model License）按一句话生成动作，可以加"关键姿势"约束，输出 BVH，`gf ue-anim` 直接转成 Mixamo 骨骼。
