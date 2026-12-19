@@ -82,6 +82,8 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
                 raise CharSpecError(f"clips.{clip_name}.{e}") from None
         if c.get("elbows", "down") != "down":
             raise CharSpecError(f"clips.{clip_name}.elbows can only be down (a punch's elbows turned under the arm)")
+        if "torso" in c:
+            _check_torso(clip_name, c)
         if c.get("hands", "fist") not in ("fist", "open"):
             raise CharSpecError(f"clips.{clip_name}.hands must be fist or open")
         clips.append({**c, "name": clip_name, "fbx": _find_fbx(c["fbx"]), "loop": loop})
@@ -175,6 +177,21 @@ def _web_glb(src: Path, dst: Path) -> None:
 
 
 ELBOW_LIMIT = 90  # degrees an elbow may turn about its own axis; past this the forearm skin wrings like a towel
+
+
+TORSO_LIMITS = {"twist": 60, "lean": 30}  # degrees: more than this is a different move, not a correction
+
+
+def _check_torso(clip_name: str, c: dict) -> None:
+    """"torso": {"twist": deg about the vertical, "lean": deg toward the fighter's left}, on an attack only."""
+    t, where = c["torso"], f"clips.{clip_name}.torso"
+    if not c.get("attack"):
+        raise CharSpecError(f"{where} is for attacks: it eases in to the blow and back out")
+    if not isinstance(t, dict) or not t or set(t) - set(TORSO_LIMITS):
+        raise CharSpecError(f"{where} takes twist and/or lean (degrees)")
+    for k, v in t.items():
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or abs(v) > TORSO_LIMITS[k]:
+            raise CharSpecError(f"{where}.{k} must be a number of degrees within ±{TORSO_LIMITS[k]}")
 
 
 def twisted(elbows: dict[str, float]) -> str | None:

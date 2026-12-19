@@ -55,7 +55,10 @@
       "elbows": "down",
       "fbx": "lib:anims/kimodo_fight/k_reverse_punch.fbx",
       "attack": true,
-      "timing": "heavy"
+      "timing": "heavy",
+      "torso": {
+        "twist": -40
+      }
     },
     "front_kick": {
       "fbx": "lib:anims/kimodo_fight/k_front_kick.fbx",
@@ -67,7 +70,11 @@
       "fbx": "lib:anims/fighting_animset_pro/KB_m_HighKickRound_R_1.fbx",
       "limb": "rfoot",
       "attack": true,
-      "timing": "heavy"
+      "timing": "heavy",
+      "torso": {
+        "twist": 25,
+        "lean": 10
+      }
     },
     "low_jab": {
       "elbows": "down",
@@ -142,6 +149,14 @@
     },
     "jump_kick": {
       "fbx": "lib:anims/mixamo_fight/flying_kick.fbx",
+      "attack": true
+    },
+    "jump_punch": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_JumpPunch.fbx",
+      "attack": true
+    },
+    "jump_lkick": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Jump_Loop2Kick.fbx",
       "attack": true
     }
   }

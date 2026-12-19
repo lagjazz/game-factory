@@ -156,7 +156,7 @@ def _load_ref(ref: Any, project: Path) -> dict[str, Any]:
 
 
 # the baker (runs in Blender) and the plain-numpy modules it imports: a change in any of them bakes again
-BAKER = ("char_blender.py", "strikes.py", "hinge.py", "timing.py", "fist.py")
+BAKER = ("char_blender.py", "strikes.py", "hinge.py", "timing.py", "fist.py", "torso.py")
 
 
 def _files_in(value: Any, base: Path) -> list[Path]:

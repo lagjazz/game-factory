@@ -14,6 +14,8 @@ const RIBBON = 18; // points in a limb's ribbon
 const v3 = (p) => new THREE.Vector3(p[0], p[2], -p[1]); // sim (x, y, z up) -> three
 
 /** Colours by who strikes: the hero's tide, the Foundry's molten iron, the Scythe's embers, the thugs' plain sparks. */
+/** The spark palette of a ball's look: the red ki throws molten sparks. */
+export const shotPalette = (look) => ({ ember: "ember", crimson: "molten" })[look] ?? "tide";
 export const PALETTE = {
   tide: { core: [1.6, 2.4, 3.2], hot: [0.6, 1.9, 3.4], cool: [0.05, 0.35, 1.2], ribbon: 0x6fd8ff },
   molten: { core: [3.2, 2.2, 1.2], hot: [3.0, 1.1, 0.25], cool: [0.9, 0.12, 0.02], ribbon: 0xff7a2a },
@@ -320,7 +322,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         else rings.spawn(v3(e.at), 0.2, 2.2, 0.36, [2.0, 2.0, 2.0], false, camera, 0.06);
       } else if (e.type === "fizzle") {
         kiballs?.burst(e.p, e.p.life > 0);
-        const pal = PALETTE[e.p.look === "ember" ? "ember" : "tide"];
+        const pal = PALETTE[shotPalette(e.p.look)];
         glow.emit(new THREE.Vector3(e.p.x, e.p.z, -e.p.y), new THREE.Vector3(), 0.25, 0.3, 1.2, [...pal.hot, 1]);
       } else if (e.type === "super") {
         // the flash of a super: a tall column of the fighter's colour and a ring on the floor
@@ -428,7 +430,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         live.add(p.id);
         let o = orbs.get(p.id);
         const ember = p.look === "ember";
-        const pal = PALETTE[ember ? "ember" : "tide"];
+        const pal = PALETTE[shotPalette(p.look)];
         if (!o) {
           const g = new THREE.Group();
           const mat = shellMat(pal.hot);
@@ -478,7 +480,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
       kiballs.charge((sim.fighters ?? []).map(chargeOf).filter(Boolean), dt);
       kiballs.update(dt);
       for (const p of sim.projectiles) {
-        const pal = PALETTE[p.look === "ember" ? "ember" : "tide"];
+        const pal = PALETTE[shotPalette(p.look)];
         const yaw = Math.atan2(p.vy, p.vx);
         const at = new THREE.Vector3(p.x, p.z, -p.y);
         const back = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));

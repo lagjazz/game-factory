@@ -57,6 +57,13 @@ export function listen({ onPause = () => {}, onMoves = () => {}, onPick = () => 
   }
 
   return {
+    /** While paused nothing reads the controls, but Menu must still resume and R3 still close the list: watch the
+     * pad's edges and drop any punches or kicks pressed in the meantime. */
+    poll() {
+      pad();
+      pressed = new Set();
+      once = {};
+    },
     /** The controls for the next step: presses since the last read are used up, held keys stay. */
     read() {
       let [sx, sy] = [0, 0];

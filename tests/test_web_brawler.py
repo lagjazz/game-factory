@@ -39,6 +39,12 @@ def test_a_good_spec_passes():
     wb.validate(_game())
 
 
+def test_a_fireball_can_change_with_the_button():
+    g = _game()
+    g["movesets"]["hero"]["palm"]["projectile"]["by_button"] = {"HP": {"look": "crimson", "speed": 12}}
+    wb.validate(g)
+
+
 def test_named_combos_pass():
     g = _game()
     g["fighters"]["jin"]["combos"] = [{"name": "One-two", "seq": ["jab", "jab"]}]
@@ -61,6 +67,11 @@ def test_named_combos_pass():
     (("waves",), [], "waves"),
     (("fighters", "jin", "palette"), "neon", "palette"),
     (("recover",), 1.5, "recover"),
+    (("movesets", "hero", "palm", "projectile", "look"), "rainbow", "look"),
+    (("movesets", "hero", "palm", "projectile", "by_button"), {"XP": {"look": "crimson"}}, "by_button"),
+    (("movesets", "hero", "palm", "projectile", "by_button"), {"HP": {"look": "rainbow"}}, "by_button"),
+    (("movesets", "hero", "palm", "projectile", "by_button"), {"HP": {"speed": -1}}, "by_button"),
+    (("movesets", "hero", "palm", "projectile", "by_button"), {"HP": {"colour": 1}}, "by_button"),
     (("fighters", "jin", "combos"), [{"name": "Gone", "seq": ["jab", "nope"]}], "combos"),
     (("fighters", "jin", "combos"), [{"name": "Short", "seq": ["jab"]}], "combos"),
     (("fighters", "jin", "combos"), [{"seq": ["jab", "jab"]}], "combos"),
@@ -333,3 +344,6 @@ def test_blows_sound_like_recorded_punches():
         assert wb.SOUNDS[tier] in carve, tier
         assert carve[wb.SOUNDS[tier]].startswith("punch_"), tier
     assert len({wb.SOUNDS[t] for t in ("light", "medium", "heavy", "crit")}) == 4  # each weight its own sound
+    # heavy blows were too dull (a deep thump): heavy is a crisp impact and a sharp crack rides on heavy and finisher
+    assert "deep" not in carve[wb.SOUNDS["heavy"]]
+    assert carve[wb.SOUNDS["crack"]].startswith("punch_slap")

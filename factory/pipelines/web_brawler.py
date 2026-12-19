@@ -28,11 +28,12 @@ SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what
     "whiff_medium": "whiff_medium",
     "whiff_heavy": "whiff_heavy",
     # recorded punches by weight, carved from a bought Unreal pack (gf sfx-carve with kits/web/specs/brawler_carve.json):
-    # a crisp body hit, a fuller one, a deep low impact, a huge distorted one for the finisher, a blocked one
+    # a crisp body hit, a fuller one, a gritty impact, a huge distorted one for the finisher, a blocked one
     "light": "punch_light",
     "medium": "punch_mid",
     "heavy": "punch_heavy",
     "crit": "punch_huge",
+    "crack": "punch_crack",  # a sharp slap laid over heavy and finisher blows, so they snap instead of thud
     "block": "punch_block",
     "throw": "body_fall",
     "fall": "body_fall",
@@ -127,8 +128,30 @@ def _check_move(where: str, mv: Any) -> None:
     if mv["kind"] == "super" and not _positive(mv.get("meter")):
         raise BrawlerSpecError(f"{where}: a super costs meter (\"meter\": 100 is one bar)")
     shot = mv.get("projectile")
-    if shot is not None and not all(_positive(shot.get(k)) for k in ("speed", "range", "damage", "size")):
-        raise BrawlerSpecError(f"{where}.projectile needs speed, range, damage and size above 0")
+    if shot is not None:
+        _check_shot(f"{where}.projectile", shot)
+
+
+SHOT_LOOKS = ("tide", "crimson", "ember")  # kiball.js: blue ki, red ki, a fire comet
+SHOT_NUMBERS = ("speed", "range", "damage", "size")
+
+
+def _check_shot(where: str, shot: dict[str, Any]) -> None:
+    if not all(_positive(shot.get(k)) for k in SHOT_NUMBERS):
+        raise BrawlerSpecError(f"{where} needs speed, range, damage and size above 0")
+    if shot.get("look", "tide") not in SHOT_LOOKS:
+        raise BrawlerSpecError(f"{where}.look must be one of {', '.join(SHOT_LOOKS)}")
+    # the same motion with a different button throws a different ball: {"HP": {"look": "crimson", "speed": 12}}
+    by = shot.get("by_button", {})
+    if not isinstance(by, dict):
+        raise BrawlerSpecError(f"{where}.by_button maps a button to changes")
+    for button, change in by.items():
+        if button not in ("LP", "HP", "LK", "HK") or not isinstance(change, dict) or not change:
+            raise BrawlerSpecError(f"{where}.by_button.{button}: a button (LP HP LK HK) and what changes")
+        for k, v in change.items():
+            ok = v in SHOT_LOOKS if k == "look" else k in SHOT_NUMBERS and _positive(v)
+            if not ok:
+                raise BrawlerSpecError(f"{where}.by_button.{button}.{k}: look ({', '.join(SHOT_LOOKS)}) or a positive {'/'.join(SHOT_NUMBERS)}")
 
 
 def _check_moveset(name: str, moves: Any) -> None:

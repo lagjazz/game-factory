@@ -15,6 +15,7 @@ JOB = json.load(open(sys.argv[sys.argv.index("--") + 1]))
 sys.path.insert(0, JOB["workers"])  # the script runs from a temp copy
 import strikes  # noqa: E402  (plain numpy, tested in tests/test_strikes.py)
 import hinge  # noqa: E402  (plain numpy, tested in tests/test_hinge.py)
+import torso as torsos  # noqa: E402  (plain numpy, tested in tests/test_torso.py)
 import timing  # noqa: E402  (plain Python, tested in tests/test_timing.py)
 import fist as fists  # noqa: E402  (plain numpy, tested in tests/test_fist.py)
 OUT = JOB["out"]
@@ -552,6 +553,36 @@ def elbows_down(arm, poses):
     return out
 
 
+def torso_turn(arm, poses, win, twist=0.0, lean=0.0):
+    """The upper body twisted about the vertical (degrees, counter-clockwise seen from above) and leaned toward the
+    fighter's left, spread over the spine bones and eased in to the blow and out again (torso.envelope). The hips
+    and legs stay, so the feet do not slide; the arms ride on the chest."""
+    weights = torsos.envelope(len(poses), win)
+    names = [n for n in (find_bone(arm, s) for s in ("Spine", "Spine1", "Spine2")) if n]
+    share = torsos.shares(len(names))
+    mw = arm.matrix_world.to_3x3().normalized()
+    forward = Vector((0, -1, 0))  # characters face -Y in the bake (to_char)
+    out = []
+    for (off, quats), k in zip(poses, weights):
+        q = dict(quats)
+        if k > 1e-3:
+            for name, s in zip(names, share):
+                if name not in q:
+                    continue
+                set_pose(arm, (off, q))
+                world = Matrix.Rotation(math.radians(twist * k * s), 3, "Z") @ Matrix.Rotation(math.radians(-lean * k * s), 3, forward)
+                turn = mw.inverted() @ world @ mw
+                M = arm.pose.bones[name].matrix.to_3x3().normalized()
+                C = M @ q[name].to_matrix().inverted()
+                q[name] = (C.inverted() @ turn @ M).to_quaternion()
+        out.append((off, q))
+    return out
+
+
+def find_bone(arm, name):
+    return next((b.name for b in arm.data.bones if key(b.name) == name.lower()), None)
+
+
 def split_root(poses, keep):
     """Horizontal travel leaves the animation and becomes a track the game applies (or is thrown away when keep is False)."""
     x0, y0 = poses[0][0].x, poses[0][0].y
@@ -592,6 +623,8 @@ def process(arm, meshes):
                 sub = clench(sub, grip, wrists if spec.get("attack") else ())
             if spec.get("elbows") == "down":
                 sub = elbows_down(arm, sub)
+            if spec.get("torso") and win:
+                sub = torso_turn(arm, sub, win, spec["torso"].get("twist", 0), spec["torso"].get("lean", 0))
             if spec.get("timing") and fist and win and not isinstance(win[0], list):
                 sub, win = retime(arm, sub, win, spec, speed)
                 rate = 1.0  # the timing is in real frames: no further speed-up

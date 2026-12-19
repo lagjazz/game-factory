@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { chargeOf } from "../brawler/kiball.js";
+import { chargeOf, lookOf } from "../brawler/kiball.js";
+import { shotPalette } from "../brawler/vfx.js";
 
 const row = { fps: 30, hits: [{ window: [0.5, 0.6], limb: "rhand" }], limbs: { rhand: Array.from({ length: 30 }, (_, i) => [0.2 + i * 0.02, 0, 1.0]) } };
 const fighter = (over) => ({ x: 1, y: 2, z: 0, yaw: 0, scale: 1, state: "attack", t: 0.25, spawned: false, row, move: { projectile: { look: "tide" } }, ...over });
@@ -25,5 +26,19 @@ describe("the ki gathering at the palms before a fireball", () => {
     const c = chargeOf(fighter({ row: { hits: [{ window: [0.5, 0.6] }] } }));
     expect(c.at[0]).toBeCloseTo(1.55);
     expect(c.at[2]).toBeCloseTo(1.1);
+  });
+});
+
+describe("a ball's look", () => {
+  it("gathers red at the palms when the heavy punch throws the red ball", () => {
+    const move = { projectile: { look: "tide", by_button: { HP: { look: "crimson" } } } };
+    expect(chargeOf(fighter({ move, button: "HP" })).look).toBe("crimson");
+    expect(chargeOf(fighter({ move, button: "LP" })).look).toBe("tide");
+  });
+  it("falls back to the blue ki, and the red ki throws molten sparks", () => {
+    expect(lookOf("nonsense")).toBe("tide");
+    expect(lookOf("crimson")).toBe("crimson");
+    expect(shotPalette("crimson")).toBe("molten");
+    expect(shotPalette(undefined)).toBe("tide");
   });
 });

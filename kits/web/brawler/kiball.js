@@ -18,6 +18,15 @@ const LOOKS = {
     ["ki_crackle", 2, 2, 3.4, [0.3, 0.6, 1.2], 0, 0, "flick"],
     ["ki_core", 1, 1, 1.2, [0.5, 0.72, 1.05], 0, 0, "core"],
   ],
+  // the heavy punch's ball: the same layers in blood red and orange, white-hot only in the heart
+  crimson: [
+    ["ki_core", 1, 1, 5.0, [0.4, 0.03, 0.02], 0, 0, "halo"],
+    ["ki_flame", 2, 2, 3.8, [1.0, 0.16, 0.05], 0, 18, "lick"],
+    ["ki_swirl", 1, 1, 3.3, [0.75, 0.07, 0.03], 11, 0, "spin"],
+    ["ki_wisp", 2, 2, 3.0, [0.9, 0.2, 0.05], -8, 16, "spin"],
+    ["ki_crackle", 2, 2, 3.4, [1.25, 0.4, 0.18], 0, 0, "flick"],
+    ["ki_core", 1, 1, 1.2, [1.05, 0.6, 0.42], 0, 0, "core"],
+  ],
   ember: [
     ["ember_core", 1, 1, 3.8, [0.55, 0.3, 0.12], 0, 0, "halo"],
     ["ember_core", 1, 1, 2.0, [1.4, 1.0, 0.6], 0, 0, "core"],
@@ -30,8 +39,19 @@ const TAILS = {
     ["ki_plume", 1, 1, 8, 4.2, [0.2, 0.45, 1.0], 0, 0.12, "+y"],
     ["ki_tail", 1, 1, 7, 2.0, [0.3, 0.5, 0.85], 0, 0.18, "+x"],
   ],
+  crimson: [
+    ["ki_plume", 1, 1, 8, 4.2, [1.0, 0.12, 0.04], 0, 0.12, "+y"],
+    ["ki_tail", 1, 1, 7, 2.0, [0.95, 0.22, 0.1], 0, 0.18, "+x"],
+  ],
   ember: [["ember_tail", 2, 4, 8, 2.6, [1.3, 0.9, 0.55], 18, 0.85, "-x"]],
 };
+// the wake: wisps that peel off the ball and stream back, curling and fading, so the ball flows instead of sliding
+// [colour, spawned a second, life (s)]
+const WAKE = { tide: [[0.08, 0.3, 1.0], 90, 0.3], crimson: [[1.0, 0.1, 0.03], 90, 0.3], ember: [[1.2, 0.5, 0.15], 70, 0.28] };
+const WAKE_POOL = 72;
+const BURST = { tide: [0.9, 1.25, 1.6], crimson: [1.7, 0.75, 0.4], ember: [1.5, 0.8, 0.35] };
+/** A look the balls know, else the blue ki. */
+export const lookOf = (look) => (look in LOOKS ? look : "tide");
 const BALLS = 4;
 // the ki gathering at the palms through a fireball's start-up: [texture, columns, rows, width (m, at full), colour,
 // spin (rad/s)]
@@ -41,6 +61,12 @@ const CHARGE = {
     ["ki_wisp", 2, 2, 0.6, [0.08, 0.3, 1.0], 9],
     ["ki_crackle", 2, 2, 0.55, [0.35, 0.65, 1.3], 0],
     ["ki_core", 1, 1, 0.22, [0.5, 0.75, 1.1], 0],
+  ],
+  crimson: [
+    ["ki_core", 1, 1, 0.9, [0.55, 0.05, 0.03], 0],
+    ["ki_wisp", 2, 2, 0.6, [1.0, 0.25, 0.06], 9],
+    ["ki_crackle", 2, 2, 0.55, [1.3, 0.6, 0.3], 0],
+    ["ki_core", 1, 1, 0.22, [1.1, 0.75, 0.5], 0],
   ],
   ember: [
     ["ember_core", 1, 1, 0.9, [0.6, 0.28, 0.08], 0],
@@ -58,19 +84,24 @@ export function chargeOf(f) {
   const track = blow.limb && f.row.limbs?.[blow.limb];
   const fps = f.row.fps ?? 30;
   const at = track ? toWorld(f, track[Math.min(track.length - 1, Math.floor(f.t * fps))], f.scale ?? 1) : toWorld(f, [0.55, 0, 1.1], f.scale ?? 1);
-  return { at, k, look: shot.look === "ember" ? "ember" : "tide" };
+  return { at, k, look: lookOf(shot.by_button?.[f.button]?.look ?? shot.look) };
 }
 const FLICK = 14;
 
 const VERT = `uniform vec4 uCell; varying vec2 vUv;
   void main() { vUv = uCell.xy + uv * uCell.zw; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;
-const FRAG = `uniform sampler2D uMap; uniform vec3 uColor; uniform float uAlpha; varying vec2 vUv;
+// uMono 1: the texture's own tint is dropped for its brightness, so a blue-painted sprite can burn red
+const FRAG = `uniform sampler2D uMap; uniform vec3 uColor; uniform float uAlpha; uniform float uMono; varying vec2 vUv;
   void main() { vec4 t = texture2D(uMap, vUv); float a = t.a * uAlpha; if (a < 0.004) discard;
-    gl_FragColor = vec4(uColor * t.rgb * a, a); }`;
+    vec3 c = mix(t.rgb, vec3(max(t.r, max(t.g, t.b))), uMono);
+    gl_FragColor = vec4(uColor * c * a, a); }`;
+// looks painted with the blue ki's sprites in another colour
+const MONO = new Set(["crimson"]);
+const mono = (m, look) => (m.material.uniforms.uMono.value = MONO.has(look) ? 1 : 0);
 
 function quad(geo, map) {
   const mat = new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: map }, uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uColor: { value: new THREE.Color() }, uAlpha: { value: 1 } },
+    uniforms: { uMap: { value: map }, uCell: { value: new THREE.Vector4(0, 0, 1, 1) }, uColor: { value: new THREE.Color() }, uAlpha: { value: 1 }, uMono: { value: 0 } },
     vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false, depthTest: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
   });
@@ -119,6 +150,35 @@ export function makeKiBalls(scene, camera, maps) {
     return { m, age: 1, life: 1, size: 1, spin: 0 };
   });
   let nextBlast = 0;
+  const wake = Array.from({ length: WAKE_POOL }, () => {
+    const m = quad(geo, maps.ki_flame ?? maps.ki_core); // licks of flame, not the ring-shaped wisps
+    m.visible = false;
+    scene.add(m);
+    return { m, age: 1, life: 1, v: new THREE.Vector3(), size: 0.3, spin: 0, turn: 0, colour: [1, 1, 1] };
+  });
+  let nextWake = 0;
+  /** Wisps shed by ball b (projectile p) over dt seconds, streaming back along its flight. */
+  function shed(b, p, dt) {
+    const [colour, rate, life] = WAKE[b.look];
+    b.owed = (b.owed ?? 0) + rate * dt;
+    const speed = Math.hypot(p.vx, p.vy) || 1;
+    const back = new THREE.Vector3(-p.vx / speed, 0, p.vy / speed); // world: x, up, -y
+    const side = new THREE.Vector3(back.z, 0, -back.x);
+    for (; b.owed >= 1; b.owed--) {
+      const w = wake[nextWake];
+      nextWake = (nextWake + 1) % wake.length;
+      const r = p.size;
+      w.m.position.set(p.x, p.z, -p.y).addScaledVector(side, (Math.random() - 0.5) * r * 1.2).addScaledVector(back, Math.random() * r * 0.8);
+      w.m.position.y += (Math.random() - 0.5) * r;
+      // drift back (slower than the ball, so they trail), swirl out to a side, rise a little like heat
+      w.v.copy(back).multiplyScalar(speed * (0.15 + 0.2 * Math.random())).addScaledVector(side, (Math.random() - 0.5) * 2.2);
+      w.v.y = 0.3 + Math.random() * 0.6;
+      Object.assign(w, { age: 0, life: life * (0.75 + 0.5 * Math.random()), size: r * (0.9 + 0.7 * Math.random()), spin: Math.random() * 6.28,
+        turn: (Math.random() - 0.5) * 9, colour, frame: Math.floor(Math.random() * 4) });
+      mono(w.m, b.look);
+      w.m.visible = !!w.m.material.uniforms.uMap.value;
+    }
+  }
   const charges = Array.from({ length: 2 }, () => {
     const g = new THREE.Group();
     const parts = {};
@@ -156,6 +216,7 @@ export function makeKiBalls(scene, camera, maps) {
         m.rotation.z += Math.floor(b.age * FLICK) * 2.1;
       } else cell(m, 1, 1, 0);
       const c = m.material.uniforms.uColor.value.setRGB(...colour);
+      mono(m, b.look);
       if (kind === "flick") c.multiplyScalar(0.6 + 0.4 * Math.random());
     });
     // the tails stream behind, along the way the ball flies on screen
@@ -175,6 +236,7 @@ export function makeKiBalls(scene, camera, maps) {
       const off = (0.5 - head) * stretch;
       t.position.copy(along.multiplyScalar(off).applyQuaternion(t.quaternion));
       t.material.uniforms.uColor.value.setRGB(...colour);
+      mono(t, b.look);
       cell(t, cols, rows, fps ? Math.floor(b.age * fps) % (cols * rows) : 0);
     });
   }
@@ -189,12 +251,13 @@ export function makeKiBalls(scene, camera, maps) {
         if (!b) {
           b = balls.find((x) => x.id === null);
           if (!b) continue;
-          Object.assign(b, { id: p.id, look: p.look === "ember" ? "ember" : "tide", age: 0, seed: Math.random() * 10 });
+          Object.assign(b, { id: p.id, look: lookOf(p.look), age: 0, seed: Math.random() * 10, owed: 0 });
           show(b, b.look);
           b.g.visible = true;
           if (dt > 0) this.burst(p, false); // a flash at the palms as it leaves them
         }
         place(b, p, dt);
+        if (dt > 0) shed(b, p, dt);
       }
     },
     /** The balls being gathered (chargeOf), drawn at the palms; dt real seconds. */
@@ -217,6 +280,7 @@ export function makeKiBalls(scene, camera, maps) {
             m.scale.setScalar(width * grow * (j === 0 ? flick : 2 - flick));
             cell(m, cols, rows, cols * rows > 1 ? Math.floor(c.age * FLICK + j) % (cols * rows) : 0);
             m.material.uniforms.uColor.value.setRGB(...colour.map((x) => x * (0.5 + 0.5 * w.k)));
+            mono(m, look);
           });
         }
       });
@@ -225,13 +289,30 @@ export function makeKiBalls(scene, camera, maps) {
     burst(p, big = true) {
       const s = blasts[nextBlast];
       nextBlast = (nextBlast + 1) % blasts.length;
-      const ember = p.look === "ember";
       Object.assign(s, { age: 0, life: big ? 0.32 : 0.2, size: p.size * (big ? 9 : 5), spin: Math.random() * 6.28 });
       s.m.position.set(p.x, p.z, -p.y);
-      s.m.material.uniforms.uColor.value.setRGB(...(ember ? [1.5, 0.8, 0.35] : [0.9, 1.25, 1.6]));
+      s.m.material.uniforms.uColor.value.setRGB(...BURST[lookOf(p.look)]);
+      mono(s.m, lookOf(p.look));
       s.m.visible = true;
     },
     update(dt) {
+      for (const w of wake) {
+        if (!w.m.visible) continue;
+        w.age += dt;
+        const k = w.age / w.life;
+        if (k >= 1) {
+          w.m.visible = false;
+          continue;
+        }
+        w.m.position.addScaledVector(w.v, dt);
+        w.v.multiplyScalar(Math.exp(-3 * dt)); // the air slows them
+        w.m.quaternion.copy(camera.quaternion);
+        w.m.rotateZ(w.spin + w.turn * w.age);
+        w.m.scale.setScalar(w.size * (0.6 + 1.1 * k));
+        cell(w.m, 2, 2, (w.frame + Math.floor(w.age * 16)) % 4);
+        w.m.material.uniforms.uColor.value.setRGB(...w.colour);
+        w.m.material.uniforms.uAlpha.value = (k < 0.12 ? k / 0.12 : 1) * (1 - k) ** 1.4 * 0.85;
+      }
       for (const s of blasts) {
         if (!s.m.visible) continue;
         s.age += dt;
@@ -248,7 +329,8 @@ export function makeKiBalls(scene, camera, maps) {
     },
     /** For the warm-up: a ball of each look and a blast, shown so every texture is on the card. */
     stand() {
-      const shots = [{ id: -11, look: "tide", x: 0, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }, { id: -12, look: "ember", x: 1, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }];
+      const shots = [{ id: -11, look: "tide", x: 0, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }, { id: -12, look: "ember", x: 1, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 },
+        { id: -13, look: "crimson", x: 2, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }];
       this.track(shots, 0.016);
       this.burst(shots[0]);
       this.charge([{ at: [0, 0, 1], k: 1, look: "tide" }, { at: [1, 0, 1], k: 1, look: "ember" }], 0.016);
@@ -256,11 +338,13 @@ export function makeKiBalls(scene, camera, maps) {
         this.track([], 0);
         this.charge([], 0);
         blasts.forEach((s) => (s.m.visible = false));
+        wake.forEach((w) => (w.m.visible = false));
       };
     },
     clear() {
       this.track([], 0);
       this.charge([], 0);
+      wake.forEach((w) => (w.m.visible = false));
     },
   };
 }

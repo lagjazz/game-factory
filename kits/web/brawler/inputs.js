@@ -143,7 +143,10 @@ export function wanted(log, list, ctx) {
       if (dir == null) continue;
     }
     if (ctx.allowed && !ctx.allowed(move, key)) continue;
-    return { key, move, at, dir };
+    // which button it was: "236P" thrown with HP can be a different ball than with LP
+    const fr = log.frames[at]?.pressed;
+    const button = input.button === "P" ? (fr?.has("HP") ? "HP" : "LP") : input.button === "K" ? (fr?.has("HK") ? "HK" : "LK") : input.button;
+    return { key, move, at, dir, button };
   }
   return null;
 }

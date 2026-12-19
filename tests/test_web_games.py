@@ -165,6 +165,14 @@ def test_a_fighter_strikes_with_bare_hands_and_feet(char, tmp_path):
     assert next(c for c in down["clips"] if c["name"] == "jab")["elbows"] == "down"
     with pytest.raises(char_worker.CharSpecError, match="elbows"):
         char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "elbows": "up"}}}, tmp_path)
+    # an attack's upper body can be twisted (degrees about the vertical) and leaned (toward the fighter's left)
+    turned = char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "torso": {"twist": -40, "lean": 8}}}}, tmp_path)
+    assert next(c for c in turned["clips"] if c["name"] == "jab")["torso"] == {"twist": -40, "lean": 8}
+    for bad in ({"twist": 90}, {"lean": -45}, {"bend": 5}, {}, "left", {"twist": "x"}):
+        with pytest.raises(char_worker.CharSpecError, match="torso"):
+            char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "torso": bad}}}, tmp_path)
+    with pytest.raises(char_worker.CharSpecError, match="torso"):
+        char_worker.build_job({**fighter, "clips": {**fighter["clips"], "idle": {"fbx": "a.fbx", "torso": {"lean": 5}}}}, tmp_path)
 
 
 def test_sheet_keeps_every_frame_and_the_feet(tmp_path):
@@ -459,4 +467,4 @@ def test_a_character_is_baked_again_when_a_clip_file_changes_in_place(tmp_path):
 
 
 def test_the_bake_stamp_covers_every_module_the_baker_imports():
-    assert {"char_blender.py", "strikes.py", "hinge.py", "timing.py", "fist.py"} <= set(web_game.BAKER)
+    assert {"char_blender.py", "strikes.py", "hinge.py", "timing.py", "fist.py", "torso.py"} <= set(web_game.BAKER)

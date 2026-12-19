@@ -49,6 +49,7 @@ gf weapon-prep $D/w_raw.glb $D/weapon.glb --length 1.1 --grip 0.12
 - `speed`：播放速度。`windup`：出手前留几秒前摇，**主角 0.2，敌人 0.7**（要让玩家看得见）。`recover`：收招秒数
 - `hands`（徒手格斗）：`"open"` 时这个片段手不握拳（掌推、投技）；默认所有片段都握拳，出招片段手腕拉直。代码在 `factory/workers/fist.py`
 - `elbows`（徒手格斗）：`"down"` 时每一帧把手肘转到胳膊下面（往外不超过 20°），拳头位置不变。直拳、勾拳、上勾拳写上，免得手肘往外翻
+- `torso`（攻击）：`{"twist": 度, "lean": 度}`，上身绕竖轴转（逆时针为正，±60 以内）、向人物左边倾（±30 以内），分到三节脊椎上，起手渐入、出招时满、收招渐出（`factory/workers/torso.py`）。腰以下不动，脚不滑。拳打歪了用 twist 扭正；踢腿上身拧麻花用 twist 跟着胯转、lean 往支撑腿倾
 - `timing`（徒手格斗 `hold: "fist"`，一招一击）：格斗游戏的帧数节奏。写 `"light"` `"medium"` `"heavy"` `"sweep"`，或者 `{"startup": 4, "active": 3, "hold": 2, "recovery": 8}`（60 Hz 帧）。烘焙把起手压进 startup、出招压进 active、手脚伸在外面那段压进 hold（短暂定住）、真正收回来那段压进 recovery，所以轻招干脆、重招有份量，打完一定回到架势。写了 `timing` 默认用整段动作（`speed` 不再起作用）；只有写了 `windup`/`recover` 才切头尾。不能和 `hits`、`split` 一起用。代码在 `factory/workers/timing.py`
 - 连击动作用 `"split": ["attack1", "attack2", "attack3"]` 自动切成几刀
 - 伤害时段不用写，自动从刀尖速度算出来

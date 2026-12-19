@@ -65,6 +65,8 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       gf.juice.push({ frame: e.frame, render: gf.frames, tier: e.tier, stop: e.o.hitstop, want: TIERS[e.tier].stop + (e.counter ? 2 : 0) + (e.punish ? PUNISH.stop : 0) + (e.ko ? 4 : 0), flash: e.o.flash, key: e.key });
       if (gf.juice.length > 400) gf.juice.shift();
       say(e.throw ? "throw" : HIT_SOUND[e.tier] ?? "light", e.tier === "light" ? 0.7 : 0.95, e.at, 0.03, e.att === p ? climb(e.combo) : 1);
+      // heavy blows: a sharp crack on top of the impact, so a heavy punch or kick snaps instead of thudding
+      if (!e.throw && (e.tier === "heavy" || e.tier === "crit_finisher")) say("crack", e.tier === "heavy" ? 0.6 : 0.75, e.at, 0.03);
       if (!bot && (e.o === p || e.att === p)) rumble({ light: 0.25, medium: 0.45, heavy: 0.7, crit_finisher: 1 }[e.tier] ?? 0.3, e.o === p ? 180 : 90);
       if (e.tier !== "light" && Math.random() < 0.55) say("pain", e.o === p ? 0.55 : 0.6, e.at, 0.35);
       if (e.shot) say("blast", 0.85, e.at, 0.05);
@@ -136,6 +138,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     gf.clock += dt;
     const scale = slow > 0 ? 0.3 : 1;
     slow = Math.max(0, slow - dt);
+    if (paused) input.poll(); // the pad's Menu button resumes
     if (!paused && sim.state !== "title") {
       owed = Math.min(owed + dt * scale, 0.1);
       let controls = bot || owed < STEP ? {} : input.read(); // read the hands only when a step will use them

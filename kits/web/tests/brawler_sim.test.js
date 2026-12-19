@@ -410,6 +410,25 @@ describe("brawler sim", () => {
     expect(ev.some((e) => e.type === "hit")).toBe(false);
   });
 
+  it("the punch that throws a fireball picks its look: HP throws the red, faster one", () => {
+    const by = { HP: { look: "crimson", speed: 12 } };
+    for (const [button, look, speed] of [["LP", "tide", undefined], ["HP", "crimson", 12]]) {
+      const { sim } = duel(5);
+      const palm = sim.player.moves.palm;
+      sim.player.moves = { ...sim.player.moves, palm: { ...palm, projectile: { ...palm.projectile, by_button: by } } };
+      sim.player.list = sim.player.list.map((r) => (r.key === "palm" ? { ...r, move: sim.player.moves.palm } : r));
+      let shot = null;
+      for (let i = 0; i < 60 && !shot; i++) {
+        sim.step(motion("2365", button)[i] ?? idle);
+        shot = sim.drain().find((e) => e.type === "shot");
+      }
+      expect(shot?.look).toBe(look);
+      const ball = sim.projectiles[0];
+      expect(ball.look).toBe(look);
+      expect(Math.hypot(ball.vx, ball.vy)).toBeCloseTo(speed ?? palm.projectile.speed);
+    }
+  });
+
   it("236P throws one fireball that travels and hits", () => {
     const { sim, d } = duel(5);
     const ev = run(sim, 120, (i) => motion("2365", "LP")[i] ?? idle);
@@ -457,6 +476,21 @@ describe("brawler sim", () => {
     for (let i = 0; i < 24; i++) {
       expect(sim.untouchable(p)).toBe(true); // 0.4 s at least
       sim.step(idle);
+    }
+  });
+
+  it("each button has its own jump attack: j.LP, j.LK and j.HK pick different moves", () => {
+    const air = (input) => N({ clip: "jump_kick", input, damage: 40, tier: "light", guard: "overhead", cancel: [] });
+    const game = { ...GAME, movesets: { ...GAME.movesets, m: { ...MOVES, jump_jab: air("j.LP"), jump_lkick: air("j.LK") } } };
+    for (const [button, key] of [["LP", "jump_jab"], ["LK", "jump_lkick"], ["HK", "jump_kick"]]) {
+      const sim = new BrawlSim(game, CHARS, 3);
+      sim.start();
+      sim.state = "fight";
+      const p = sim.player;
+      Object.assign(p, { x: -3, y: 0, yaw: 0 });
+      run(sim, 10, (i) => (i === 0 ? { jump: true } : i === 8 ? press(button) : idle));
+      expect(p.moveKey).toBe(key);
+      expect(p.state).toBe("attack");
     }
   });
 

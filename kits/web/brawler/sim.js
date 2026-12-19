@@ -340,6 +340,7 @@ export class BrawlSim {
     });
     if (want) {
       intent.move = want.key;
+      intent.button = want.button;
       if (want.dir != null) f.stick = (want.dir * Math.PI) / 4; // a motion drawn toward a foe sends the move at it
       for (let i = want.at; i < f.input.frames.length; i++) f.input.frames[i].pressed.clear(); // used up
     }
@@ -367,6 +368,7 @@ export class BrawlSim {
     f.py *= 0.86;
     // a cancel out of a blow that landed, or a kick out of a jump
     if (it.move && (f.state === "attack" || f.state === "jump") && this.canStart(f, f.moves[it.move], it.move)) {
+      f.button = it.button ?? null;
       this.startMove(f, it.move, f.moves[it.move]);
       return;
     }
@@ -416,7 +418,10 @@ export class BrawlSim {
   }
 
   free(f, it, toT, tgt) {
-    if (it.move) return this.startMove(f, it.move, f.moves[it.move]);
+    if (it.move) {
+      f.button = it.button ?? null; // the button that asked for it (a fireball's look can depend on it)
+      return this.startMove(f, it.move, f.moves[it.move]);
+    }
     if (it.dash && f.onGround) {
       const ahead = { 6: 0, 4: Math.PI, 2: -Math.PI / 2, 8: Math.PI / 2 }[it.dash] ?? 0;
       const sp = (it.dash === 4 ? DASH.back : DASH.speed) * (f === this.player ? 1 + this.mods.dash : 1);
@@ -777,11 +782,11 @@ export class BrawlSim {
     const blow = row.hits[0];
     const track = row.limbs?.[blow.limb];
     const p = track ? toWorld(f, track[Math.min(track.length - 1, Math.floor(f.t * fps))], f.scale) : toWorld(f, [0.7, 0, 1.2]);
-    const s = move.projectile;
+    const s = { ...move.projectile, ...(move.projectile.by_button?.[f.button] ?? {}) };
     const h = f.heading ?? f.yaw;
     this.projectiles.push({ owner: f, move, x: p[0], y: p[1], z: Math.max(0.9, Math.min(1.35, p[2])), vx: Math.cos(h) * s.speed,
-      vy: Math.sin(h) * s.speed, life: s.range / s.speed, size: s.size, look: s.look ?? "tide", id: this.nextId++, born: this.frame });
-    this.events.push({ type: "shot", f, look: s.look, frame: this.frame });
+      vy: Math.sin(h) * s.speed, life: s.range / s.speed, size: s.size, damage: s.damage, look: s.look ?? "tide", id: this.nextId++, born: this.frame });
+    this.events.push({ type: "shot", f, look: s.look ?? "tide", frame: this.frame });
   }
 
   moveShots() {
@@ -807,7 +812,7 @@ export class BrawlSim {
       for (const o of this.foes(p.owner)) {
         if (this.untouchable(o) || o.state === "knockdown") continue;
         if (toCapsule([p.x, p.y, p.z], o.x, o.y, o.z, o.z + this.headAt(o)) > p.size + HURT_R) continue;
-        const shot = { ...p.move, damage: p.move.projectile.damage };
+        const shot = { ...p.move, damage: p.damage ?? p.move.projectile.damage };
         const at = [p.x, p.y, p.z];
         if (this.blocks(o, p.owner, shot)) this.block(p.owner, o, shot, at, true);
         else this.hit(p.owner, o, shot, at, 0, true);
