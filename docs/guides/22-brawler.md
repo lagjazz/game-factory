@@ -135,8 +135,9 @@ gf web-serve $P                # 4. 自己玩
 | 236236P 百潮（超必杀） | `quad_punch.fbx`，`hits: 4` | 四连快拳，接 `tide_final` 终结 |
 | j.HK 坠鸥（跳踢） | `flying_kick.fbx` | 大幅飞踢；这段是左脚，不写 `limb` 让烘焙自己找 |
 | 2HP 蹲下勾拳 | `lib:anims/fighting_animset_pro/KB_crouch_p_Uppercut_R.fbx`，`limb: rfist` | 蹲着起身打上勾拳。原来的 `KB_crouch_m_Uppercut_R` 收招时背对镜头、胳膊甩到脑后 |
+| 2LK 蹲踢 | `lib:anims/kimodo_fight/k_low_kick.fbx`，`limb: rfoot`，`windup` 0.3，`recover` 0.4 | 蹲下、身子立着、两手护脸，右膝收起再贴地弹出（`keyed_moves.py low_kick`）。原来的 KB `crouch_p_LowKick_L` 弯腰驼背、两手垂到地上 |
 | 2HK 扫堂腿 | `lib:anims/kimodo_fight/k_sweep.fbx`，`limb: rfoot`，`recover` 0.5 | 左腿深蹲、右腿伸直贴地，绕着左脚转一圈再站起来。`tools/kimodo/held_sweep.py` 按一个定格姿势转出来，转的时候根骨跟着挪，支撑脚不滑。`recover` 写 0.5 才留得住站起来那段（默认的会切在蹲着的时候）。不要用：KB `crouch_m_LowKickRound` 收招两腿劈开摊在地上；Mixamo `leg_sweep` 是站着往后扫；Kimodo 文字生成的"扫堂腿"都是站着踢 |
-| LP+LK 退潮摔（投技） | `lib:anims/kimodo_fight/k_toss.fbx`，`limb: rfist`，`windup` 0.6，`recover` 0.6，`speed` 1.2 | 两手往前抓、拉回，身子拧过去弯下，两手并在一起往下斜甩。`tools/kimodo/keyed_toss.py` 按四个关键姿势插出来，只转上身，脚不动。命中判定在甩的那一下，对手正好那时倒地。原来的 KB `Backelbow_Uppercut` 两手举过头顶；Kimodo 文字生成的"摔"像挥拳加招手 |
+| LP+LK 退潮摔（投技） | `lib:anims/kimodo_fight/k_toss.fbx`，`limb: rfist`，`windup` 0.6，`recover` 0.6，`speed` 1.2 | 两手往前抓、拉回，身子拧过去弯下，两手并在一起往下斜甩。`tools/kimodo/keyed_moves.py toss` 按四个关键姿势插出来，只转上身，脚不动。命中判定在甩的那一下，对手正好那时倒地。原来的 KB `Backelbow_Uppercut` 两手举过头顶；Kimodo 文字生成的"摔"像挥拳加招手 |
 
 `ue_punch`、`ue_martial` 两包是虚幻商城的（Punch! Animation Pack、MartialArtsFightGame，`gf ue-export` + `gf ue-anim` 转来）：授权只许用在虚幻引擎里，**只能个人测试**，卡片上有 `ue_only=true`，公开发布前要换掉。直拳类不要写 `limb`：写了 `limb` 按相对胯的速度找出拳，会把收拳认成出拳；不写按往外伸找，直拳才对。看动作好不好先在侧面近景逐帧看（侧面看不出就是镜头在身后，透视会让平伸的手臂看着往上翘）。
 
@@ -162,7 +163,7 @@ CUDA_VISIBLE_DEVICES=0 TEXT_ENCODER_DEVICE=cpu HF_HOME=/mnt/ai/hf_cache /mnt/ai/
   ```
   然后在 `kimodo_gen` 后加 `--constraints $K/palms_c.json`。
 - 动捕做不出的定格招（人悬在空中转圈的旋风腿）用 `tools/kimodo/held_spin.py`：取一个样本第一帧当架势，定一个姿势，抬起、绕竖轴转几圈、落地，直接写成同样的 BVH。
-- 扫堂腿、投技这类文字生成出不来的招也手 K：`tools/kimodo/held_sweep.py`（深蹲伸腿、绕支撑脚转一圈，根骨跟着挪所以脚不滑）、`tools/kimodo/keyed_toss.py`（几个关键姿势之间插值，只转上身）。姿势写成"每根骨头指向哪"（面朝 +z，左边是 +x），改数字就能调；改完 `gf ue-anim` 转 FBX，进游戏侧面近景逐帧看。手 K 的动作烘焙时 `windup`/`recover` 要写够，不然默认值会把起手或收招切掉。
+- 扫堂腿、投技这类文字生成出不来的招也手 K：`tools/kimodo/held_sweep.py`（深蹲伸腿、绕支撑脚转一圈，根骨跟着挪所以脚不滑）、`tools/kimodo/keyed_moves.py <toss|low_kick>`（几个关键姿势之间插值，只转上身；新招就往 `MOVES` 里加一组关键姿势）。姿势写成"每根骨头指向哪"（面朝 +z，左边是 +x），改数字就能调；改完 `gf ue-anim` 转 FBX，进游戏侧面近景逐帧看。手 K 的动作烘焙时 `windup`/`recover` 要写够，不然默认值会把起手或收招切掉。
 - 挑好的样本放进一个目录，执行 `gf ue-anim 目录 输出目录`，再用 `gf assets add 输出目录 --kind anim --license ai-made` 入库（`kimodo_fight` 就是这样来的）。
 - 每个样本先画成火柴人逐帧看，进游戏后再用侧面近景看。
 
