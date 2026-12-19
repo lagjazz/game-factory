@@ -116,6 +116,26 @@ describe("brawler sim", () => {
     expect(p.connected).toBe(true);
   });
 
+  it("a blow swings once, on the frame its strike starts, hit or miss (the swish is timed to it)", () => {
+    const { sim } = duel(4);
+    const ev = run(sim, 60, (i) => (i === 0 ? press("HP") : idle));
+    const start = ev.find((e) => e.type === "startup");
+    const swings = ev.filter((e) => e.type === "swing");
+    expect(swings.length).toBe(1);
+    expect(swings[0].move.tier).toBe("medium");
+    // the hook's strike opens at 0.25 s: frame 15 at 60 a second (its wind-up plays at the move's tempo)
+    expect(swings[0].frame - start.frame).toBeGreaterThanOrEqual(12);
+    expect(swings[0].frame - start.frame).toBeLessThanOrEqual(30);
+  });
+
+  it("a rush swings once for every blow in it", () => {
+    const { sim, p } = duel(4);
+    p.meter = 300;
+    sim.startMove(p, "rush", MOVES.rush);
+    const ev = run(sim, 80);
+    expect(ev.filter((e) => e.type === "swing" && e.move === MOVES.rush).length).toBe(3);
+  });
+
   it("hitstop freezes both fighters for the tier's frames", () => {
     const { sim, p, d } = duel(0.95);
     let hitFrame = 0;

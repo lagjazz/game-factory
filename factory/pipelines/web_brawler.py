@@ -23,7 +23,10 @@ from factory.workers.web_env import SKIES, _sky, _texture
 _BAKE_SCRIPT = Path(__file__).resolve().parent.parent / "workers/arena_bake_blender.py"
 
 SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what the runtime plays
-    "whiff": "slide_whoosh",
+    # synthesised swishes by weight (factory/workers/fight_sfx.py), played as each strike leaves (sim "swing")
+    "whiff_light": "whiff_light",
+    "whiff_medium": "whiff_medium",
+    "whiff_heavy": "whiff_heavy",
     # layered by tier (factory/workers/fight_sfx.py): punch + crunch + a low thump, deeper and longer as it gets heavier
     "light": "fight_light",
     "medium": "fight_medium",

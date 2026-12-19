@@ -69,8 +69,12 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     }
     if (e.type === "block") say("block", 0.75, e.at);
     if (e.type === "startup") {
-      say("whiff", e.move.tier === "light" ? 0.35 : 0.6, [e.f.x, e.f.y, 1], 0.05);
       if ((e.move.kind === "special" || e.move.kind === "follow") && Math.random() < 0.6) say("shout", 0.6, [e.f.x, e.f.y, 1.6], 0.4);
+    }
+    if (e.type === "swing" && !e.move.projectile) {
+      // the swish as the strike leaves, by weight: short and high for a jab, long and low for a heavy
+      const w = e.move.tier === "light" ? "whiff_light" : e.move.tier === "medium" ? "whiff_medium" : "whiff_heavy";
+      say(w, e.move.tier === "light" ? 0.45 : 0.65, [e.f.x, e.f.y, 1], 0.04, 0.94 + Math.random() * 0.12);
     }
     if (e.type === "shot") say("projectile", 0.8, [e.f.x, e.f.y, 1.2], 0.1);
     if (e.type === "clash") say("heavy", 0.9, e.at);

@@ -222,6 +222,7 @@ export class BrawlSim {
     f.connected = false;
     f.blocked = false;
     f.spawned = false;
+    f.swung = 0;
     f.startX = f.x;
     f.startY = f.y;
     f.clip = move.clip;
@@ -505,6 +506,11 @@ export class BrawlSim {
     }
     if (f.air) this.flyAttack(f);
     if (move.projectile && !f.spawned && f.t >= first[0]) this.shoot(f, move, row, fps);
+    // each strike leaving: its swish (main.js), one per blow of a rush
+    while (f.swung < row.hits.length && f.t >= row.hits[f.swung].window[0]) {
+      f.swung++;
+      this.events.push({ type: "swing", f, move, frame: this.frame });
+    }
     if (f.t >= row.duration - 1e-6 || (f.air && f.onGround)) {
       if (move.then && f.connected && f.moves[move.then]) return this.startMove(f, move.then, f.moves[move.then]);
       f.move = null;

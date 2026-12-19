@@ -49,3 +49,26 @@ def test_no_punches_says_what_to_do(tmp_path):
         assert "punch" in str(e)
     else:
         raise AssertionError("expected SystemExit")
+
+
+def _centroid(x):
+    spec = np.abs(np.fft.rfft(x)) ** 2
+    hz = np.fft.rfftfreq(len(x), 1 / SR)
+    return (spec * hz).sum() / spec.sum()
+
+
+def test_whiffs_swish_shorter_and_higher_for_a_light_blow(tmp_path):
+    made = fight_sfx.whiffs(tmp_path)
+    assert set(made) == set(fight_sfx.WHIFFS)
+    for paths in made.values():
+        assert len(paths) == fight_sfx.VARIANTS
+        for p in paths:
+            x, sr = sf.read(p)
+            assert sr == SR and 0.5 < np.abs(x).max() <= 0.9
+            assert abs(x[0]) < 0.02 and abs(x[-1]) < 0.02  # swells in and out: no click either end
+    light, heavy = (sf.read(made[t][0])[0] for t in ("light", "heavy"))
+    assert len(light) < len(heavy)
+    assert _centroid(light) > _centroid(heavy) * 1.5
+    # the swell peaks before the middle: a blow cuts the air, then trails off
+    env = np.abs(heavy)
+    assert np.argmax(np.convolve(env, np.ones(480) / 480, "same")) < len(heavy) * 0.5
