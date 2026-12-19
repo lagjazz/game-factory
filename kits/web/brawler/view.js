@@ -22,6 +22,8 @@ const LOOK = {
   // a rainy night in a walled yard: a faint cold moon from high up; the signs and lamps do the lighting
   neon: { sun: 0x8aa2ff, power: 0.7, sky: 0.3, fog: 0x0a0f1c, dense: 0.03, exposure: 1.2, from: 215, up: 68, night: 0x04060c, bloom: [1.35, 0.55] },
 };
+// metres the camera is knocked along a blow, by tier
+export const KICK = { light: 0.03, medium: 0.055, heavy: 0.09, crit_finisher: 0.14 };
 export const CAMERA = { fov: 36, pitch: 47, distance: 10.5, lift: 0.95 }; // a fighting game seen from above, not a map
 const v3 = (x, y, z) => new THREE.Vector3(x, z, -y);
 
@@ -406,6 +408,9 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   let distance = cam.distance;
   let pitch = THREE.MathUtils.degToRad(cam.pitch);
   let trauma = 0;
+  // the camera is knocked along the blow and springs back: the blow's way reads on screen, not just a rattle
+  const kick = new THREE.Vector3();
+  const kickVel = new THREE.Vector3();
   let fovKick = 0;
   let fovVel = 0;
   let time = 0;
@@ -447,6 +452,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         if (!reduced) {
           trauma = Math.min(1, trauma + t.trauma * scale);
           fovKick += t.fov * (ev.type === "block" ? 0.3 : 1);
+          const push = (KICK[ev.tier] ?? KICK.light) * scale * (ev.counter || ev.punish ? 1.3 : 1);
+          kickVel.add(new THREE.Vector3(Math.cos(ev.dir ?? 0), 0, -Math.sin(ev.dir ?? 0)).multiplyScalar(push * 26));
         }
         if (ev.ko && ev.o.def.boss) close = { f: ev.o, until: time + 1.6, d: 7 };
       }
@@ -540,7 +547,11 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       const shakeY = amp * 0.45 * (Math.sin(time * 71 + 2.1) * 0.6 + Math.sin(time * 113) * 0.4);
       camera.position.x += shakeX;
       camera.position.y += shakeY;
-      camera.lookAt(focus.x + shakeX * 0.3, focus.y, focus.z);
+      // the blow's knock: a stiff spring, so it snaps out and settles in about a tenth of a second
+      kickVel.addScaledVector(kick, -420 * dt).multiplyScalar(Math.exp(-dt * 26));
+      kick.addScaledVector(kickVel, dt);
+      camera.position.add(kick);
+      camera.lookAt(focus.x + shakeX * 0.3 + kick.x * 0.6, focus.y + kick.y * 0.6, focus.z + kick.z * 0.6);
       if (amp > 0) camera.rotateZ(amp * 0.03 * Math.sin(time * 83));
       // the FOV punch springs back
       fovVel += (-fovKick * 160 - fovVel * 18) * dt;
