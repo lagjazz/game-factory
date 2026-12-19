@@ -4,17 +4,19 @@
 // the camera; the tail turns to the way the ball flies on screen. One shader (the hit sparks' own: hitfx.js) and a
 // fixed pool of balls, so nothing is built mid-fight. Textures: HIT_FX in factory/pipelines/web_brawler.py.
 import * as THREE from "three";
+import { toWorld } from "./rules.js";
 
 // a layer: [texture, columns, rows, width (x the ball's radius), colour, spin (rad/s), flipbook fps (0: one cell
 // picked at random, re-picked flick times a second), what it does]
 const LOOKS = {
   tide: [
-    ["ki_core", 1, 1, 5.0, [0.04, 0.12, 0.42], 0, 0, "halo"],
-    ["ki_flame", 2, 2, 3.8, [0.2, 0.42, 0.95], 0, 18, "lick"],
-    ["ki_swirl", 1, 1, 3.3, [0.08, 0.3, 0.85], 11, 0, "spin"],
-    ["ki_wisp", 2, 2, 3.0, [0.12, 0.38, 0.9], -8, 16, "spin"],
-    ["ki_crackle", 2, 2, 3.4, [0.5, 0.75, 1.15], 0, 0, "flick"],
-    ["ki_core", 1, 1, 1.35, [0.7, 0.8, 0.95], 0, 0, "core"],
+    // deep blues that only reach white where layers cross in the heart: summed paler layers made a milky globe
+    ["ki_core", 1, 1, 5.0, [0.02, 0.07, 0.36], 0, 0, "halo"],
+    ["ki_flame", 2, 2, 3.8, [0.1, 0.28, 0.95], 0, 18, "lick"],
+    ["ki_swirl", 1, 1, 3.3, [0.03, 0.16, 0.7], 11, 0, "spin"],
+    ["ki_wisp", 2, 2, 3.0, [0.05, 0.22, 0.8], -8, 16, "spin"],
+    ["ki_crackle", 2, 2, 3.4, [0.3, 0.6, 1.2], 0, 0, "flick"],
+    ["ki_core", 1, 1, 1.2, [0.5, 0.72, 1.05], 0, 0, "core"],
   ],
   ember: [
     ["ember_core", 1, 1, 3.8, [0.55, 0.3, 0.12], 0, 0, "halo"],
@@ -31,6 +33,33 @@ const TAILS = {
   ember: [["ember_tail", 2, 4, 8, 2.6, [1.3, 0.9, 0.55], 18, 0.85, "-x"]],
 };
 const BALLS = 4;
+// the ki gathering at the palms through a fireball's start-up: [texture, columns, rows, width (m, at full), colour,
+// spin (rad/s)]
+const CHARGE = {
+  tide: [
+    ["ki_core", 1, 1, 0.9, [0.03, 0.12, 0.55], 0],
+    ["ki_wisp", 2, 2, 0.6, [0.08, 0.3, 1.0], 9],
+    ["ki_crackle", 2, 2, 0.55, [0.35, 0.65, 1.3], 0],
+    ["ki_core", 1, 1, 0.22, [0.5, 0.75, 1.1], 0],
+  ],
+  ember: [
+    ["ember_core", 1, 1, 0.9, [0.6, 0.28, 0.08], 0],
+    ["ember_core", 1, 1, 0.3, [1.3, 0.9, 0.5], 0],
+  ],
+};
+
+/** A fireball being gathered: {at: [x, y, z] in the sim's space, k: 0 .. 1 through the start-up, look}, or null. At
+ * the hand that throws it (the move's baked limb track), or in front of the chest. */
+export function chargeOf(f) {
+  const shot = f.move?.projectile;
+  if (f.state !== "attack" || !shot || f.spawned || !f.row?.hits?.length) return null;
+  const blow = f.row.hits[0];
+  const k = Math.max(0, Math.min(1, f.t / Math.max(0.05, blow.window[0])));
+  const track = blow.limb && f.row.limbs?.[blow.limb];
+  const fps = f.row.fps ?? 30;
+  const at = track ? toWorld(f, track[Math.min(track.length - 1, Math.floor(f.t * fps))], f.scale ?? 1) : toWorld(f, [0.55, 0, 1.1], f.scale ?? 1);
+  return { at, k, look: shot.look === "ember" ? "ember" : "tide" };
+}
 const FLICK = 14;
 
 const VERT = `uniform vec4 uCell; varying vec2 vUv;
@@ -90,6 +119,14 @@ export function makeKiBalls(scene, camera, maps) {
     return { m, age: 1, life: 1, size: 1, spin: 0 };
   });
   let nextBlast = 0;
+  const charges = Array.from({ length: 2 }, () => {
+    const g = new THREE.Group();
+    const parts = {};
+    for (const look of Object.keys(CHARGE)) parts[look] = CHARGE[look].map(([name]) => g.add(quad(geo, maps[name] ?? null)).children.at(-1));
+    g.visible = false;
+    scene.add(g);
+    return { g, parts, age: 0 };
+  });
 
   function show(b, look) {
     for (const [k, l] of Object.entries(b.layers)) {
@@ -160,6 +197,30 @@ export function makeKiBalls(scene, camera, maps) {
         place(b, p, dt);
       }
     },
+    /** The balls being gathered (chargeOf), drawn at the palms; dt real seconds. */
+    charge(list, dt) {
+      charges.forEach((c, i) => {
+        const w = list[i];
+        c.g.visible = !!w;
+        if (!w) return void (c.age = 0);
+        c.age += dt;
+        c.g.position.set(w.at[0], w.at[2], -w.at[1]);
+        const grow = 0.25 + 0.75 * w.k ** 1.4;
+        const flick = 1 + 0.12 * Math.sin(c.age * 47) + 0.06 * Math.sin(c.age * 83);
+        for (const [look, ms] of Object.entries(c.parts)) {
+          ms.forEach((m, j) => {
+            m.visible = look === w.look && !!m.material.uniforms.uMap.value;
+            if (!m.visible) return;
+            const [, cols, rows, width, colour, spin] = CHARGE[look][j];
+            m.quaternion.copy(camera.quaternion);
+            m.rotateZ(spin * c.age + j * 1.7);
+            m.scale.setScalar(width * grow * (j === 0 ? flick : 2 - flick));
+            cell(m, cols, rows, cols * rows > 1 ? Math.floor(c.age * FLICK + j) % (cols * rows) : 0);
+            m.material.uniforms.uColor.value.setRGB(...colour.map((x) => x * (0.5 + 0.5 * w.k)));
+          });
+        }
+      });
+    },
     /** A ball going off (on a body, on a guard, or at the end of its flight). */
     burst(p, big = true) {
       const s = blasts[nextBlast];
@@ -190,13 +251,16 @@ export function makeKiBalls(scene, camera, maps) {
       const shots = [{ id: -11, look: "tide", x: 0, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }, { id: -12, look: "ember", x: 1, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }];
       this.track(shots, 0.016);
       this.burst(shots[0]);
+      this.charge([{ at: [0, 0, 1], k: 1, look: "tide" }, { at: [1, 0, 1], k: 1, look: "ember" }], 0.016);
       return () => {
         this.track([], 0);
+        this.charge([], 0);
         blasts.forEach((s) => (s.m.visible = false));
       };
     },
     clear() {
       this.track([], 0);
+      this.charge([], 0);
     },
   };
 }

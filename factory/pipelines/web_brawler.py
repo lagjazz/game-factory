@@ -43,6 +43,14 @@ SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what
     "click": "ui_click",
 }
 HIT_FX: dict[str, str] = {  # anime hit sparks (kits/web/brawler/hitfx.js), white on alpha, tinted at run time
+    # the main sparks, coloured as drawn (Eric VFX Studio): flipbooks of a gold blow, a blue one (blocks), a star
+    # burst and a fire splat, plus rays and a flare streak
+    "spark_gold": "lib:effects/spark_gold.png",
+    "spark_blue": "lib:effects/spark_blue.png",
+    "spark_star": "lib:effects/spark_star.png",
+    "spark_splat": "lib:effects/spark_splat.png",
+    "spark_rays": "lib:effects/spark_rays.png",
+    "spark_flare": "lib:effects/spark_flare.png",
     "hit_burst_dir": "lib:effects/hit_burst_dir.png",  # 3x2 jagged directional bursts, the main spark
     "hit_impact_shards": "lib:effects/hit_impact_shards.png",  # 2x2 shards
     "hit_anime_shock": "lib:effects/hit_anime_shock.png",  # 4x4 flipbook

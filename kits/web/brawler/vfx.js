@@ -2,7 +2,7 @@
 // body, ribbons behind the striking fist or foot, the fireballs, dust, and the aura of a super. Pooled, additive, short.
 // Everything spawns on the contact frame (docs/VFX_AND_COMBAT_JUICE_SPEC.md: contact = hitstop = flash = VFX).
 import * as THREE from "three";
-import { makeKiBalls } from "./kiball.js";
+import { chargeOf, makeKiBalls } from "./kiball.js";
 import { makeTelegraphs } from "./telegraph.js";
 import { TIERS, toWorld } from "./rules.js";
 
@@ -260,7 +260,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
     // a small white-hot core; the star, the shapes and the rings are the anime sparks' (hitfx.js) when they are
     // loaded. Big soft glows here, under the bloom, made a white globe that hid the blow
     const big = { light: 0.35, medium: 0.5, heavy: 0.72, crit_finisher: 1.0 }[tier] ?? 0.4;
-    const soft = hitfx ? 0.45 : 1;
+    const soft = hitfx ? 0.3 : 1;
     glow.emit(p, new THREE.Vector3(), 0.08, big * 0.5 * soft, big * 0.9 * soft, [...pal.core.map((c) => c * (hitfx ? 0.5 : 1)), 1]);
     if (!hitfx) {
       glow.emit(p, d.clone().multiplyScalar(0.8), 0.26, big * 0.5, big * 2.0, [pal.hot[0] * 0.55, pal.hot[1] * 0.55, pal.hot[2] * 0.55, 1]);
@@ -272,8 +272,10 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
     const toCam = camera.position.clone().sub(p).normalize();
     light.position.copy(p).addScaledVector(toCam, 0.9);
     light.color.setRGB(...pal.core.map((c) => c / 3.2));
-    light.intensity = 30 * big;
-    lightT = 0.09;
+    // a lick of light on the faces, not a floodlight: at 30 x tier, 0.9 m off, it lit the struck body white under the
+    // bloom and the blow vanished into it
+    light.intensity = (hitfx ? 6 : 30) * big;
+    lightT = 0.07;
   }
 
   function puff(at, n, size, color = [0.55, 0.47, 0.38, 0.55]) {
@@ -471,6 +473,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
     /** The sprite fireballs (kiball.js) and the spray they leave behind. */
     wakes(dt, sim) {
       kiballs.track(sim.projectiles, dt);
+      kiballs.charge((sim.fighters ?? []).map(chargeOf).filter(Boolean), dt);
       kiballs.update(dt);
       for (const p of sim.projectiles) {
         const pal = PALETTE[p.look === "ember" ? "ember" : "tide"];

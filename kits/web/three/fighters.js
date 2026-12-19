@@ -225,7 +225,10 @@ export function makeBody(src, f, scene) {
             twoBoneIK(leg.hip, leg.knee, leg.foot, TARGET.fromArray(want));
           });
         } else locks.forEach((l) => l.reset());
-        for (const m of mats) m.emissiveIntensity = f.flash > 0.05 ? 0.9 : 0;
+        // the struck body lights up for its first frames and fades: a tint, under the bloom. Flat white at 0.9 made a
+        // glowing white cut-out of the body that hid the blow and its spark
+        const lit = Math.min(0.4, Math.max(0, f.flash) * 4);
+        for (const m of mats) m.emissiveIntensity = lit;
       },
       remove() {
         scene.remove(group);

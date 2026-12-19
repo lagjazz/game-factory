@@ -5,8 +5,12 @@
 // time, so they keep bursting through the hitstop while the fighters stand frozen.
 import * as THREE from "three";
 
-// name -> [columns, rows] of its atlas; a flipbook plays its cells in order, an atlas picks one
+// name -> [columns, rows, frames used (all when left out)] of its atlas; a flipbook plays its cells in order, an atlas
+// picks one
 const SHEETS = {
+  // the main sparks, coloured as drawn (Eric VFX Studio): gold and blue blows pointing right, a star burst, a fire splat
+  spark_gold: [3, 3, 8], spark_blue: [3, 3, 8], spark_star: [4, 2], spark_splat: [3, 3, 7], spark_rays: [1, 1],
+  spark_flare: [1, 1],
   hit_burst_dir: [3, 2], hit_impact_shards: [2, 2], hit_anime_shock: [4, 4], hit_star_four: [1, 1],
   hit_radial_streaks: [1, 1], hit_spiky_ring: [1, 1], hit_ring_soft: [1, 1], hit_dust_burst: [8, 4],
   // the fireballs' sprites (kiball.js draws them; loaded here so they warm up with the sparks)
@@ -14,43 +18,46 @@ const SHEETS = {
   ki_flame: [2, 2], ki_plume: [1, 1], ember_tail: [2, 4], ember_core: [1, 1],
   tele_fan: [1, 1], tele_fan_line: [1, 1], // the foes' telegraphs (vfx.js)
 };
-const FLIPBOOK = new Set(["hit_anime_shock", "hit_dust_burst"]);
+const FLIPBOOK = new Set(["hit_anime_shock", "hit_dust_burst", "spark_gold", "spark_blue", "spark_star", "spark_splat"]);
+// drawn pointing right: laid along the blow, never jittered
+const DIRECTED = new Set(["hit_burst_dir", "spark_gold", "spark_blue", "spark_flare"]);
 const POOL = 40;
 
 // what each tier of blow throws up: [texture, size from, size to, seconds, colour ("hot", "core", "white", "dust"),
 // turn (radians off the blow's way), additive]
+// A fighting game's spark is big (the size of a head on a jab, of the chest on a heavy), sharp and bright for its
+// first frames, then gone: these are sized against a 1.8 m fighter.
 const RECIPES = {
   light: [
-    ["hit_burst_dir", 0.8, 1.25, 0.12, "hot", 0, true],
-    ["hit_impact_shards", 0.55, 0.95, 0.1, "core", Math.PI, true],
+    ["spark_star", 0.95, 1.25, 0.16, "tex", 0, true],
+    ["spark_gold", 0.85, 1.05, 0.15, "tex", 0, true],
     ["hit_star_four", 0.6, 0.3, 0.06, "white", 0.4, true],
   ],
   medium: [
-    ["hit_burst_dir", 1.1, 1.8, 0.15, "hot", 0, true],
+    ["spark_gold", 1.35, 1.7, 0.19, "tex", 0, true],
+    ["spark_star", 1.15, 1.55, 0.18, "dim", 0, true],
+    ["spark_flare", 1.4, 2.2, 0.1, "flare", 0, true],
     ["hit_impact_shards", 0.8, 1.3, 0.12, "core", Math.PI, true],
     ["hit_star_four", 0.9, 0.4, 0.08, "white", 0.4, true],
-    ["hit_radial_streaks", 0.6, 1.5, 0.14, "faint", 0, true],
   ],
   heavy: [
-    ["hit_burst_dir", 1.5, 2.5, 0.18, "hot", 0, true],
-    ["hit_burst_dir", 1.1, 1.9, 0.16, "core", 0.5, true],
-    ["hit_impact_shards", 1.0, 1.7, 0.14, "core", Math.PI, true],
-    ["hit_star_four", 1.2, 0.5, 0.09, "white", 0.4, true],
-    ["hit_radial_streaks", 0.8, 2.2, 0.18, "faint", 0, true],
-    ["hit_spiky_ring", 0.4, 1.8, 0.16, "faint", 0, true],
-    ["hit_anime_shock", 1.0, 1.4, 0.24, "hot", 0, true],
+    ["spark_splat", 1.7, 2.3, 0.24, "tex", 0, true],
+    ["spark_gold", 1.9, 2.3, 0.22, "tex", 0, true],
+    ["spark_star", 1.3, 1.8, 0.2, "dim", 0, true],
+    ["spark_rays", 0.8, 2.6, 0.2, "faint", 0, true],
+    ["spark_flare", 1.8, 2.8, 0.12, "flare", 0, true],
   ],
   crit_finisher: [
-    ["hit_burst_dir", 2.0, 3.2, 0.22, "hot", 0, true],
-    ["hit_burst_dir", 1.4, 2.4, 0.2, "core", 0.6, true],
-    ["hit_burst_dir", 1.3, 2.2, 0.2, "core", -0.6, true],
-    ["hit_impact_shards", 1.3, 2.1, 0.16, "core", Math.PI, true],
-    ["hit_star_four", 1.6, 0.6, 0.11, "white", 0.4, true],
-    ["hit_radial_streaks", 1.0, 3.0, 0.24, "faint", 0, true],
+    ["spark_splat", 2.3, 3.1, 0.3, "tex", 0, true],
+    ["spark_gold", 2.5, 3.0, 0.26, "tex", 0, true],
+    ["spark_gold", 1.8, 2.2, 0.24, "dim", Math.PI * 0.85, true],
+    ["spark_star", 1.8, 2.4, 0.24, "dim", 0, true],
+    ["spark_rays", 1.0, 3.6, 0.26, "faint", 0, true],
+    ["spark_flare", 2.6, 4.0, 0.16, "flare", 0, true],
     ["hit_ring_soft", 0.5, 2.6, 0.26, "ring", 0, true],
-    ["hit_anime_shock", 1.4, 1.9, 0.3, "hot", 0, true],
   ],
   block: [
+    ["spark_blue", 0.8, 1.0, 0.15, "tex", Math.PI, true],
     ["hit_star_four", 0.7, 0.35, 0.08, "block", 0.8, true],
     ["hit_spiky_ring", 0.25, 0.8, 0.12, "block", 0, true],
   ],
@@ -87,6 +94,7 @@ export async function makeHitFx(scene, camera, urls = {}) {
     return { mesh, mat, life: 0, age: 0, from: 1, to: 1, name: "", cell: 0, turn: 0 };
   });
   let next = 0;
+  const frames = (name) => SHEETS[name][2] ?? SHEETS[name][0] * SHEETS[name][1];
 
   function setCell(s, k) {
     const [cols, rows] = SHEETS[s.name];
@@ -103,8 +111,7 @@ export async function makeHitFx(scene, camera, urls = {}) {
     s.mat.uniforms.uMap.value = maps[name];
     s.mat.uniforms.uColor.value.setRGB(...color);
     s.mat.blendDst = additive ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor;
-    const [cols, rows] = SHEETS[name];
-    s.cell = FLIPBOOK.has(name) ? 0 : Math.floor(Math.random() * cols * rows);
+    s.cell = FLIPBOOK.has(name) ? 0 : Math.floor(Math.random() * frames(name));
     setCell(s, s.cell);
     s.mesh.position.copy(at);
     s.mesh.visible = true;
@@ -124,6 +131,11 @@ export async function makeHitFx(scene, camera, urls = {}) {
     hot: pal.hot.map((c) => Math.min(1.6, c * 0.6)),
     core: (pal.core ?? [2.4, 2.2, 1.9]).map((c) => Math.min(1.5, c * 0.55)),
     white: [1.3, 1.25, 1.15],
+    // the coloured sparks as drawn: only their hottest pixels reach the bloom, layers stacked on one point add up
+    // to a white-out otherwise
+    tex: [1.0, 0.95, 0.9],
+    dim: [0.6, 0.58, 0.55],
+    flare: [0.7, 0.62, 0.5],
     faint: pal.hot.map((c) => Math.min(0.7, c * 0.25)),
     ring: pal.core ? pal.core.map((c) => Math.min(0.6, c * 0.2)) : [0.5, 0.5, 0.5],
     block: [0.7, 1.0, 1.5],
@@ -137,7 +149,7 @@ export async function makeHitFx(scene, camera, urls = {}) {
     spawn(tier, at, angle, pal) {
       const cs = COLOURS(pal);
       for (const [name, a, b, life, colour, turn, add] of RECIPES[tier] ?? RECIPES.light) {
-        one(name, at, a, b, life, cs[colour], angle + turn + (name === "hit_burst_dir" ? 0 : (Math.random() - 0.5) * 0.6), add);
+        one(name, at, a, b, life, cs[colour], angle + turn + (DIRECTED.has(name) ? 0 : (Math.random() - 0.5) * 0.6), add);
       }
     },
     /** A cloud of dust where a body hits the floor. */
@@ -161,8 +173,8 @@ export async function makeHitFx(scene, camera, urls = {}) {
           continue;
         }
         if (FLIPBOOK.has(s.name)) {
-          const [cols, rows] = SHEETS[s.name];
-          setCell(s, Math.min(cols * rows - 1, Math.floor(k * cols * rows)));
+          const n = frames(s.name);
+          setCell(s, Math.min(n - 1, Math.floor(k * n)));
         }
         place(s, k);
         // full on for the first frames (the impact frame), then out
