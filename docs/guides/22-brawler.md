@@ -127,6 +127,7 @@ gf web-serve $P                # 4. 自己玩
 | 待机 | `lib:anims/mixamo_fight/bouncing_fight_idle.fbx` | 原地小幅弹跳的格斗待机 |
 | LP 刺拳 | `lib:anims/ue_punch/A_jab_01.fbx`，`speed` 1.6，`recover` 0.3 | 拳击刺拳，一出一收共 0.33 秒；原来的 KB 刺拳伸出后停太久，显得慢 |
 | HP 重拳 | `lib:anims/ue_punch/A_heavyRight.fbx` | 转胯送肩的右直拳，手肘一直朝下。原来的 Mixamo `cross_punch` 先把胳膊抡过头顶再打，游戏镜头里像手肘内翻，不要再用 |
+| MK 前踢 | `lib:anims/kimodo_fight/k_front_kick.fbx`，`limb: rfoot`，`windup` 0.15，`recover` 0.3，`speed` 1.3 | 先提膝再弹出，脚踢到腰高、身子站直，两手一直护着脸（Kimodo 生成，不加约束）。烘焙自己找会认成右拳，要写 `limb: rfoot`（写 `lfoot` 找不到出招）。不要用：KB `MidKickFront` 踢的时候身子往后仰；Mixamo `kicking` 两手垂下来；MT `kneekick01` 是膝撞，脚几乎不离地 |
 | HK 高扫腿 | `lib:anims/ue_martial/Volume1_MT_kick01.fbx` | 泰拳回旋踢，腿平伸到满（左脚） |
 | 236P 潮掌（火球） | `lib:anims/kimodo_fight/k_palm_push.fbx`，`speed` 1.6 | 低马步双掌并拢推到胸前（Kimodo 加关键姿势生成）；原来的 Mixamo `fireball` 两手推出去是分开的 |
 | 623P 鹤升（升龙） | `lib:anims/kimodo_fight/k_rising_upper.fbx`，`speed` 1.4，`limb: rfist` | 右拳直冲向上、身子跟着离地（Kimodo 加关键姿势生成）；烘焙把身子按回地面，腾空由招式的 `rise` 做 |

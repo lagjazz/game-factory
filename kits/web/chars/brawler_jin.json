@@ -58,8 +58,12 @@
       "recover": 0.45
     },
     "front_kick": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_p_MidKickFront_L.fbx",
-      "attack": true
+      "fbx": "lib:anims/kimodo_fight/k_front_kick.fbx",
+      "attack": true,
+      "windup": 0.15,
+      "recover": 0.3,
+      "speed": 1.3,
+      "limb": "rfoot"
     },
     "roundhouse": {
       "fbx": "lib:anims/ue_martial/Volume1_MT_kick01.fbx",
