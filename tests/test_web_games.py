@@ -155,6 +155,16 @@ def test_a_fighter_strikes_with_bare_hands_and_feet(char, tmp_path):
         char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "timing": "slowish"}}}, tmp_path)
     with pytest.raises(char_worker.CharSpecError, match="timing"):
         char_worker.build_job({**fighter, "clips": {**fighter["clips"], "cyclone": {"fbx": "a.fbx", "attack": True, "hits": 3, "timing": "light"}}}, tmp_path)
+    # a fighter's fingers close into a fist, except in clips marked "hands": "open" (a palm strike, a throw)
+    palm = char_worker.build_job({**fighter, "clips": {**fighter["clips"], "push": {"fbx": "a.fbx", "attack": True, "hands": "open"}}}, tmp_path)
+    assert next(c for c in palm["clips"] if c["name"] == "push")["hands"] == "open"
+    with pytest.raises(char_worker.CharSpecError, match="hands"):
+        char_worker.build_job({**fighter, "clips": {**fighter["clips"], "push": {"fbx": "a.fbx", "attack": True, "hands": "claw"}}}, tmp_path)
+    # a punch can have its elbows turned down (fist.elbow_turn); nothing else is accepted
+    down = char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "elbows": "down"}}}, tmp_path)
+    assert next(c for c in down["clips"] if c["name"] == "jab")["elbows"] == "down"
+    with pytest.raises(char_worker.CharSpecError, match="elbows"):
+        char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "elbows": "up"}}}, tmp_path)
 
 
 def test_sheet_keeps_every_frame_and_the_feet(tmp_path):
@@ -449,4 +459,4 @@ def test_a_character_is_baked_again_when_a_clip_file_changes_in_place(tmp_path):
 
 
 def test_the_bake_stamp_covers_every_module_the_baker_imports():
-    assert {"char_blender.py", "strikes.py", "hinge.py", "timing.py"} <= set(web_game.BAKER)
+    assert {"char_blender.py", "strikes.py", "hinge.py", "timing.py", "fist.py"} <= set(web_game.BAKER)

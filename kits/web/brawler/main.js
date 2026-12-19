@@ -31,7 +31,10 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   const sound = new Sound(game.sounds);
   let paused = false;
   const input = listen({
-    onPause: () => (paused = !paused),
+    onPause: () => {
+      paused = !paused;
+      hud.toggleMoves(paused); // the pause screen is the move list
+    },
     onMoves: () => (paused = hud.toggleMoves()),
     onPick: (i) => hud.pick?.(i),
   });
@@ -68,6 +71,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       if (e.ko && e.o.team === "enemy" && (e.o.def.boss || sim.foes(p).length === 0)) slow = reduced ? 0 : 1.2;
     }
     if (e.type === "block") say("block", 0.75, e.at);
+    if (e.type === "warn") say("warn", 0.9, [e.f.x, e.f.y, 1.6], 0.2); // a foe about to rush shouts first
     if (e.type === "startup") {
       if ((e.move.kind === "special" || e.move.kind === "follow") && Math.random() < 0.6) say("shout", 0.6, [e.f.x, e.f.y, 1.6], 0.4);
     }

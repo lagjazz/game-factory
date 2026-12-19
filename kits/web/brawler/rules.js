@@ -24,12 +24,15 @@ export const TEMPO = {
   heavy: { wind: 0.72, hold: 0.35, hang: 0.09 },
   crit_finisher: { wind: 0.72, hold: 0.3, hang: 0.1 },
 };
+// a normal chained out of a blow that landed (LP LP HP) skips its slow wind-up and snaps out, or the light's short
+// hitstun would end before the heavy arrives and the chain would never combo
+export const LINK_WIND = 1.6;
 /** Clip speed at clip time t of a move whose blows run from first[0] to last[1]. Only normals: a special or super
- * cancelled out of a normal must come out at its own speed, or the combo drops. */
-export function tempoAt(move, t, first, last) {
+ * cancelled out of a normal must come out at its own speed, or the combo drops. linked: chained from a landed blow. */
+export function tempoAt(move, t, first, last, linked = false) {
   const k = move.kind === "normal" ? TEMPO[move.tier] : null;
   if (!k) return 1;
-  if (t < first[0]) return k.wind;
+  if (t < first[0]) return linked ? LINK_WIND : k.wind;
   if (t > last[1] && t < last[1] + k.hang) return k.hold;
   return 1;
 }

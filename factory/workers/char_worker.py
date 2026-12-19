@@ -80,6 +80,10 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
                 timing.frames(c["timing"])
             except ValueError as e:
                 raise CharSpecError(f"clips.{clip_name}.{e}") from None
+        if c.get("elbows", "down") != "down":
+            raise CharSpecError(f"clips.{clip_name}.elbows can only be down (a punch's elbows turned under the arm)")
+        if c.get("hands", "fist") not in ("fist", "open"):
+            raise CharSpecError(f"clips.{clip_name}.hands must be fist or open")
         clips.append({**c, "name": clip_name, "fbx": _find_fbx(c["fbx"]), "loop": loop})
     hold = spec.get("hold", "blade")
     if hold not in HOLDS:

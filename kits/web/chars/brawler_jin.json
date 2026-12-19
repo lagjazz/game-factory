@@ -46,11 +46,13 @@
       ]
     },
     "jab": {
+      "elbows": "down",
       "fbx": "lib:anims/ue_punch/A_jab_01.fbx",
       "attack": true,
       "timing": "light"
     },
     "hook": {
+      "elbows": "down",
       "fbx": "lib:anims/kimodo_fight/k_reverse_punch.fbx",
       "attack": true,
       "timing": "heavy"
@@ -62,16 +64,19 @@
       "timing": "medium"
     },
     "roundhouse": {
-      "fbx": "lib:anims/ue_martial/Volume1_MT_kick01.fbx",
+      "fbx": "lib:anims/fighting_animset_pro/KB_m_HighKickRound_R_1.fbx",
+      "limb": "rfoot",
       "attack": true,
       "timing": "heavy"
     },
     "low_jab": {
+      "elbows": "down",
       "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_Jab_L.fbx",
       "attack": true,
       "timing": "light"
     },
     "low_upper": {
+      "elbows": "down",
       "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_Uppercut_R.fbx",
       "attack": true,
       "limb": "rfist",
@@ -91,6 +96,7 @@
       "timing": "sweep"
     },
     "palm_cast": {
+      "hands": "open",
       "fbx": "lib:anims/kimodo_fight/k_palm_push.fbx",
       "attack": true,
       "windup": 0.3,
@@ -126,6 +132,7 @@
       "limb": "rfist"
     },
     "throw": {
+      "hands": "open",
       "fbx": "lib:anims/kimodo_fight/k_toss.fbx",
       "attack": true,
       "limb": "rfist",

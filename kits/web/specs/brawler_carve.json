@@ -1,0 +1,7 @@
+{
+  "punch_light": "punch_general_body_impact_0[2-5]",
+  "punch_mid": "punch_general_body_impact_0[1678]",
+  "punch_heavy": "punch_low_deep_impact_*",
+  "punch_huge": "punch_heavy_huge_distorted_*",
+  "punch_block": "punch_blocked_*"
+}

@@ -44,7 +44,7 @@ export class Hud {
       <div class="bw-boons" data-boons hidden></div>
       <div class="bw-moves" data-moves hidden></div>
       <div class="bw-screen" data-screen hidden></div>
-      <div class="bw-hint">U I punch · J K kick · Space jump · C crouch · L guard · Shift run · M moves</div>`;
+      <div class="bw-hint">U I punch · J K kick · Space jump · C crouch · L guard · Shift run · M / Esc moves</div>`;
     this.q = (s) => root.querySelector(s);
     this.trail = 1;
     this.btrail = 1;
@@ -65,11 +65,16 @@ export class Hud {
       return `<h3>${title}</h3>${rows.map((m) => `<div class="row"><b>${esc(m.name)}</b><code>${esc(notation(m.input))}</code>
         <span>${esc([m.guard, m.on_hit === "stun" ? "" : m.on_hit, m.meter ? `${m.meter / 100} bar` : "", m.projectile ? "projectile" : "", m.invuln ? "invincible start" : ""].filter(Boolean).join(" · "))}</span></div>`).join("")}`;
     };
+    const combos = (p.combos ?? []).length ? `<h3>Target combos (+10% damage)</h3>${p.combos.map((c) => `<div class="row"><b>${esc(c.name)}</b>
+      <code>${c.seq.map((k) => esc(notation(list[k]?.input))).join(" ▸ ")}</code><span>${esc(c.note ?? c.seq.map((k) => list[k]?.name ?? k).join(" › "))}</span></div>`).join("")}` : "";
+    const chains = `<h3>Chains</h3><div class="row"><b>Light ▸ light ▸ heavy</b><code>LP ▸ LP ▸ HP</code><span>any landed normal cancels into a heavier one (light → medium → heavy); lights chain up to 3</span></div>
+      <div class="row"><b>Cancel into special</b><code>HP ▸ ↓↘→ P</code><span>a landed normal cancels into any special or super</span></div>`;
     this.q("[data-moves]").innerHTML = `<div class="card"><h2>${esc(p.name)} · Move list</h2>
-      ${group("super", "Super arts")}${group("special", "Special moves")}${group("throw", "Throw")}${group("normal", "Normals")}
+      ${group("super", "Super arts")}${group("special", "Special moves")}${combos}${chains}${group("throw", "Throw")}${group("normal", "Normals")}
       <p class="note">Motions are relative to where you face your target: → is toward it. ↓↘→ means sweep the stick from your side round to the foe.
-      A blow that lands can be cancelled into a special or a super. Hold away from the foe to guard; crouch to guard low; overheads must be guarded standing.</p>
-      <p class="go">M, R3 or click to close</p></div>`;
+      Point the stick at the foe you want: attacks go where the stick points, not at the nearest foe.
+      Guard: hold L / RB (or hold away from the foe); crouch-guard for low blows. A foe about to rush flashes a red lane and shouts first.</p>
+      <p class="go">M, R3, Esc or click to close</p></div>`;
     this.q("[data-moves]").onclick = () => this.toggleMoves(false);
   }
 
@@ -101,6 +106,7 @@ export class Hud {
       h.classList.add("on");
     }
     if (e.type === "hit" && e.throw && e.att === p) this.toast("THROW", view.toScreen(e.o.x, e.o.y, 2.1));
+    if (e.type === "target" && e.f === p) this.toast(String(e.name).toUpperCase(), view.toScreen(e.o.x, e.o.y, 2.5));
     if (e.type === "dizzy") this.toast("DIZZY", view.toScreen(e.f.x, e.f.y, 2.3));
     if (e.type === "super") {
       const s = this.q("[data-super]");

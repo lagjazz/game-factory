@@ -7,7 +7,8 @@
 
 export const BUTTONS = ["LP", "HP", "LK", "HK"];
 export const BUFFER = 8; // frames a press is remembered (133 ms; docs/VFX_AND_COMBAT_JUICE_SPEC.md wants 120–180)
-const WINDOW = { 2: 10, 4: 10, 6: 10, 236: 14, 214: 14, 623: 14, 421: 14, 41236: 24, 63214: 24, 236236: 32, 214214: 32 };
+// frames a motion may take, generous: a quarter circle on a pad stick in a scramble is slower than on an arcade lever
+const WINDOW = { 2: 10, 4: 10, 6: 10, 236: 20, 214: 20, 623: 20, 421: 20, 41236: 30, 63214: 30, 236236: 40, 214214: 40 };
 const CHARGE = 36; // frames held back for a charge move (0.6 s)
 const MIRROR = { 1: 7, 2: 8, 3: 9, 7: 1, 8: 2, 9: 3, 4: 4, 5: 5, 6: 6 };
 const KIND_ORDER = { super: 0, throw: 1, special: 2, normal: 3 };
@@ -31,6 +32,15 @@ export function relDigit(sx, sy, yaw, dead = 0.35) {
 }
 
 const isBack = (d) => d === 4 || d === 1 || d === 7;
+// a digit when "forward" is octant r of the ground (k = stick octant - r, counter-clockwise eighths)
+const REL = [6, 9, 8, 7, 4, 1, 2, 3];
+const OCT_OF = { 6: 0, 9: 1, 8: 2, 7: 3, 4: 4, 1: 5, 2: 6, 3: 7 };
+
+/** The stick (x, y on the ground) as an octant 0..7 counter-clockwise from +x, or null in the dead zone. */
+export function octant(sx, sy, dead = 0.35) {
+  if (Math.hypot(sx, sy) < dead) return null;
+  return (Math.round(Math.atan2(sy, sx) / (Math.PI / 4)) + 8) % 8;
+}
 
 /** What the player did, frame by frame: stick digits and button presses. */
 export class InputLog {
@@ -39,8 +49,9 @@ export class InputLog {
     this.frames = []; // {f, d, pressed: Set, held: Set}
   }
 
-  push(f, digit, pressed = [], held = []) {
-    this.frames.push({ f, d: digit, pressed: new Set(pressed), held: new Set(held) });
+  /** oct: the stick's octant on the ground (octant()); left out, it is read from the digit as if facing octant 0. */
+  push(f, digit, pressed = [], held = [], oct) {
+    this.frames.push({ f, d: digit, o: oct === undefined ? OCT_OF[digit] ?? null : oct, pressed: new Set(pressed), held: new Set(held) });
     if (this.frames.length > this.size) this.frames.shift();
   }
 
@@ -64,17 +75,29 @@ export class InputLog {
     return -1;
   }
 
-  /** Did the stick go through `motion` (in order, either side) in the frames up to index `end`? */
+  /**
+   * Did the stick go through `motion` (in order, either side) in the frames up to index `end`? On a top-down stick the
+   * motion may be drawn toward any foe, not only the one faced: every way round is tried, the way faced at the press
+   * first. Returns the octant taken as "forward" (where the move should go), or null.
+   */
   motionBefore(motion, end) {
-    if (!motion) return true;
+    const last = this.frames[end];
+    const faced = last && last.o != null && last.d !== 5 ? (last.o - OCT_OF[last.d] + 8) % 8 : 0;
+    if (!motion) return faced;
     const window = WINDOW[motion] ?? 14;
     const start = Math.max(0, end - window);
     const tries = [motion, [...motion].map((c) => String(MIRROR[c])).join("")];
-    return tries.some((seq) => {
-      let k = seq.length - 1;
-      for (let i = end; i >= start && k >= 0; i--) if (this.frames[i].d === Number(seq[k])) k--;
-      return k < 0;
-    });
+    for (let n = 0; n < 8; n++) {
+      const r = (faced + n) % 8;
+      const digit = (fr) => (fr.o == null ? 5 : REL[(fr.o - r + 8) % 8]);
+      const hit = tries.some((seq) => {
+        let k = seq.length - 1;
+        for (let i = end; i >= start && k >= 0; i--) if (digit(this.frames[i]) === Number(seq[k])) k--;
+        return k < 0;
+      });
+      if (hit) return r;
+    }
+    return null;
   }
 
   /** Held back (4, 1 or 7) for CHARGE frames, ending at most 10 frames before index `end`. */
@@ -112,9 +135,15 @@ export function wanted(log, list, ctx) {
     const at = log.pressedAt(input.button);
     if (at < 0) continue;
     const motion = crouchNormal ? "" : input.motion;
-    if (input.charge ? !(log.chargedBefore(at) && log.motionBefore("6", at)) : !log.motionBefore(motion, at)) continue;
+    let dir = null;
+    if (input.charge) {
+      if (!(log.chargedBefore(at) && log.motionBefore("6", at) != null)) continue;
+    } else if (motion) {
+      dir = log.motionBefore(motion, at);
+      if (dir == null) continue;
+    }
     if (ctx.allowed && !ctx.allowed(move, key)) continue;
-    return { key, move, at };
+    return { key, move, at, dir };
   }
   return null;
 }

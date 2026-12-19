@@ -2,7 +2,7 @@
 // Blows land where the baked clip's fist or foot really is (char.clips[clip].limbs), on a body as tall as its head is
 // in that frame (char.clips[clip].head): a crouch ducks a high punch, a jump clears a sweep.
 import { arenaShape, clampInto, isOutside, reachOfArena, spawnAt } from "./arena.js";
-import { InputLog, ordered, relDigit, wanted } from "./inputs.js";
+import { InputLog, octant, ordered, relDigit, wanted } from "./inputs.js";
 import {
   BODY_R, CANCEL_AFTER, DASH, DIZZY, GRAVITY, HURT_R, JUGGLES, JUMP, KNOCKDOWN_LIE, DOWN, LAUNCH, LENIENCY, METER_MAX,
   STEP, STRIKE_R, tempoAt, travelOf, STUN_DECAY_AFTER, SUPER_FREEZE, THROW_REACH, TIERS, rng, scaled, toCapsule, toWorld, wrap,
@@ -11,6 +11,12 @@ import {
 import { decide, started } from "./ai.js";
 
 const RECOVER = 0.35; // share of health back between trials (game.json "recover")
+const RANK = { light: 0, medium: 1, heavy: 2 }; // a normal chains into a higher rank
+const TARGET_BONUS = 1.1; // a named target combo's last blow hits this much harder
+const LIGHT_CHAIN = 3; // light blows chained into themselves, at most
+const STICK_DEAD = 0.35; // a stick pushed less than this aims nowhere: the lock-on decides
+const STICK_CONE = Math.PI / 3; // a foe within 60 degrees of the stick is the one it points at
+const STICK_REACH = 6;
 const FREE = new Set(["idle", "walk", "run", "crouch", "block"]);
 const LOOPS = new Set(["idle", "crouch", "block", "block_low", "dizzy"]);
 const STEPS = new Set(["walk", "walk_back", "run"]); // clips the body plays by ground covered (three/fighters.js)
@@ -127,7 +133,7 @@ export class BrawlSim {
       hp: def.hp, hpMax: def.hp, meter: 0, stun: 0, stunIdle: 0, state: "idle", st: 0, clip: "idle", t: 0,
       move: null, moveKey: null, mt: 0, row: null, hitDone: [], connected: false, blocked: false, lastContact: 0,
       hitstop: 0, stunFrames: 0, juggle: 0, comboHits: 0, comboDamage: 0, onGround: true, crouch: false, guarding: false,
-      flash: 0, target: null, invuln: 0, air: false, input: new InputLog(), tap: { d: 5, at: -99, prev: 5 }, memory: {},
+      flash: 0, target: null, stick: null, aimAt: null, chain: 0, linked: false, invuln: 0, air: false, input: new InputLog(), tap: { d: 5, at: -99, prev: 5 }, memory: {},
     };
     this.fighters.push(f);
     return f;
@@ -143,6 +149,22 @@ export class BrawlSim {
     for (const o of this.foes(f)) {
       const d = Math.hypot(o.x - f.x, o.y - f.y);
       if (d < bd) ((bd = d), (best = o));
+    }
+    return best;
+  }
+
+  /** The foe the stick points at (radians on the ground): within 60 degrees of it and 6 m, the nearest and most
+   * squarely in line; null when none is. The stick wins over the lock-on, so a foe a metre away can be hit while the
+   * lock is on one five metres off. */
+  stickFoe(f, dir) {
+    let best = null;
+    let bs = Infinity;
+    for (const o of this.foes(f)) {
+      const d = Math.hypot(o.x - f.x, o.y - f.y);
+      const a = Math.abs(wrap(Math.atan2(o.y - f.y, o.x - f.x) - dir));
+      if (a > STICK_CONE || d > STICK_REACH) continue;
+      const score = d * (1 + 1.5 * a);
+      if (score < bs) ((bs = score), (best = o));
     }
     return best;
   }
@@ -195,7 +217,10 @@ export class BrawlSim {
     if (f.state !== "attack" || air) return false;
     if (!(f.connected || f.blocked) || f.mt > f.lastContact + CANCEL_AFTER + 10) return false;
     const cancel = f.move.cancel ?? [];
-    if (move.kind === "normal") return cancel.includes("normal") && (key !== f.moveKey || move.tier === "light");
+    // a light blow chains into itself, as in fighting games, but three in a row at most: then the foe gets a breath
+    // and any normal chains into a heavier one (light, medium, heavy): LP LP HP, LK HK, 2LP 2LP 2HK
+    if (move.kind === "normal" && f.move.kind === "normal" && !move.air && (RANK[move.tier] ?? 0) > (RANK[f.move.tier] ?? 9)) return true;
+    if (move.kind === "normal") return cancel.includes("normal") && (key !== f.moveKey || (move.tier === "light" && f.chain < LIGHT_CHAIN - 1));
     if (move.kind === "super") return cancel.includes("super") || (f.move.kind === "special" && f === this.player && this.mods.special_cancel);
     return cancel.includes(move.kind);
   }
@@ -204,12 +229,22 @@ export class BrawlSim {
     const row = f.char.clips[move.clip];
     // a fighter always turns square to its target as a move starts, as fighting games auto-face
     // and so that the blow lands on it: a spinning back kick starts with the back to the foe
-    const tgt = this.targetOf(f);
-    const toward = tgt ? Math.atan2(tgt.y - f.y, tgt.x - f.x) : f.yaw;
+    // the stick, when held, says where: the foe it points at, or that way if it points at none
+    let tgt;
+    f.aimAt = null;
+    if (f.stick != null) {
+      tgt = this.stickFoe(f, f.stick);
+      if (tgt) f.target = tgt.id;
+      else f.aimAt = f.stick;
+    } else tgt = this.targetOf(f);
+    const toward = tgt ? Math.atan2(tgt.y - f.y, tgt.x - f.x) : f.aimAt ?? f.yaw;
     if (f.state !== "jump") {
       const { aim } = contactOf(row);
       f.yaw = wrap(toward - (Math.abs(aim) > 0.3 && move.kind !== "throw" ? aim : 0));
     }
+    f.chain = f.state === "attack" && key === f.moveKey ? f.chain + 1 : 0;
+    f.linked = f.state === "attack" && !!f.connected && move.kind === "normal";
+    f.startId = (f.startId ?? 0) + 1;
     f.heading = toward; // where travel carries it and fireballs fly
     f.air = f.state === "jump";
     f.state = "attack";
@@ -284,9 +319,10 @@ export class BrawlSim {
       const i = foes.findIndex((o) => o.id === f.target);
       f.target = foes.length ? foes[(i + 1) % foes.length].id : null;
     }
+    f.stick = Math.hypot(c.sx ?? 0, c.sy ?? 0) > STICK_DEAD ? Math.atan2(c.sy, c.sx) : null;
     // mid-strike the body may be turned to land the blow (a bladed punch); "forward" stays toward the foe
     const facing = f.state === "attack" && f.heading != null ? f.heading : f.yaw;
-    f.input.push(this.frame, relDigit(c.sx ?? 0, c.sy ?? 0, facing), c.pressed ?? [], c.held ?? []);
+    f.input.push(this.frame, relDigit(c.sx ?? 0, c.sy ?? 0, facing), c.pressed ?? [], c.held ?? [], octant(c.sx ?? 0, c.sy ?? 0));
   }
 
   playerIntent(f, c) {
@@ -304,6 +340,7 @@ export class BrawlSim {
     });
     if (want) {
       intent.move = want.key;
+      if (want.dir != null) f.stick = (want.dir * Math.PI) / 4; // a motion drawn toward a foe sends the move at it
       for (let i = want.at; i < f.input.frames.length; i++) f.input.frames[i].pressed.clear(); // used up
     }
     return intent;
@@ -320,7 +357,7 @@ export class BrawlSim {
     f.invuln = Math.max(0, f.invuln - 1);
     if (++f.stunIdle > STUN_DECAY_AFTER) f.stun = Math.max(0, f.stun - 0.5);
     const tgt = this.targetOf(f);
-    const toT = tgt ? Math.atan2(tgt.y - f.y, tgt.x - f.x) : f.yaw;
+    const toT = f.state === "attack" && f.aimAt != null ? f.aimAt : tgt ? Math.atan2(tgt.y - f.y, tgt.x - f.x) : f.yaw;
     const row = f.char.clips[f.clip];
     const dur = row?.duration ?? 1;
     // push from blows fades out
@@ -478,7 +515,7 @@ export class BrawlSim {
     f.mt++;
     const first = row.hits[0].window;
     const last = row.hits.at(-1).window;
-    f.t = Math.min((f.mt === 1 ? 0 : f.t) + STEP * (row.rate ?? 1) * tempoAt(move, f.t, first, last), row.duration);
+    f.t = Math.min((f.mt === 1 ? 0 : f.t) + STEP * (row.rate ?? 1) * tempoAt(move, f.t, first, last, f.linked), row.duration);
     if (f.t < first[0] && !f.air) {
       // a little homing in the start-up, keeping the move's own aim
       const { aim } = contactOf(row);
@@ -615,10 +652,21 @@ export class BrawlSim {
     const tier = TIERS[move.tier];
     const comboing = ["hitstun", "launched", "dizzy"].includes(o.state) || (o.state === "knockdown" && o.st < 4);
     o.comboHits = comboing ? o.comboHits + 1 : 1;
+    o.memory.hitAt = this.frame; // the AI stays on its guard a while (ai.js ALERT)
     if (!comboing) o.comboDamage = 0;
+    // the moves this attacker has landed in this combo, one per move started: a named target combo (fighter "combos")
+    // is flagged as its last one lands
+    let target = null;
+    if (!shot && att.startId !== att.landedStart) {
+      att.landedStart = att.startId;
+      att.landed = comboing && att.landedOn === o.id ? [...(att.landed ?? []), att.moveKey].slice(-6) : [att.moveKey];
+      att.landedOn = o.id;
+      target = (att.def.combos ?? []).find((c) => c.seq.length <= att.landed.length && c.seq.every((k, i) => att.landed[att.landed.length - c.seq.length + i] === k)) ?? null;
+    }
     const counter = o.state === "attack" && o.row && o.t < o.row.hits[0].window[0];
     const punish = o.state === "attack" && !!o.row && !o.connected && !o.blocked && o.t > o.row.hits.at(-1).window[1];
-    let dmg = scaled(move.damage, o.comboHits) * (counter ? 1.2 : 1) * (punish ? PUNISH.damage : 1);
+    let dmg = scaled(move.damage, o.comboHits) * (counter ? 1.2 : 1) * (punish ? PUNISH.damage : 1) * (target ? TARGET_BONUS : 1);
+    if (target) this.events.push({ type: "target", f: att, o, name: target.name, frame: this.frame });
     if (att === this.player && this.mods.punch_damage && /fist|elbow/.test(o.row?.hits?.[blowIndex]?.limb ?? att.row?.hits?.[blowIndex]?.limb ?? "")) {
       dmg *= 1 + this.mods.punch_damage;
     }
@@ -641,7 +689,7 @@ export class BrawlSim {
     this.stats.hits += att === this.player ? 1 : 0;
     if (att === this.player) this.stats.maxCombo = Math.max(this.stats.maxCombo, o.comboHits);
     const limb = att.row?.hits?.[blowIndex]?.limb ?? "";
-    this.events.push({ type: "hit", att, o, tier: move.tier, damage: dmg, at, dir, counter, punish, combo: o.comboHits, key: att.moveKey,
+    this.events.push({ type: "hit", att, o, tier: move.tier, damage: dmg, at, dir, counter, punish, target: !!target, combo: o.comboHits, key: att.moveKey,
       limb, shot, ko: o.hp <= 0, frame: this.frame });
     if (o.hp <= 0) return this.ko(att, o, move, at, dir);
     const more = !shot && att.row && blowIndex < att.row.hits.length - 1; // a blow with more to come keeps the foe close

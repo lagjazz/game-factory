@@ -10,6 +10,10 @@ import { contactOf } from "./sim.js";
 
 const TOKENS = 2;
 const CIRCLE = 3.6; // metres the waiting enemies keep
+export const RUSH_WARN = 32; // frames a foe stands announcing a rush before it goes
+const RUSH_PACK = 300; // frames between any two rushes at the hero
+const RUSH_SELF = 540; // frames between one foe's rushes
+const ALERT = 90; // frames a fighter stays on its guard after being hit
 const THINK = 9; // frames between plans
 const SHOT_GAP = 150; // frames between one fighter's fireballs
 const KNOCK_GAP = 300; // frames between two knockdown moves from the whole pack at the hero, and before the first one
@@ -78,8 +82,29 @@ function pick(sim, f, keys, weight) {
   return keys.at(-1);
 }
 
+/** A long charging rush (a shoulder barge, a bull rush): a special that carries the body 2 m or more. */
+export const isRush = (m) => m?.kind === "special" && (m.travel ?? 0) >= 2;
+const STANDING = new Set(["idle", "walk", "run", "crouch", "block"]);
+
+/** May foe f rush now? Not within RUSH_PACK of any rush at the hero, nor RUSH_SELF of its own last one. */
+function rushReady(sim, f) {
+  return sim.frame - (sim.rushAt ?? -1e9) >= RUSH_PACK && sim.frame - (f.memory.rushAt ?? -1e9) >= RUSH_SELF;
+}
+
 /** The intent for fighter f this step. */
 export function decide(sim, f) {
+  const b = f.memory;
+  // a rush is announced: the foe stops, shouts and marks the floor (event "warn"), and goes RUSH_WARN frames later
+  // unless it is knocked out of standing first
+  if (b.warn) {
+    if (!STANDING.has(f.state)) b.warn = null;
+    else if (sim.frame >= b.warn.until) {
+      const key = b.warn.key;
+      b.warn = null;
+      sim.turnTaken = f;
+      return sim.canStart(f, f.moves[key], key) ? { move: key } : {};
+    } else return { guard: false };
+  }
   const it = think(sim, f);
   sim.lastKnock ??= sim.frame; // the pack opens with blows, not a charge that floors the hero at once
   const floors = it.move && f.team === "enemy" && f.moves[it.move]?.on_hit === "knockdown" && sim.targetOf(f) === sim.player;
@@ -92,6 +117,16 @@ export function decide(sim, f) {
     sim.turnTaken = f;
     if (floors) sim.lastKnock = sim.frame;
   }
+  if (it.move && f.team === "enemy" && isRush(f.moves[it.move])) {
+    if (f.state === "attack" || !rushReady(sim, f)) delete it.move;
+    else {
+      const o = sim.targetOf(f);
+      b.warn = { key: it.move, until: sim.frame + RUSH_WARN };
+      sim.rushAt = b.rushAt = sim.frame;
+      sim.events.push({ type: "warn", f, key: it.move, move: f.moves[it.move], dir: o ? Math.atan2(o.y - f.y, o.x - f.x) : f.yaw, frame: sim.frame });
+      return { guard: false };
+    }
+  }
   return it;
 }
 
@@ -100,7 +135,7 @@ function myTurn(sim, f) {
   const p = sim.player;
   if (sim.targetOf(f) !== p) return true;
   if (p.invuln > 0 || p.state === "getup") return false;
-  const busy = sim.fighters.find((o) => o !== f && o.team === "enemy" && o.state === "attack");
+  const busy = sim.fighters.find((o) => o !== f && o.team === "enemy" && (o.state === "attack" || o.memory.warn));
   if (busy) {
     sim.turnEnds = sim.frame;
     return false;
@@ -128,7 +163,7 @@ function think(sim, f) {
       b.cancelTried = true;
       if (sim.rand() < skill * (f.connected ? 1 : 0.4)) {
         const keys = choices(sim, f, d, (m) => m.kind === "special" || m.kind === "super" || (m.kind === "normal" && m.tier !== "light"));
-        it.move = pick(sim, f, keys, (m, k) => (m.kind === "super" ? 4 : m.kind === "special" ? 2 + unused(sim, f, k) : 1));
+        it.move = pick(sim, f, keys, (m, k) => (m.kind === "super" ? (f.meter >= METER_MAX ? 12 : 4) : m.kind === "special" ? 2 + unused(sim, f, k) : 1));
       }
     }
     return it;
@@ -136,7 +171,10 @@ function think(sim, f) {
   b.cancelTried = false;
 
   // ---- react to what the foe does (after a reaction delay set by skill) ----
-  const late = Math.round(14 - skill * 11);
+  // one just hit is on its guard for a while: it sees the next blow coming at once and most often blocks it, so a
+  // string of jabs does not hold a foe forever
+  const alert = skill > 0 && sim.frame - (b.hitAt ?? -1e9) < ALERT;
+  const late = alert ? 1 : Math.round(14 - skill * 11);
   // any foe close and swinging, not only the one it faces
   const swinger = sim.foes(f).find((x) => x.state === "attack" && x.mt >= late && Math.hypot(x.x - f.x, x.y - f.y) < reachOf(x, x.moveKey) + 0.6);
   const threat = !!swinger;
@@ -150,7 +188,7 @@ function think(sim, f) {
     }
   }
   if (o.state !== "jump") b.antiAir = false;
-  if ((threat || shot) && !b.guardRoll) b.guardRoll = { guard: sim.rand() < skill * 0.9, jump: !!shot && sim.rand() < skill * 0.3 };
+  if ((threat || shot) && !b.guardRoll) b.guardRoll = { guard: sim.rand() < (alert ? Math.min(0.95, skill * 0.9 + 0.45 * Math.min(1, skill * 2.5)) : skill * 0.9), jump: !!shot && sim.rand() < skill * 0.3 };
   if (!threat && !shot) b.guardRoll = null;
   if (b.guardRoll) {
     if (b.guardRoll.jump && sim.canStart(f, { kind: "x" }, "") && f.state !== "jump") {
@@ -256,7 +294,7 @@ function plan(sim, f, o, d, skill, aggro) {
     let w = m.damage / 50;
     if (m.kind === "special") w *= 1.2 + unused(sim, f, k);
     if (m.invuln) w *= o.state === "jump" || o.state === "attack" ? 2 : 0.15; // a reversal, not a poke
-    if (m.kind === "super") w *= f.meter >= METER_MAX ? 4 : 2;
+    if (m.kind === "super") w *= f.meter >= METER_MAX ? 10 : 2; // three bars banked: spend them
     if (m.kind === "throw") w *= o.state === "block" || o.guarding ? 3 : 0.5;
     if (m.guard === "low" && o.guarding && !o.crouch) w *= 2.2;
     if (m.guard === "overhead" && o.crouch) w *= 2.2;

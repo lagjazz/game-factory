@@ -20,6 +20,12 @@ export function windup(move, row) {
   return { secs: first / ((row.rate ?? 1) * slow), reach: (row.hits[0].reach ?? 0.8) + travelOf(move) + 0.35 };
 }
 
+/** A rush announced `frames` (60 Hz) ahead: marked from the shout through its wind-up, as far as the charge goes. */
+export function rushSpan(move, row, frames) {
+  const w = windup(move, row);
+  return { secs: frames / 60 + w.secs, reach: w.reach };
+}
+
 const floorMat = (map) => new THREE.MeshBasicMaterial({ map, color: new THREE.Color(...COLOUR), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
 
 export function makeTelegraphs(scene, maps) {
@@ -43,14 +49,26 @@ export function makeTelegraphs(scene, maps) {
       const s = slots[next];
       next = (next + 1) % POOL;
       const { secs, reach } = windup(move, f.row);
-      Object.assign(s, { f, move, age: 0, secs: Math.max(0.12, secs), reach, out: 0 });
+      Object.assign(s, { f, move, age: 0, secs: Math.max(0.12, secs), reach, out: 0, warn: false });
+      s.g.visible = true;
+      this.place(s);
+    },
+    /** A foe announced a rush (sim event "warn"): the fan opens now, along the way it will go, and stays through
+     * the charge's wind-up; it goes at once if the foe is knocked out of it. */
+    warn(e, frames) {
+      const row = e.f.char?.clips?.[e.move.clip];
+      if (!row?.hits?.length) return;
+      const s = slots[next];
+      next = (next + 1) % POOL;
+      const { secs, reach } = rushSpan(e.move, row, frames);
+      Object.assign(s, { f: e.f, move: e.move, age: 0, secs, reach, out: 0, dir: e.dir, warn: true });
       s.g.visible = true;
       this.place(s);
     },
     place(s) {
       s.g.position.set(s.f.startX ?? s.f.x, 0.03, -(s.f.startY ?? s.f.y));
       // the fan opens along -z of its quad; turn that to the fighter's heading (sim yaw: atan2(dy, dx))
-      s.g.rotation.set(0, (s.f.heading ?? s.f.yaw) - Math.PI / 2, 0);
+      s.g.rotation.set(0, (s.warn ? s.dir : s.f.heading ?? s.f.yaw) - Math.PI / 2, 0);
       s.line.scale.setScalar(s.reach);
     },
     update(dt) {
@@ -60,7 +78,8 @@ export function makeTelegraphs(scene, maps) {
           continue;
         }
         s.age += dt;
-        const cut = s.f.move !== s.move || s.f.state !== "attack"; // knocked out of it
+        // knocked out of it (an announced rush stands still first, then charges)
+        const cut = s.warn ? !["idle", "walk", "run", "crouch", "block", "attack"].includes(s.f.state) : s.f.move !== s.move || s.f.state !== "attack";
         if (s.age >= s.secs || cut) s.out += dt;
         if (s.out > (cut ? 0.06 : 0.16)) {
           s.g.visible = false;

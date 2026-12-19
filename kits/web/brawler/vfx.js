@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { chargeOf, makeKiBalls } from "./kiball.js";
 import { makeTelegraphs } from "./telegraph.js";
+import { RUSH_WARN, isRush } from "./ai.js";
 import { TIERS, toWorld } from "./rules.js";
 
 const MAX_SPARKS = 900;
@@ -290,7 +291,8 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
   const vfx = {
     /** One sim event, on the frame it happens. */
     event(e, sim) {
-      if (e.type === "startup") tele?.start(e.f, e.move);
+      if (e.type === "startup" && !isRush(e.move)) tele?.start(e.f, e.move); // a rush was marked when announced
+      if (e.type === "warn") tele?.warn(e, RUSH_WARN);
       if (e.type === "hit") {
         const pal = tint(e.att);
         const tier = e.counter ? (e.tier === "light" ? "medium" : "heavy") : e.tier;

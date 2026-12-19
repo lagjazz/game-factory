@@ -27,12 +27,13 @@ SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what
     "whiff_light": "whiff_light",
     "whiff_medium": "whiff_medium",
     "whiff_heavy": "whiff_heavy",
-    # layered by tier (factory/workers/fight_sfx.py): punch + crunch + a low thump, deeper and longer as it gets heavier
-    "light": "fight_light",
-    "medium": "fight_medium",
-    "heavy": "fight_heavy",
-    "crit": "fight_crit",
-    "block": "war_thump",
+    # recorded punches by weight, carved from a bought Unreal pack (gf sfx-carve with kits/web/specs/brawler_carve.json):
+    # a crisp body hit, a fuller one, a deep low impact, a huge distorted one for the finisher, a blocked one
+    "light": "punch_light",
+    "medium": "punch_mid",
+    "heavy": "punch_heavy",
+    "crit": "punch_huge",
+    "block": "punch_block",
     "throw": "body_fall",
     "fall": "body_fall",
     "step": "footstep_stone",
@@ -42,6 +43,7 @@ SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what
     "ko": "perfect_sting",
     "lose": "leak_downer",
     "shout": "kiai",
+    "warn": "war_shout",  # a foe about to rush shouts before it goes (ai.js RUSH_WARN)
     "pain": "war_pain",
     "click": "ui_click",
 }
@@ -151,6 +153,22 @@ def _check_moveset(name: str, moves: Any) -> None:
 PALETTES = ("tide", "molten", "ember", "plain")  # the colour of a fighter's sparks and trails (brawler/vfx.js)
 
 
+def _check_combos(name: str, combos: Any, moves: dict[str, Any]) -> None:
+    """Target combos: [{name, seq: [move keys of this fighter, two or more]}], landed in order for bonus damage."""
+    where = f"fighters.{name}.combos"
+    if not isinstance(combos, list):
+        raise BrawlerSpecError(f"{where} must be a list of {{name, seq}}")
+    for row in combos:
+        if not isinstance(row, dict) or not isinstance(row.get("name"), str) or not row["name"]:
+            raise BrawlerSpecError(f"{where}: each combo needs a name")
+        seq = row.get("seq")
+        if not isinstance(seq, list) or len(seq) < 2:
+            raise BrawlerSpecError(f"{where}.{row['name']}: seq lists two or more moves")
+        unknown = [k for k in seq if k not in moves]
+        if unknown:
+            raise BrawlerSpecError(f"{where}.{row['name']}: unknown moves {unknown}")
+
+
 def _check_fighters(game: dict[str, Any]) -> None:
     chars, sets = game.get("chars", {}), game.get("movesets", {})
     for name, f in game["fighters"].items():
@@ -163,6 +181,7 @@ def _check_fighters(game: dict[str, Any]) -> None:
                 raise BrawlerSpecError(f"fighters.{name}.{key} must be above 0")
         if "palette" in f and f["palette"] not in PALETTES:
             raise BrawlerSpecError(f"fighters.{name}.palette must be one of {', '.join(PALETTES)}")
+        _check_combos(name, f.get("combos", []), sets.get(f["moves"], {}))
     if game.get("player") not in game["fighters"]:
         raise BrawlerSpecError(f"player {game.get('player')!r} is not in fighters")
     kinds = {mv["kind"] for mv in sets[game["fighters"][game["player"]]["moves"]].values()}

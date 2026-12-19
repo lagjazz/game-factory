@@ -39,6 +39,12 @@ def test_a_good_spec_passes():
     wb.validate(_game())
 
 
+def test_named_combos_pass():
+    g = _game()
+    g["fighters"]["jin"]["combos"] = [{"name": "One-two", "seq": ["jab", "jab"]}]
+    wb.validate(g)
+
+
 @pytest.mark.parametrize("path, value, words", [
     (("player",), "nobody", "player"),
     (("fighters", "jin", "char"), "ghost", "chars"),
@@ -55,6 +61,10 @@ def test_a_good_spec_passes():
     (("waves",), [], "waves"),
     (("fighters", "jin", "palette"), "neon", "palette"),
     (("recover",), 1.5, "recover"),
+    (("fighters", "jin", "combos"), [{"name": "Gone", "seq": ["jab", "nope"]}], "combos"),
+    (("fighters", "jin", "combos"), [{"name": "Short", "seq": ["jab"]}], "combos"),
+    (("fighters", "jin", "combos"), [{"seq": ["jab", "jab"]}], "combos"),
+    (("fighters", "jin", "combos"), "jab jab", "combos"),
 ])
 def test_a_bad_value_is_named(path, value, words):
     g = _game()
@@ -312,3 +322,14 @@ def test_the_hit_sparks_are_packed_from_the_library(tmp_path, monkeypatch):
     for name, url in got.items():
         assert url == f"./assets/fx/{name}.png"
         assert (tmp_path / "out" / f"{name}.png").read_bytes() == b"png"
+
+
+def test_blows_sound_like_recorded_punches():
+    # every tier of blow, and a block, plays punches recorded for it, carved from a bought pack by
+    # kits/web/specs/brawler_carve.json: no synthesised layers (they read as a squelch), no sword impacts (a hiss)
+    import json
+    carve = json.loads((Path(__file__).resolve().parent.parent / "kits/web/specs/brawler_carve.json").read_text())
+    for tier in ("light", "medium", "heavy", "crit", "block"):
+        assert wb.SOUNDS[tier] in carve, tier
+        assert carve[wb.SOUNDS[tier]].startswith("punch_"), tier
+    assert len({wb.SOUNDS[t] for t in ("light", "medium", "heavy", "crit")}) == 4  # each weight its own sound

@@ -99,6 +99,7 @@ function run(sim, n, c = idle) {
 }
 /** Stick sweeps on the ground plane for a fighter facing +x: digit -> (sx, sy). */
 const STICK = { 5: [0, 0], 6: [1, 0], 4: [-1, 0], 2: [0, -1], 8: [0, 1], 3: [0.7, -0.7], 1: [-0.7, -0.7], 9: [0.7, 0.7], 7: [-0.7, 0.7] };
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const motion = (digits, button) => [...digits].map((d, i) => ({ sx: STICK[d][0], sy: STICK[d][1], pressed: i === digits.length - 1 ? [button] : [] }));
 
 describe("brawler sim", () => {
@@ -216,6 +217,165 @@ describe("brawler sim", () => {
     p.yaw = 0.8; // a bladed strike turns the body 45 degrees off the foe
     sim.step({ sx: 1, sy: 0 }); // stick straight at the foe (it stands at +x)
     expect(p.input.now.d).toBe(6);
+  });
+
+  /** The duel's foe 5 m ahead (locked on) and a second one a metre off to the side. */
+  function crowd(side = 1.0) {
+    const { sim, p, d } = duel(5);
+    const near = sim.spawn("dummy", "enemy", 0, side);
+    Object.assign(near, { def: { ...near.def, ai: { skill: 0, aggro: 0 } }, memory: { plan: { range: 1 }, next: 1e9 } });
+    p.target = d.id;
+    return { sim, p, far: d, near };
+  }
+
+  it("the stick picks the foe it points at, not the one locked on far away", () => {
+    const { sim, p, near } = crowd(1.0);
+    sim.step({ sx: 0, sy: 1, pressed: ["LP"] }); // stick at the foe a metre away
+    expect(p.state).toBe("attack");
+    expect(p.target).toBe(near.id);
+    expect(Math.abs(wrapAngle(p.heading - Math.PI / 2))).toBeLessThan(0.05);
+  });
+
+  it("with the stick pointing at no foe, the blow goes where the stick points", () => {
+    const { sim, p } = crowd(1.0);
+    sim.step({ sx: 0, sy: -1, pressed: ["LP"] }); // stick away from both
+    expect(p.state).toBe("attack");
+    expect(Math.abs(wrapAngle(p.heading + Math.PI / 2))).toBeLessThan(0.05);
+  });
+
+  it("between two foes in the stick's cone, the nearer one wins", () => {
+    const { sim, p, near } = crowd(1.6);
+    sim.step({ sx: 0.7, sy: 0.7, pressed: ["LP"] }); // 45 degrees: between the far foe (+x) and the near one (+y)
+    expect(p.target).toBe(near.id);
+  });
+
+  it("a fireball drawn toward the foe at the side flies at it, though the lock is on the far one", () => {
+    const { sim, p, near } = crowd(1.6);
+    const draw = [[1, 0], [0.7, 0.7], [0, 1]]; // a quarter circle ending toward +y
+    const ev = run(sim, 7, (i) => ({ sx: draw[Math.min(2, i >> 1)][0], sy: draw[Math.min(2, i >> 1)][1], pressed: i === 6 ? ["LP"] : [] }));
+    expect(ev.find((e) => e.type === "startup")?.key).toBe("palm");
+    expect(p.target).toBe(near.id);
+  });
+
+  it("with the stick at rest, the blow goes to the foe locked on", () => {
+    const { sim, p, far } = crowd(1.0);
+    sim.step({ pressed: ["LP"] });
+    expect(p.target).toBe(far.id);
+    expect(Math.abs(wrapAngle(p.heading))).toBeLessThan(0.05);
+  });
+
+  it("a light blow chains into itself three times at most: the foe gets a breath before a fourth", () => {
+    const { sim, d } = duel(0.9);
+    d.hp = d.hpMax = 1e6;
+    let hits = 0;
+    let free = 0; // frames the foe stood free between the third hit and the fourth
+    for (let i = 0; i < 240 && hits < 4; i++) {
+      sim.step(press("LP"));
+      for (const e of sim.drain()) if (e.type === "hit") hits++;
+      if (hits === 3 && !["hitstun", "blockstun"].includes(d.state)) free++;
+    }
+    expect(hits).toBeGreaterThanOrEqual(3);
+    expect(free).toBeGreaterThanOrEqual(3);
+  });
+
+  it("a foe just hit is on its guard: a thug blocks most jabs that come after a string", () => {
+    let blocked = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const sim = new BrawlSim(GAME, CHARS, seed);
+      sim.start();
+      sim.state = "fight";
+      const p = sim.player;
+      const d = sim.fighters.find((f) => f.team === "enemy");
+      Object.assign(p, { x: 0, y: 0, yaw: 0 });
+      Object.assign(d, { x: 0.9, y: 0, yaw: Math.PI, hp: 1e6, hpMax: 1e6 });
+      d.def = { ...d.def, ai: { skill: 0.35, aggro: 0 } };
+      d.memory.plan = { range: 0.9 };
+      d.memory.next = 1e9;
+      let hits = 0;
+      let i = 0;
+      for (; i < 200 && hits < 3; i++) {
+        sim.step(press("LP"));
+        for (const e of sim.drain()) if (e.type === "hit") hits++;
+      }
+      while (i++ < 400 && ["hitstun", "blockstun"].includes(d.state) || p.state === "attack") sim.step(idle), sim.drain();
+      run(sim, 6); // a breath, then one more jab
+      const out = run(sim, 40, (k) => (k === 0 ? press("LP") : idle));
+      if (out.some((e) => e.type === "block")) blocked++;
+    }
+    expect(blocked).toBeGreaterThanOrEqual(12);
+  });
+
+  it("a normal that lands chains into a heavier one (light, then medium, then heavy), never a lighter one", () => {
+    const moves = { ...MOVES, kick: N({ clip: "jab", input: "LK", damage: 30, cancel: ["special"] }),
+      big: N({ clip: "hook", input: "HK", damage: 90, tier: "heavy", cancel: [] }) };
+    const game = { ...GAME, movesets: { ...GAME.movesets, m: moves } };
+    const sim = new BrawlSim(game, CHARS, 3);
+    sim.start();
+    sim.state = "fight";
+    const p = sim.player;
+    const d = sim.fighters.find((f) => f.team === "enemy");
+    Object.assign(p, { x: 0, y: 0, yaw: 0 });
+    Object.assign(d, { x: 0.9, y: 0, yaw: Math.PI, hp: 1e6, hpMax: 1e6, def: { ...d.def, ai: { skill: 0, aggro: 0 } } });
+    d.memory.next = 1e9;
+    p.state = "attack";
+    p.move = moves.kick;
+    p.moveKey = "kick";
+    p.connected = true;
+    p.mt = p.lastContact = 10;
+    expect(sim.canStart(p, moves.big, "big")).toBe(true); // light kick xx heavy kick, though its own list has no normals
+    p.move = moves.big;
+    p.moveKey = "big";
+    expect(sim.canStart(p, moves.kick, "kick")).toBe(false); // heavy back into light: no
+  });
+
+  it("a heavy chained off a landed light comes out fast enough to combo (light, light, heavy)", () => {
+    const sim = new BrawlSim(GAME, CHARS, 3);
+    sim.start();
+    sim.state = "fight";
+    const p = sim.player;
+    const d = sim.fighters.find((f) => f.team === "enemy");
+    Object.assign(p, { x: 0, y: 0, yaw: 0 });
+    Object.assign(d, { x: 0.9, y: 0, yaw: Math.PI, hp: 1e6, hpMax: 1e6, def: { ...d.def, ai: { skill: 0, aggro: 0 } } });
+    d.memory.next = 1e9;
+    d.memory.plan = { range: 0.9 };
+    const hits = [];
+    let fresh = true; // one press as soon as the last blow lands, as a player would
+    for (let i = 0; i < 200 && hits.length < 3; i++) {
+      sim.step(fresh ? press(hits.length < 2 ? "LP" : "HP") : idle);
+      fresh = false;
+      for (const e of sim.drain()) if (e.type === "hit" && e.att === p) ((fresh = true), hits.push(e));
+    }
+    expect(hits.map((e) => e.key)).toEqual(["jab", "jab", "hook"]);
+    expect(hits[2].combo).toBe(3);
+  });
+
+  it("a named target combo is flagged when its blows land in order, and hits a little harder", () => {
+    const quick = { ...MOVES.hook, clip: "jab", tier: "heavy" }; // a heavy quick enough to combo after a jab
+    const game = { ...GAME, fighters: { ...GAME.fighters, hero: { ...GAME.fighters.hero, combos: [{ name: "Tide Breaker", seq: ["jab", "jab", "hook"] }] } },
+      movesets: { ...GAME.movesets, m: { ...MOVES, hook: quick } } };
+    const sim = new BrawlSim(game, CHARS, 3);
+    sim.start();
+    sim.state = "fight";
+    const p = sim.player;
+    const d = sim.fighters.find((f) => f.team === "enemy");
+    Object.assign(p, { x: 0, y: 0, yaw: 0 });
+    Object.assign(d, { x: 0.9, y: 0, yaw: Math.PI, hp: 1e6, hpMax: 1e6, def: { ...d.def, ai: { skill: 0, aggro: 0 } } });
+    d.memory.next = 1e9;
+    d.memory.plan = { range: 0.9 };
+    const ev = [];
+    let hits = 0;
+    for (let i = 0; i < 200 && !ev.some((e) => e.type === "target"); i++) {
+      sim.step(press(hits < 2 ? "LP" : "HP"));
+      for (const e of sim.drain()) {
+        ev.push(e);
+        if (e.type === "hit") hits++;
+      }
+    }
+    const t = ev.find((e) => e.type === "target");
+    expect(t?.name).toBe("Tide Breaker");
+    const last = ev.filter((e) => e.type === "hit").at(-1);
+    expect(last.key).toBe("hook");
+    expect(last.target).toBe(true);
   });
 
   it("holding back blocks a high blow; chip comes only from specials", () => {
@@ -446,6 +606,49 @@ describe("brawler ai", () => {
       expect(both).toBe(0);
       expect(onWaking).toBe(0);
       expect(downs).toBeLessThanOrEqual(3); // in 12 s standing still: hurt, not pinned to the floor
+    }
+  });
+
+  /** Two thugs whose only special is a long charging rush (a shoulder barge), set on the hero. */
+  function chargers(seed) {
+    const charge = { clip: "wheel", input: "[4]6P", kind: "special", damage: 70, tier: "medium", guard: "mid", on_hit: "knockdown", travel: 3 };
+    const pack = { ...GAME, fighters: { ...GAME.fighters, dummy: { ...GAME.fighters.dummy, ai: { skill: 0.6, aggro: 1 } } },
+      movesets: { ...GAME.movesets, t: { jab: MOVES.jab, charge } }, waves: [{ name: "Pair", enemies: [{ fighter: "dummy", count: 2 }] }] };
+    const sim = new BrawlSim(pack, CHARS, seed);
+    sim.start();
+    return sim;
+  }
+
+  it("a foe warns before it rushes: it stops, shouts and marks the floor half a second ahead", () => {
+    for (const seed of [1, 2, 3]) {
+      const sim = chargers(seed);
+      const warned = new Map();
+      let rushes = 0;
+      for (let i = 0; i < 60 * 20 && sim.state !== "lost"; i++) {
+        sim.step({});
+        for (const e of sim.drain()) {
+          if (e.type === "warn") warned.set(e.f.id, sim.frame);
+          if (e.type === "startup" && e.key === "charge") {
+            rushes++;
+            expect(warned.has(e.f.id)).toBe(true);
+            expect(sim.frame - warned.get(e.f.id)).toBeGreaterThanOrEqual(28);
+            warned.delete(e.f.id);
+          }
+        }
+      }
+      expect(rushes).toBeGreaterThan(0);
+    }
+  });
+
+  it("rushes are rare and never back to back: five seconds between any two at the hero", () => {
+    for (const seed of [1, 2, 3]) {
+      const sim = chargers(seed);
+      const at = [];
+      for (let i = 0; i < 60 * 30 && sim.state !== "lost"; i++) {
+        sim.step({});
+        for (const e of sim.drain()) if (e.type === "startup" && e.key === "charge") at.push(sim.frame);
+      }
+      for (let k = 1; k < at.length; k++) expect(at[k] - at[k - 1]).toBeGreaterThanOrEqual(300);
     }
   });
 

@@ -86,7 +86,7 @@ describe("move lists read like a fighting game", () => {
   });
 
   it("a slow motion does not count", () => {
-    expect(pick(play([2, 3, 6], ["LP"], 9))).toBe("jab");
+    expect(pick(play([2, 3, 6], ["LP"], 12))).toBe("jab"); // over half a second
   });
 
   it("a throw needs both buttons and a victim in reach; else the jab", () => {
@@ -125,5 +125,44 @@ describe("the pad's left stick", async () => {
     expect(padMove([1, 0], rb).run).toBe(false);
     expect(padMove([0.4, 0], rt).run).toBe(true);
     expect(padMove([0, 0], right)).toMatchObject({ x: 1, run: false });
+  });
+});
+
+describe("motions on a top-down stick, drawn toward any foe", () => {
+  // octants of the stick on the ground: 0 = +x, 2 = +y, 4 = -x, 6 = -y; the fighter faces +x (octant 0)
+  const DIGIT_AT_FACING_0 = { 0: 6, 1: 9, 2: 8, 3: 7, 4: 4, 5: 1, 6: 2, 7: 3 };
+  /** Feed absolute stick octants (null = neutral), each held `hold` frames, then press on the last. */
+  function drawn(octs, buttons, hold = 2) {
+    const log = new InputLog();
+    let f = 0;
+    const d = (o) => (o == null ? 5 : DIGIT_AT_FACING_0[o]);
+    for (const o of octs) for (let i = 0; i < hold; i++) log.push(f++, d(o), [], [], o);
+    log.push(f++, d(octs.at(-1)), buttons, [], octs.at(-1));
+    return log;
+  }
+
+  it("a quarter circle ending toward a foe off to the side (not where the fighter faces) is 236, aimed that way", () => {
+    // forward is +y (octant 2): 236 there is octants 0 (its "2" side... the fighter's right), 1, 2
+    const want = wanted(drawn([0, 1, 2], ["LP"]), LIST, { meter: 0 });
+    expect(want.key).toBe("palm");
+    expect(want.dir).toBe(2);
+  });
+
+  it("drawn round the other way, it is the same quarter circle", () => {
+    const want = wanted(drawn([4, 3, 2], ["LP"]), LIST, { meter: 0 });
+    expect(want.key).toBe("palm");
+    expect(want.dir).toBe(2);
+  });
+
+  it("a motion drawn toward where the fighter faces keeps that way", () => {
+    expect(wanted(drawn([6, 7, 0], ["LP"]), LIST, { meter: 0 }).dir).toBe(0);
+  });
+
+  it("a quarter circle spread over a third of a second still counts", () => {
+    expect(wanted(drawn([6, 7, 0], ["LP"], 6), LIST, { meter: 0 })?.key).toBe("palm");
+  });
+
+  it("a straight push and a punch is a punch, not a special", () => {
+    expect(wanted(drawn([2, 2, 2], ["LP"]), LIST, { meter: 0 })?.key).toBe("jab");
   });
 });

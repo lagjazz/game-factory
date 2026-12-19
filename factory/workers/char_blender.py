@@ -16,6 +16,7 @@ sys.path.insert(0, JOB["workers"])  # the script runs from a temp copy
 import strikes  # noqa: E402  (plain numpy, tested in tests/test_strikes.py)
 import hinge  # noqa: E402  (plain numpy, tested in tests/test_hinge.py)
 import timing  # noqa: E402  (plain Python, tested in tests/test_timing.py)
+import fist as fists  # noqa: E402  (plain numpy, tested in tests/test_fist.py)
 OUT = JOB["out"]
 FPS = 30
 IN_PLACE = {"idle", "walk", "run", "jump"}
@@ -495,6 +496,62 @@ def retime(arm, poses, win, spec, speed):
     return out, win
 
 
+def fist_pose(arm):
+    """Local rotations that close every finger of our rig into a fist (fist.py), from its rest pose. Empty when the rig
+    has no finger bones."""
+    out = {}
+    for side in ("Left", "Right"):
+        try:
+            hand, mid, thumb = (arm.data.bones[bone_named(arm, side + n)] for n in ("Hand", "HandMiddle1", "HandThumb1"))
+        except StopIteration:
+            continue
+        normal = fists.palm_normal(hand.head_local, mid.head_local, thumb.head_local, side == "Right")
+        for finger, angles in fists.ANGLES.items():
+            for j, deg in enumerate(angles, 1):
+                try:
+                    b = arm.data.bones[bone_named(arm, f"{side}Hand{finger}{j}")]
+                except StopIteration:
+                    continue
+                d = b.tail_local - b.head_local
+                axis = fists.curl_axis(d, normal) if finger != "Thumb" else fists.curl_axis(d, normal) * 0.6 + np.cross(normal, d / d.length) * 0.4
+                local = b.matrix_local.to_3x3().inverted() @ Vector(axis)
+                out[b.name] = Quaternion(local.normalized(), math.radians(deg))
+    return out
+
+
+def clench(poses, grip, wrists=()):
+    """The fingers of every pose set to the fist; the wrists named keep only their roll about the forearm, so a punch
+    lands with the fist in line with the arm instead of bent down like a slap."""
+    def straight(q):
+        return {w: Quaternion(fists.twist(tuple(q[w]))) for w in wrists if w in q}
+    return [(o, {**q, **grip, **straight(q)}) for o, q in poses]
+
+
+def elbows_down(arm, poses):
+    """Each arm's elbow turned to point down (fist.elbow_turn): the upper arm turns about the shoulder-wrist line, so
+    the fist lands where the clip put it and the forearm and hand go round with it."""
+    mw = arm.matrix_world.to_3x3().normalized()
+    sides = [[arm.pose.bones[bone_named(arm, s + n)] for n in ("Arm", "ForeArm", "Hand")] for s in ("Left", "Right")]
+    out = []
+    for off, quats in poses:
+        q = dict(quats)
+        set_pose(arm, (off, q))
+        heads = [arm.matrix_world @ up.head for up, _, _ in sides]
+        for k, (up, fa, hand) in enumerate(sides):
+            s, e, w = heads[k], arm.matrix_world @ fa.head, arm.matrix_world @ hand.head
+            outward = s - (heads[0] + heads[1]) / 2
+            outward.z = 0
+            phi = fists.elbow_turn(s, e, w, outward)
+            if not phi or up.name not in q:
+                continue
+            turn = mw.inverted() @ Matrix.Rotation(phi, 3, (w - s).normalized()) @ mw  # in the armature's space
+            M = up.matrix.to_3x3().normalized()
+            C = M @ q[up.name].to_matrix().inverted()  # parent and rest, without this bone's own turn
+            q[up.name] = (C.inverted() @ turn @ M).to_quaternion()
+        out.append((off, q))
+    return out
+
+
 def split_root(poses, keep):
     """Horizontal travel leaves the animation and becomes a track the game applies (or is thrown away when keep is False)."""
     x0, y0 = poses[0][0].x, poses[0][0].y
@@ -507,6 +564,8 @@ def process(arm, meshes):
     first = retarget(arm, JOB["grip_fbx"])
     weapon, top, agree = attach_weapon(arm, first) if JOB.get("weapon") else (None, 0, 1)
     clips = {}
+    grip = fist_pose(arm) if JOB.get("hold") == "fist" else {}
+    wrists = [bone_named(arm, s + "Hand") for s in ("Left", "Right")] if grip else []
     for spec in JOB["clips"]:
         speed = spec.get("speed", 1.0)
         flying = spec.get("flying", spec["name"].startswith("jump"))  # airborne clips keep their height
@@ -529,6 +588,10 @@ def process(arm, meshes):
         for name, a, b, win in parts:
             travels = not JOB.get("in_place") and name not in IN_PLACE and not name.startswith("jump")
             sub, rate = poses[a : b + 1], speed
+            if grip and spec.get("hands", "fist") == "fist":  # after the blows are found: the fist moves a little
+                sub = clench(sub, grip, wrists if spec.get("attack") else ())
+            if spec.get("elbows") == "down":
+                sub = elbows_down(arm, sub)
             if spec.get("timing") and fist and win and not isinstance(win[0], list):
                 sub, win = retime(arm, sub, win, spec, speed)
                 rate = 1.0  # the timing is in real frames: no further speed-up

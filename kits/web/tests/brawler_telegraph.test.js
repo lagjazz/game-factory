@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { warns, windup } from "../brawler/telegraph.js";
+import { rushSpan, warns, windup } from "../brawler/telegraph.js";
 import { LUNGE, TEMPO } from "../brawler/rules.js";
 
 describe("the floor telegraph of a foe's big blow", () => {
@@ -19,5 +19,12 @@ describe("the floor telegraph of a foe's big blow", () => {
     const special = windup({ kind: "special", tier: "heavy", travel: 2 }, { ...row, rate: 1.5 });
     expect(special.secs).toBeCloseTo(0.36 / 1.5);
     expect(special.reach).toBeCloseTo(0.9 + 2 + 0.35);
+  });
+
+  it("a rush is marked from the moment it is announced to the blow, as far as the charge carries", () => {
+    const row = { rate: 1, hits: [{ window: [0.3, 0.6], reach: 0.9 }] };
+    const span = rushSpan({ kind: "special", tier: "medium", travel: 3 }, row, 32);
+    expect(span.secs).toBeCloseTo(32 / 60 + 0.3);
+    expect(span.reach).toBeCloseTo(0.9 + 3 + 0.35);
   });
 });

@@ -86,7 +86,7 @@ def layer(tier: str, punch: np.ndarray, crack: np.ndarray | None, boom: np.ndarr
 
 def build(lib: Path) -> dict[str, list[Path]]:
     """fight_<tier>_NN.wav in lib for every tier, from lib's punch / gore_hit / war_boom files."""
-    punches = [_load(p) for p in sorted(lib.glob("punch_*.wav"))]
+    punches = [_load(p) for p in sorted(lib.glob("punch_[0-9][0-9].wav"))]
     if not punches:
         raise SystemExit(f"no punch_*.wav in {lib}: cut the library first (gf sfx)")
     cracks = [_load(p) for p in sorted(lib.glob("gore_hit_*.wav"))] or [None]
