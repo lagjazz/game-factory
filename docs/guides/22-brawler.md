@@ -127,6 +127,8 @@ gf web-serve $P                # 4. 自己玩
 | 236P 潮掌（火球） | `fireball.fbx`，`speed` 1.6 | 双掌后收再推出 |
 | 623P 鹤升（升龙） | `uppercut.fbx`，`limb: lfist` | 这段是左手出拳；配合招式的 `rise` 腾空 |
 | 214K 旋风轮 | `hurricane_kick.fbx`，`flying: true` | 空中旋转踢；`flying` 让烘焙不把空中的身子按回地面 |
+| 236236P 百潮（超必杀） | `quad_punch.fbx`，`hits: 4` | 四连快拳，接 `tide_final` 终结 |
+| j.HK 坠鸥（跳踢） | `flying_kick.fbx` | 大幅飞踢；这段是左脚，不写 `limb` 让烘焙自己找 |
 
 Mixamo 的动作头尾有很长的站姿，烘焙自动按出拳的快慢切掉；`windup` / `recover` 是留在出拳前后的秒数。找不到出拳时（报 "no blow found"）：动作太慢就加 `speed`；`limb` 写错了手（Mixamo 有的招是左手）会把向后蓄力认成出拳，去掉 `limb` 或改成另一只手，再看烘焙出的 `hits[0].window` 那几帧拳头是不是在往前、往上走。
 
