@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -426,3 +427,19 @@ def test_missing_stock_sounds_are_skipped_but_a_named_one_is_an_error(tmp_path, 
     assert not (out / "hit_old_01.ogg").exists()
     with pytest.raises(wg.GameSpecError, match="boom"):
         wg._sounds({"hit": "bang"}, out)
+
+
+def test_a_character_is_baked_again_when_a_clip_file_changes_in_place(tmp_path):
+    clip, model = tmp_path / "kick.fbx", tmp_path / "hero.glb"
+    clip.write_bytes(b"one")
+    model.write_bytes(b"m")
+    char = {"model": str(model), "clips": {"idle": str(clip), "kick": {"fbx": "kick.fbx", "attack": True}}}
+    first = web_game.bake_stamp(char, tmp_path)
+    assert web_game.bake_stamp(char, tmp_path) == first
+    os.utime(clip, ns=(1, 1))  # a new file under the same name
+    clip.write_bytes(b"two!")
+    assert web_game.bake_stamp(char, tmp_path) != first
+
+
+def test_the_bake_stamp_covers_every_module_the_baker_imports():
+    assert {"char_blender.py", "strikes.py", "hinge.py"} <= set(web_game.BAKER)

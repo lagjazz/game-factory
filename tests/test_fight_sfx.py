@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import soundfile as sf
 
 from factory.workers import fight_sfx
@@ -51,24 +52,44 @@ def test_no_punches_says_what_to_do(tmp_path):
         raise AssertionError("expected SystemExit")
 
 
-def _centroid(x):
-    spec = np.abs(np.fft.rfft(x)) ** 2
-    hz = np.fft.rfftfreq(len(x), 1 / SR)
-    return (spec * hz).sum() / spec.sum()
+def _take(path, lead, swell, gap=0.0, second=0.0, sr=SR, seed=0):
+    """A generated whoosh take: silence, one swell of `swell` seconds, then (after `gap`) a smaller second one."""
+    rng = np.random.default_rng(seed)
+
+    def bump(secs, gain):
+        t = np.linspace(0, 1, int(secs * sr))
+        return rng.standard_normal(len(t)) * np.sin(np.pi * t) ** 2 * gain
+
+    x = np.concatenate([rng.standard_normal(int(lead * sr)) * 1e-3, bump(swell, 0.6)])
+    if second:
+        x = np.concatenate([x, np.zeros(int(gap * sr)), bump(second, 0.3)])
+    x = np.concatenate([x, rng.standard_normal(int(0.3 * sr)) * 1e-3])
+    sf.write(path, x.astype(np.float32), sr)
 
 
-def test_whiffs_swish_shorter_and_higher_for_a_light_blow(tmp_path):
-    made = fight_sfx.whiffs(tmp_path)
+def test_whiffs_are_cut_from_recorded_takes_one_swell_each(tmp_path):
+    takes, lib = tmp_path / "takes", tmp_path / "lib"
+    takes.mkdir()
+    lib.mkdir()
+    for k in range(fight_sfx.VARIANTS + 1):
+        _take(takes / f"light_{k}.wav", 0.3, 0.09, gap=0.4, second=0.1, seed=k)
+        _take(takes / f"medium_{k}.wav", 0.2, 0.18, seed=k)
+        _take(takes / f"heavy_{k}.wav", 0.1, 0.9, sr=44100, seed=k)  # longer than a heavy swish may be
+    made = fight_sfx.whiffs(lib, takes)
     assert set(made) == set(fight_sfx.WHIFFS)
-    for paths in made.values():
+    for tier, paths in made.items():
         assert len(paths) == fight_sfx.VARIANTS
         for p in paths:
             x, sr = sf.read(p)
             assert sr == SR and 0.5 < np.abs(x).max() <= 0.9
-            assert abs(x[0]) < 0.02 and abs(x[-1]) < 0.02  # swells in and out: no click either end
-    light, heavy = (sf.read(made[t][0])[0] for t in ("light", "heavy"))
-    assert len(light) < len(heavy)
-    assert _centroid(light) > _centroid(heavy) * 1.5
-    # the swell peaks before the middle: a blow cuts the air, then trails off
-    env = np.abs(heavy)
-    assert np.argmax(np.convolve(env, np.ones(480) / 480, "same")) < len(heavy) * 0.5
+            assert abs(x[0]) < 0.02 and abs(x[-1]) < 0.02  # no click either end
+            assert len(x) <= fight_sfx.WHIFFS[tier] * SR + 1
+    light = sf.read(made["light"][0])[0]
+    assert len(light) < 0.25 * SR  # the silence before and the second swell after are gone
+    env = np.convolve(np.abs(light), np.ones(240) / 240, "same")
+    assert np.argmax(env) < len(light) * 0.6  # it plays on the strike frame: the swell comes at once
+
+
+def test_whiffs_need_their_takes(tmp_path):
+    with pytest.raises(FileNotFoundError, match="whoosh takes light"):
+        fight_sfx.whiffs(tmp_path, tmp_path)

@@ -114,7 +114,7 @@ gf web-serve $P                # 4. 自己玩
 | 残血减伤 | `rules.js` `MERCY` | 主角血量低于 25% 时每下只吃 75% |
 | 镜头顺击退方向 | `view.js` `KICK` | 命中/格挡时镜头沿击打方向被推一下再弹回（弹簧，轻 3 cm → 终结 14 cm，反击/惩罚 ×1.3），和震屏叠加 |
 | 火球 | `kiball.js`，贴图 `ki_*` / `ember_*` | 不是着色球体：素材包的能量核心 + 光晕 + 旋涡 + 缠绕气流 + 电弧闪烁 + 两条拖尾（蓝焰 + 彗尾，按屏幕上的飞行方向转），打中或飞完炸开一圈蓝色冲击，出手时掌心先闪一下；起手时（`chargeOf`）气在出招那只手上聚起来，跟着手走、随起手进度变大变亮，球一出手就没了。颜色压成深蓝，只在层层交叠的中心发白（以前叠出来一颗奶白球）；一套着色器、4 颗对象池。格挡、对波、超必杀起手也用这些贴图，不再画发光球和圆环 |
-| 挥拳风声 | `fight_sfx.whiffs`（合成），`sim` 的 `swing` 事件 | 每一下出手（连打每拳一下）在攻击判定开始的那一帧放风声，不是起手就放；轻：0.14 秒高频短促，中：0.2 秒，重：0.3 秒低沉；音调随机 ±6% |
+| 挥拳风声 | `fight_sfx.whiffs`，`sim` 的 `swing` 事件 | 每一下出手（连打每拳一下）在攻击判定开始的那一帧放风声，不是起手就放。声音从录好的风声里切出最响的那一段（轻 ≤0.22 秒、中 ≤0.3 秒、重 ≤0.45 秒）；音调随机 ±6%。风声原料在声音库 `_raw/whoosh_takes/<轻中重>_NN.wav`，用本机 MOSS-SoundEffect（`/mnt/ai/apps/MOSS-SoundEffect`，Apache-2.0）按"快拳划破空气""重拳""武术重踢"生成后挑的（看频谱：只要一个干净的鼓包）。原来用噪声合成，频谱平坦，听着是沙沙声，不要再用 |
 | 分层打击音效 | `factory/workers/fight_sfx.py`（`python -m factory.workers.fight_sfx` 写进音效库） | 每档 4 个变体：库里的拳肉声（轻的放快、重的放慢）+ 重击加碎裂脆响 + 合成的下坠低频（轻 110→80 Hz 0.06 秒，重 66→38 Hz 0.26 秒，终结 60→30 Hz 0.42 秒再加爆炸尾音）；必杀喊声 `kiai`、火球出手 `ki_fire`、火球命中 `ki_blast` 也从 Sonniss 包里切 |
 | 已有的 | — | 闪白、震屏、FOV 冲击、受击抖动、拳脚拖尾、连击计数、挨打红边、手柄震动 |
 
@@ -130,7 +130,7 @@ gf web-serve $P                # 4. 自己玩
 | HK 高扫腿 | `lib:anims/ue_martial/Volume1_MT_kick01.fbx` | 泰拳回旋踢，腿平伸到满（左脚） |
 | 236P 潮掌（火球） | `lib:anims/kimodo_fight/k_palm_push.fbx`，`speed` 1.6 | 低马步双掌并拢推到胸前（Kimodo 加关键姿势生成）；原来的 Mixamo `fireball` 两手推出去是分开的 |
 | 623P 鹤升（升龙） | `lib:anims/kimodo_fight/k_rising_upper.fbx`，`speed` 1.4，`limb: rfist` | 右拳直冲向上、身子跟着离地（Kimodo 加关键姿势生成）；烘焙把身子按回地面，腾空由招式的 `rise` 做 |
-| 214K 旋风轮 | `hurricane_kick.fbx`，`flying: true` | 空中旋转踢；`flying` 让烘焙不把空中的身子按回地面 |
+| 214K 旋风轮（旋风腿） | `lib:anims/kimodo_fight/k_hurricane.fbx`，`flying: true`，`limb: rfoot`，`windup` 0.1，`recover` 0.35 | 离地 0.35 米，右腿伸直、左膝收起，0.8 秒转两圈落地；脚扫在胸口高度（约 1 米），对手蹲下躲不过（扫在头的高度时 AI 一蹲就躲开，自动对打会输）。不是动捕，是 `tools/kimodo/held_spin.py` 按一个定格姿势转出来的（格斗游戏的旋风腿本来就是手 K 的，动捕做不出人悬在空中）。`flying` 让烘焙不把空中的身子按回地面。原来的 Mixamo `hurricane_kick` 贴着地面、腿是弯的，看不出是旋风腿 |
 | 236236P 百潮（超必杀） | `quad_punch.fbx`，`hits: 4` | 四连快拳，接 `tide_final` 终结 |
 | j.HK 坠鸥（跳踢） | `flying_kick.fbx` | 大幅飞踢；这段是左脚，不写 `limb` 让烘焙自己找 |
 
@@ -157,6 +157,7 @@ CUDA_VISIBLE_DEVICES=0 TEXT_ENCODER_DEVICE=cpu HF_HOME=/mnt/ai/hf_cache /mnt/ai/
   /mnt/ai/apps/Kimodo/.venv/bin/python tools/kimodo/check_pose.py $K/palms_c.json   # 先看约束姿势里两手在哪，再花 75 秒生成
   ```
   然后在 `kimodo_gen` 后加 `--constraints $K/palms_c.json`。
+- 动捕做不出的定格招（人悬在空中转圈的旋风腿）用 `tools/kimodo/held_spin.py`：取一个样本第一帧当架势，定一个姿势，抬起、绕竖轴转几圈、落地，直接写成同样的 BVH。
 - 挑好的样本放进一个目录，执行 `gf ue-anim 目录 输出目录`，再用 `gf assets add 输出目录 --kind anim --license ai-made` 入库（`kimodo_fight` 就是这样来的）。
 - 每个样本先画成火柴人逐帧看，进游戏后再用侧面近景看。
 

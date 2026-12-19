@@ -100,13 +100,12 @@
       "limb": "rfist"
     },
     "gale_wheel": {
-      "fbx": "lib:anims/mixamo_fight/hurricane_kick.fbx",
+      "fbx": "lib:anims/kimodo_fight/k_hurricane.fbx",
       "attack": true,
-      "limb": [
-        "rfoot",
-        "lfoot"
-      ],
-      "flying": true
+      "limb": "rfoot",
+      "flying": true,
+      "windup": 0.1,
+      "recover": 0.35
     },
     "tide_rush": {
       "fbx": "lib:anims/mixamo_fight/quad_punch.fbx",

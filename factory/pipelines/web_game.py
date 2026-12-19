@@ -155,6 +155,34 @@ def _load_ref(ref: Any, project: Path) -> dict[str, Any]:
     raise GameSpecError(f"no such file: {ref}")
 
 
+# the baker (runs in Blender) and the plain-numpy modules it imports: a change in any of them bakes again
+BAKER = ("char_blender.py", "strikes.py", "hinge.py")
+
+
+def _files_in(value: Any, base: Path) -> list[Path]:
+    """Every string in a spec that names an existing file (lib: references and paths)."""
+    if isinstance(value, dict):
+        return [f for v in value.values() for f in _files_in(v, base)]
+    if isinstance(value, list):
+        return [f for v in value for f in _files_in(v, base)]
+    if isinstance(value, str) and value:
+        try:
+            p = asset_lib.resolve(value, base)
+        except asset_lib.AssetLibError:
+            return []
+        return [p] if p.is_file() else []
+    return []
+
+
+def bake_stamp(spec: dict[str, Any], base: Path) -> str:
+    """What a character's bake depends on: its spec, the baker's code, and each model and clip file it names
+    (path, size, time), so a clip replaced under the same name is baked again."""
+    workers = REPO_ROOT / "factory/workers"
+    code = {m: hashlib.sha256((workers / m).read_bytes()).hexdigest() for m in BAKER}
+    files = sorted({f"{f.resolve()} {f.stat().st_size} {f.stat().st_mtime_ns}" for f in _files_in(spec, base)})
+    return json.dumps([spec, code, files], sort_keys=True)
+
+
 def _characters(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]:
     """Bake every character the game uses; unchanged ones are kept."""
     out.mkdir(parents=True, exist_ok=True)
@@ -166,8 +194,7 @@ def _characters(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any
             spec["sprites"] = {**(own if isinstance(own, dict) else {}), "preset": game["kind"]}
         else:
             spec.pop("sprites", None)
-        code = hashlib.sha256((REPO_ROOT / "factory/workers/char_blender.py").read_bytes()).hexdigest()
-        stamp, want = out / f"{name}.spec", json.dumps([spec, code], sort_keys=True)
+        stamp, want = out / f"{name}.spec", bake_stamp(spec, project)
         if not stamp.exists() or stamp.read_text(encoding="utf-8") != want:
             # a directory of its own, because the baker clears its scratch folders
             work = project / ".bake" / name
