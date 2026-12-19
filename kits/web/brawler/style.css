@@ -133,7 +133,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; }
 .bw-boons .card p { font-size: 15px; line-height: 1.5; color: #e8dcc6; }
 .bw-boons kbd, .bw-screen kbd { font: 12px system-ui, sans-serif; padding: 2px 7px; border: 1px solid #e9c27a88; border-radius: 4px; color: var(--gold); }
 .bw-boons .have { text-align: center; color: #cdbb98; font-size: 13px; }
-.bw-moves .card { max-width: 760px; max-height: 82vh; overflow: auto; padding: 26px 32px; background: #120d09f2; border: 1px solid #e9c27a55; }
+.bw-moves .card { width: min(1280px, 94vw); max-height: 92vh; overflow: auto; padding: 22px 32px; background: #120d09f2; border: 1px solid #e9c27a55;
+  columns: 2; column-gap: 44px; } /* two columns: the whole list fits on one screen, a pad cannot scroll */
+.bw-moves .card > h2, .bw-moves .card > .note, .bw-moves .card > .go { column-span: all; }
+.bw-moves .row { break-inside: avoid; }
+.bw-moves h3 { break-after: avoid; }
 .bw-moves h2 { margin: 0 0 8px; color: var(--gold-hi); letter-spacing: 0.08em; }
 .bw-moves h3 { margin: 16px 0 6px; font-size: 13px; letter-spacing: 0.35em; text-transform: uppercase; color: var(--gold); }
 .bw-moves .row { display: grid; grid-template-columns: 1.4fr 1fr 1.4fr; gap: 12px; padding: 5px 0; border-bottom: 1px solid #ffffff12; font-size: 15px; }
