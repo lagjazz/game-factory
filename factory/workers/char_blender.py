@@ -14,6 +14,7 @@ from mathutils import Matrix, Quaternion, Vector
 JOB = json.load(open(sys.argv[sys.argv.index("--") + 1]))
 sys.path.insert(0, JOB["workers"])  # the script runs from a temp copy
 import strikes  # noqa: E402  (plain numpy, tested in tests/test_strikes.py)
+import hinge  # noqa: E402  (plain numpy, tested in tests/test_hinge.py)
 OUT = JOB["out"]
 FPS = 30
 IN_PLACE = {"idle", "walk", "run", "jump"}
@@ -125,6 +126,43 @@ def twist_half(arm, drivers, q):
         q[tw] = mt.inverted() @ Quaternion((0, 1, 0), turn * 0.5) @ mt
 
 
+def hinge_limbs(arm, mapped):
+    """Elbows and knees of our rig: (upper, lower, end, rest of lower in upper, rest of end in lower, hinge in the
+    lower bone's frame), for the limbs the clip moves. The hinge comes from our rest pose: an elbow folds forward,
+    a knee backward; forward is the way the toes point."""
+    B = lambda n: arm.data.bones[bone_named(arm, n)]  # noqa: E731
+    try:
+        fwd = B("LeftToeBase").head_local - B("LeftFoot").head_local
+    except StopIteration:
+        return []
+    fwd.z = 0
+    fwd = np.array(fwd.normalized())
+    out = []
+    for side in ("Left", "Right"):
+        for names, bend in ((("Arm", "ForeArm", "Hand"), fwd), (("UpLeg", "Leg", "Foot"), -fwd)):
+            try:
+                up, lo, end = (B(side + n) for n in names)
+            except StopIteration:
+                continue
+            if lo.name not in mapped or up.name not in mapped:
+                continue
+            rf = np.array((up.matrix_local.inverted() @ lo.matrix_local).to_3x3())
+            re = np.array((lo.matrix_local.inverted() @ end.matrix_local).to_3x3())
+            out.append((up.name, lo.name, end.name, rf, re, hinge.axis(np.array(lo.matrix_local.to_3x3()), bend)))
+    return out
+
+
+def onto_hinges(limbs, q, rolls):
+    """Each elbow and knee re-rolled onto its hinge (hinge.solve); rolls carries each limb's roll to the next frame."""
+    for up, lo, end, rf, re, h in limbs:
+        if lo not in q:
+            continue
+        M = lambda n: np.array(q.get(n, Quaternion()).to_matrix())  # noqa: E731
+        u, f, e, rolls[lo] = hinge.solve(M(up), M(lo), M(end), rf, re, h, rolls.get(lo))
+        for n, m in ((up, u), (lo, f), (end, e)):
+            q[n] = Matrix([list(r) for r in m]).to_quaternion()
+
+
 def retarget(arm, fbx):
     """Poses of one FBX clip on our rig: [(hips offset in metres, {bone: quaternion})], one entry per source frame.
 
@@ -156,6 +194,7 @@ def retarget(arm, fbx):
         swing[b.name] = (inherited @ r.col[1]).rotation_difference(trest[tgt[key(b.name)]].col[1]).to_matrix() @ inherited
         align[b.name] = swing[b.name].inverted()
     drivers = twist_drivers(arm, {tgt[key(b.name)] for b in pairs})
+    limbs, rolls = hinge_limbs(arm, {tgt[key(b.name)] for b in pairs}), {}
     hips_s, hips_t = bone_named(src, "Hips"), bone_named(arm, "Hips")
     rest_s = src.matrix_world @ src.data.bones[hips_s].head_local
     ratio = (arm.matrix_world @ arm.data.bones[hips_t].head_local).z / max(rest_s.z, 1e-6)
@@ -169,6 +208,7 @@ def retarget(arm, fbx):
             rel = dW[parent[b.name]].inverted() @ dW[b.name] if parent[b.name] else dW[b.name]
             q[t] = (trest[t].inverted() @ rel @ trest[t]).to_quaternion()
         wrist_roll(drivers, q)
+        onto_hinges(limbs, q, rolls)
         twist_half(arm, drivers, q)
         for t, r in q.items():
             if t in prev and r.dot(prev[t]) < 0:
