@@ -148,6 +148,13 @@ def test_a_fighter_strikes_with_bare_hands_and_feet(char, tmp_path):
     assert named["workers"].endswith("factory/workers")  # where char_blender.py finds strikes.py
     with pytest.raises(char_worker.CharSpecError, match="limb"):
         char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "limb": "tail"}}}, tmp_path)
+    # fighting-game timing: a preset or four frame counts; checked here, not deep in Blender
+    timed = char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "timing": "light"}}}, tmp_path)
+    assert next(c for c in timed["clips"] if c["name"] == "jab")["timing"] == "light"
+    with pytest.raises(char_worker.CharSpecError, match="timing"):
+        char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "timing": "slowish"}}}, tmp_path)
+    with pytest.raises(char_worker.CharSpecError, match="timing"):
+        char_worker.build_job({**fighter, "clips": {**fighter["clips"], "cyclone": {"fbx": "a.fbx", "attack": True, "hits": 3, "timing": "light"}}}, tmp_path)
 
 
 def test_sheet_keeps_every_frame_and_the_feet(tmp_path):
@@ -442,4 +449,4 @@ def test_a_character_is_baked_again_when_a_clip_file_changes_in_place(tmp_path):
 
 
 def test_the_bake_stamp_covers_every_module_the_baker_imports():
-    assert {"char_blender.py", "strikes.py", "hinge.py"} <= set(web_game.BAKER)
+    assert {"char_blender.py", "strikes.py", "hinge.py", "timing.py"} <= set(web_game.BAKER)

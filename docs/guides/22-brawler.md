@@ -120,23 +120,36 @@ gf web-serve $P                # 4. 自己玩
 
 ## 招式动作从哪来
 
+### 帧数节奏（像街霸那样干脆）
+
+动捕动作是按演员的速度动的，格斗游戏不是：起手几帧、一下打出去、在伸满的位置定一下（让人看清这个姿势）、再收回来。Jin 的普通技都写了 `timing`（见 `gf guide 16`）：
+
+| 档 | 起手 / 出招 / 定住 / 收招（60 Hz 帧） | 用在 |
+|---|---|---|
+| `light` | 4 / 3 / 2 / 8 | LP 刺拳、2LP |
+| `medium` | 7 / 3 / 3 / 14 | MK 前踢 |
+| `heavy` | 10 / 4 / 4 / 20 | HP 重拳、HK 高扫腿、2HP |
+| `sweep` | 8 / 3 / 3 / 24 | 2HK 扫堂腿 |
+
+必杀技、超必杀、跳踢、投技、蹲踢不写：必杀技的节奏是招式本身（升龙离地、旋风腿转两圈），蹲踢是手 K 的、本身就是收膝再弹。蹲踢写了 `timing` 会让小臂拧过 90°，烘焙会报错。数值是经典正统派角色普通技的量级，不是照抄哪个游戏的帧数表。看效果：`limbs` 里打击点离肩/胯的距离逐帧看，应该是"缩 → 一下弹满 → 停两三帧 → 回到起点"。
+
 主角 Jin 按街霸里"波动拳 / 升龙拳 / 旋风腿"那一类正统空手道角色配招（名字和外形都是原创）：
 
 | 招式 | 动作 | 说明 |
 |---|---|---|
 | 待机 | `lib:anims/mixamo_fight/bouncing_fight_idle.fbx` | 原地小幅弹跳的格斗待机 |
-| LP 刺拳 | `lib:anims/ue_punch/A_jab_01.fbx`，`speed` 1.6，`recover` 0.3 | 拳击刺拳，一出一收共 0.33 秒；原来的 KB 刺拳伸出后停太久，显得慢 |
-| HP 重拳 | `lib:anims/ue_punch/A_heavyRight.fbx` | 转胯送肩的右直拳，手肘一直朝下。原来的 Mixamo `cross_punch` 先把胳膊抡过头顶再打，游戏镜头里像手肘内翻，不要再用 |
-| MK 前踢 | `lib:anims/kimodo_fight/k_front_kick.fbx`，`limb: rfoot`，`windup` 0.15，`recover` 0.3，`speed` 1.3 | 先提膝再弹出，脚踢到腰高、身子站直，两手一直护着脸（Kimodo 生成，不加约束）。烘焙自己找会认成右拳，要写 `limb: rfoot`（写 `lfoot` 找不到出招）。不要用：KB `MidKickFront` 踢的时候身子往后仰；Mixamo `kicking` 两手垂下来；MT `kneekick01` 是膝撞，脚几乎不离地 |
-| HK 高扫腿 | `lib:anims/ue_martial/Volume1_MT_kick01.fbx` | 泰拳回旋踢，腿平伸到满（左脚） |
+| LP 刺拳 | `lib:anims/ue_punch/A_jab_01.fbx`，`timing: light` | 拳击刺拳，一出一收共 0.3 秒；原来的 KB 刺拳伸出后停太久，显得慢 |
+| HP 重拳 | `lib:anims/kimodo_fight/k_reverse_punch.fbx`，`timing: heavy` | 空手道逆突：转胯、右拳直线打满、手肘朝下，打完收回架势。原来的 `ue_punch/A_heavyRight` 起手先把拳举过头顶、收招胳膊从上面绕回来，套上帧数节奏也改不好；更早的 Mixamo `cross_punch` 像手肘内翻 |
+| MK 前踢 | `lib:anims/kimodo_fight/k_front_kick.fbx`，`limb: rfoot`，`timing: medium` | 先提膝再弹出，脚踢到腰高、身子站直，两手一直护着脸（Kimodo 生成，不加约束）。烘焙自己找会认成右拳，要写 `limb: rfoot`（写 `lfoot` 找不到出招）。不要用：KB `MidKickFront` 踢的时候身子往后仰；Mixamo `kicking` 两手垂下来；MT `kneekick01` 是膝撞，脚几乎不离地 |
+| HK 高扫腿 | `lib:anims/ue_martial/Volume1_MT_kick01.fbx`，`timing: heavy` | 泰拳回旋踢，腿平伸到满（左脚） |
 | 236P 潮掌（火球） | `lib:anims/kimodo_fight/k_palm_push.fbx`，`speed` 1.6 | 低马步双掌并拢推到胸前（Kimodo 加关键姿势生成）；原来的 Mixamo `fireball` 两手推出去是分开的 |
 | 623P 鹤升（升龙） | `lib:anims/kimodo_fight/k_rising_upper.fbx`，`speed` 1.4，`limb: rfist` | 右拳直冲向上、身子跟着离地（Kimodo 加关键姿势生成）；烘焙把身子按回地面，腾空由招式的 `rise` 做 |
 | 214K 旋风轮（旋风腿） | `lib:anims/kimodo_fight/k_hurricane.fbx`，`flying: true`，`limb: rfoot`，`windup` 0.1，`recover` 0.35 | 离地 0.35 米，右腿伸直、左膝收起，0.8 秒转两圈落地；脚扫在胸口高度（约 1 米），对手蹲下躲不过（扫在头的高度时 AI 一蹲就躲开，自动对打会输）。不是动捕，是 `tools/kimodo/held_spin.py` 按一个定格姿势转出来的（格斗游戏的旋风腿本来就是手 K 的，动捕做不出人悬在空中）。`flying` 让烘焙不把空中的身子按回地面。原来的 Mixamo `hurricane_kick` 贴着地面、腿是弯的，看不出是旋风腿 |
 | 236236P 百潮（超必杀） | `quad_punch.fbx`，`hits: 4` | 四连快拳，接 `tide_final` 终结 |
 | j.HK 坠鸥（跳踢） | `flying_kick.fbx` | 大幅飞踢；这段是左脚，不写 `limb` 让烘焙自己找 |
-| 2HP 蹲下勾拳 | `lib:anims/fighting_animset_pro/KB_crouch_p_Uppercut_R.fbx`，`limb: rfist` | 蹲着起身打上勾拳。原来的 `KB_crouch_m_Uppercut_R` 收招时背对镜头、胳膊甩到脑后 |
+| 2HP 蹲下勾拳 | `lib:anims/fighting_animset_pro/KB_crouch_p_Uppercut_R.fbx`，`limb: rfist`，`timing: heavy` | 蹲着起身打上勾拳。原来的 `KB_crouch_m_Uppercut_R` 收招时背对镜头、胳膊甩到脑后 |
 | 2LK 蹲踢 | `lib:anims/kimodo_fight/k_low_kick.fbx`，`limb: rfoot`，`windup` 0.3，`recover` 0.4 | 蹲下、身子立着、两手护脸，右膝收起再贴地弹出（`keyed_moves.py low_kick`）。原来的 KB `crouch_p_LowKick_L` 弯腰驼背、两手垂到地上 |
-| 2HK 扫堂腿 | `lib:anims/kimodo_fight/k_sweep.fbx`，`limb: rfoot`，`recover` 0.5 | 左腿深蹲、右腿伸直贴地，绕着左脚转一圈再站起来。`tools/kimodo/held_sweep.py` 按一个定格姿势转出来，转的时候根骨跟着挪，支撑脚不滑。`recover` 写 0.5 才留得住站起来那段（默认的会切在蹲着的时候）。不要用：KB `crouch_m_LowKickRound` 收招两腿劈开摊在地上；Mixamo `leg_sweep` 是站着往后扫；Kimodo 文字生成的"扫堂腿"都是站着踢 |
+| 2HK 扫堂腿 | `lib:anims/kimodo_fight/k_sweep.fbx`，`limb: rfoot`，`timing: sweep` | 左腿深蹲、右腿伸直贴地，绕着左脚转一圈再站起来。`tools/kimodo/held_sweep.py` 按一个定格姿势转出来，转的时候根骨跟着挪，支撑脚不滑。`timing` 用整段动作，站起来那段一定在。不要用：KB `crouch_m_LowKickRound` 收招两腿劈开摊在地上；Mixamo `leg_sweep` 是站着往后扫；Kimodo 文字生成的"扫堂腿"都是站着踢 |
 | LP+LK 退潮摔（投技） | `lib:anims/kimodo_fight/k_toss.fbx`，`limb: rfist`，`windup` 0.6，`recover` 0.6，`speed` 1.2 | 两手往前抓、拉回，身子拧过去弯下，两手并在一起往下斜甩。`tools/kimodo/keyed_moves.py toss` 按四个关键姿势插出来，只转上身，脚不动。命中判定在甩的那一下，对手正好那时倒地。原来的 KB `Backelbow_Uppercut` 两手举过头顶；Kimodo 文字生成的"摔"像挥拳加招手 |
 
 `ue_punch`、`ue_martial` 两包是虚幻商城的（Punch! Animation Pack、MartialArtsFightGame，`gf ue-export` + `gf ue-anim` 转来）：授权只许用在虚幻引擎里，**只能个人测试**，卡片上有 `ue_only=true`，公开发布前要换掉。直拳类不要写 `limb`：写了 `limb` 按相对胯的速度找出拳，会把收拳认成出拳；不写按往外伸找，直拳才对。看动作好不好先在侧面近景逐帧看（侧面看不出就是镜头在身后，透视会让平伸的手臂看着往上翘）。

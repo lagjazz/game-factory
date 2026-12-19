@@ -209,6 +209,15 @@ describe("brawler sim", () => {
     expect(lands({ ...MOVES, jab: { ...MOVES.jab, strike_r: 0.45 } })).toBe(true);
   });
 
+  it("mid-strike, the stick reads toward the foe, not along a body turned to land the blow", () => {
+    const { sim, p } = duel(1.2);
+    run(sim, 3, (i) => (i === 0 ? press("LP") : idle));
+    expect(p.state).toBe("attack");
+    p.yaw = 0.8; // a bladed strike turns the body 45 degrees off the foe
+    sim.step({ sx: 1, sy: 0 }); // stick straight at the foe (it stands at +x)
+    expect(p.input.now.d).toBe(6);
+  });
+
   it("holding back blocks a high blow; chip comes only from specials", () => {
     const { sim, p, d } = duel(0.95);
     d.memory.plan = { range: 0.95, turtle: true };

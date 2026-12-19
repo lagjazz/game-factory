@@ -284,7 +284,9 @@ export class BrawlSim {
       const i = foes.findIndex((o) => o.id === f.target);
       f.target = foes.length ? foes[(i + 1) % foes.length].id : null;
     }
-    f.input.push(this.frame, relDigit(c.sx ?? 0, c.sy ?? 0, f.yaw), c.pressed ?? [], c.held ?? []);
+    // mid-strike the body may be turned to land the blow (a bladed punch); "forward" stays toward the foe
+    const facing = f.state === "attack" && f.heading != null ? f.heading : f.yaw;
+    f.input.push(this.frame, relDigit(c.sx ?? 0, c.sy ?? 0, facing), c.pressed ?? [], c.held ?? []);
   }
 
   playerIntent(f, c) {

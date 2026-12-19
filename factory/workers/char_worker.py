@@ -15,6 +15,7 @@ from PIL import Image
 
 from factory import asset_lib
 from factory.config import PATHS
+from factory.workers import timing
 from factory.workers.blender_worker import _run_blender_script
 from factory.workers import strikes
 
@@ -72,6 +73,13 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
         limb = c.get("limb")
         if limb is not None and not all(k in STRIKING for k in ([limb] if isinstance(limb, str) else limb)):
             raise CharSpecError(f"clips.{clip_name}.limb must be one or a list of: {', '.join(STRIKING)}")
+        if "timing" in c:
+            if "hits" in c or "split" in c:
+                raise CharSpecError(f"clips.{clip_name}.timing is for one blow: not with hits or split")
+            try:
+                timing.frames(c["timing"])
+            except ValueError as e:
+                raise CharSpecError(f"clips.{clip_name}.{e}") from None
         clips.append({**c, "name": clip_name, "fbx": _find_fbx(c["fbx"]), "loop": loop})
     hold = spec.get("hold", "blade")
     if hold not in HOLDS:
