@@ -3,7 +3,8 @@
 // level.route is the main way, a polyline of [x, y] points (metres, +y north). level.walk is the walkable ground, a
 // union of pieces: {route: true, width} a corridor along the route, {path: [[x, y]...], width} another corridor (a
 // side lane), {circle: [x, y], r} a plaza, {rect: [x0, y0, x1, y1]} a room or yard. Encounters lie along the route:
-// {at, r (trigger), ring (radius the fight is held in), enemies / boss, boon, from: [[x, y]...] (where foes come in)}.
+// {at, r (how near the hero comes before the group comes for him), enemies / boss, boon, from: [[x, y]...] (the foes'
+// posts)}. A group stands at its posts from before it is on screen; nothing holds a fight in (chapter.js).
 
 const seg = (a, b, r) => ({ kind: "seg", ax: a[0], ay: a[1], bx: b[0], by: b[1], r });
 
@@ -86,13 +87,15 @@ export function offWalk(walk, x, y) {
   return Math.min(...walk.pieces.map((p) => nearestIn(p, x, y, 0)[2]));
 }
 
-/** Where an encounter's n foes come in: its own `from` points, else spread over the side away from the hero, inside
- *  the ring and on the walk. */
-export function spawnRing(walk, enc, hero, n) {
+const SPREAD = 5; // metres past a group's spot that its foes stand, when the encounter names no posts
+
+/** Where an encounter's n foes stand: its own `from` points, else spread over the side away from the hero, a few
+ *  metres past its spot, on the walk. */
+export function postsOf(walk, enc, hero, n) {
   if (enc.from?.length) return Array.from({ length: n }, (_, i) => enc.from[i % enc.from.length].slice(0, 2));
   const [ax, ay] = enc.at;
   const away = Math.atan2(ay - hero[1], ax - hero[0]);
-  const d = Math.min((enc.ring ?? 10) * 0.6, 6);
+  const d = SPREAD;
   return Array.from({ length: n }, (_, i) => {
     const k = Math.max(-1.4, Math.min(1.4, (i - (n - 1) / 2) * 0.55));
     return clampWalk(walk, ax + Math.cos(away + k) * d, ay + Math.sin(away + k) * d, 0.6);

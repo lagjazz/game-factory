@@ -88,31 +88,33 @@ gf web-serve $P                # 4. 自己玩
 
 ## 长关卡 `"level"`（一章连续走完，`kits/web/brawler/level.js`、`chapter.js`）
 
-有 `level` 就不用 `waves`：主角从起点沿路线一路走过去，走进遭遇点就开打，打完继续走，最后一场打完就通关。
+有 `level` 就不用 `waves`：主角从起点沿路线一路走过去，前面那一群敌人早就站在路上（还在画面外时就放好），主角走近或者打到其中一个，这一群就冲上来；全倒下就继续走，最后一群打完就通关。**没有圈，没有边界**：打的时候主角想走就走，敌人追过来（用户要的是开放的连续场景，圈住打"很难受"）。能走的范围只有街面本身。
+
+推荐做成横版：街道沿 x 往东（屏幕上从左往右），镜头在南边低低地看着北边的楼面，跟着主角走。
 
 ```json
 "level": {
-  "name": "Temple Street", "chapter": "Prologue", "start": [0, -8],
-  "route": [[0, -10], [0, 30], [16, 48], [16, 90], [0, 110]],
-  "walk": [{"route": true, "width": 9}, {"circle": [16, 48], "r": 9}, {"rect": [28, 68, 40, 82]},
-           {"path": [[16, 70], [32, 74]], "width": 5}],
+  "name": "Kowloon Walled City", "chapter": "Prologue", "start": [2, 0],
+  "route": [[0, 0], [236, 0]],
+  "walk": [{"route": true, "width": 5}, {"rect": [-6, -5.6, 63, 3.9]}, {"rect": [62, -4.9, 114, 8.6]}],
   "encounters": [
-    {"name": "Rent Collectors", "at": [0, 4], "r": 4, "ring": 10, "enemies": [{"fighter": "lotus_a", "count": 2}], "boon": true},
-    {"name": "Kade Varga", "at": [0, 110], "r": 6, "ring": 12, "boss": "kade", "from": [[0, 120]]}
+    {"name": "Rent Collectors", "at": [26, 0], "r": 9, "from": [[30, -2.4], [31.6, 0.6]], "enemies": [{"fighter": "lotus_a", "count": 2}], "boon": true},
+    {"name": "Kade Varga", "at": [218, 1], "r": 10, "boss": "kade", "from": [[226, 2]]}
   ],
   "recover": 0.25
-}
+},
+"arena": {"camera": {"distance": 10, "pitch": 16, "lift": 2.1}, ...}
 ```
 
-- `route`：主路，[x, y] 折线，米，+y 朝北。电脑主角沿它走（`heroWay`），HUD 的箭头指向下一场。
+- `route`：主路，[x, y] 折线，米，+y 朝北。电脑主角沿它走（`heroWay`），HUD 的箭头指向下一群。
 - `walk`：能走的地面，几块拼起来：`{route: true, width}` 沿主路的通道，`{path, width}` 岔路，`{circle, r}` 广场，
   `{rect}` 院子或房间。走不出这些块（`arena.js` 的 kind `"walk"`）。没写就是 8 米宽的主路。
-- `encounters`：依次打。`at` 遭遇点，`r` 走进多近开打，`ring` 印界半径（6–30 米，打的时候谁也出不去），
-  `from` 敌人从哪几个点进来（不写就在主角前方的远侧散开），`boon` 打完给选增益。
-- 检查点：输了从上一场打完的地方重来（`checkpoint`），血回满；每场打完回 `recover`（默认 0.15）。
-- 场景：地面铺满整条路线的范围（`groundOf`），影子跟着主角；印界是地上一圈光加一道发光的矮墙（`ringfx.js`），
-  下一场的位置在地上有一圈慢慢呼吸的光。右下角小地图（`map.js`）画出地面、路线、前面的几场和人。
-- `?wave=N` 从第 N 场前的检查点开始。门禁里主角走路的时间不算"没打中"。
+- `encounters`：依次一群一群。`at` 这一群的位置；主角离它 30 米内时这群人就站到各自的位置上（`from`，不写就在 `at` 远侧 5 米散开），站着不动；主角走到 `r` 米内（默认 8，最多 20），或者打中其中一个，整群冲上来（`chapter.js` 的 `postGroup` / `startEncounter`）。`boon` 打完给选增益。
+  以前的 `ring`（印界圈）去掉了，game.json 里还写着会报错提示删掉。
+- 检查点：输了从上一群打完的地方重来（`checkpoint`），血回满；每群打完回 `recover`（默认 0.15）。
+- 场景：地面铺满整条路线的范围（`groundOf`），影子跟着主角。右下角小地图（`map.js`）画出地面、路线、前面的几群和人。
+- 镜头：`arena.camera` 的 `pitch` 可以低到 15 度、`lift`（看向多高，0.5–3 米）——横版用 `distance 10, pitch 16, lift 2.1`：人物大、背后的楼面占上半屏。近处（南边）不要放楼，低镜头下一层楼就挡住人的腿；只在街边放矮的凳子箱子。电线顺着后面的楼面挂，别横跨街道（会挂在镜头和人中间）。
+- `?wave=N` 从第 N 群前的检查点开始。门禁里主角走路的时间不算"没打中"。
 
 长场景（一章两百多米）和单个场地的不同：
 - **道具不烘焙**：`cast: false` 的道具在长关卡里不合成一个大模型（会有上千万顶点每帧都画），
@@ -123,7 +125,7 @@ gf web-serve $P                # 4. 自己玩
 - **楼体** `arena.blocks`：`[x0, y0, x1, y1, 高]`，楼面后面的实心楼体（合成一个网格），投下整块的楼影，从上面看是屋顶。
   楼面模块本身 `cast: false`。楼体不能压到街面上，不然会挡住旁边街的楼面。
 - **白天**：`lighting: "noon"`、`rain: 0`、`wet: false`（干地面，没有反光水洼），不挂灯，招牌和窗户不发光。
-- 九龙序章的布局脚本：`/mnt/ai/game-factory-data/arpg/tools/kowloon_chapter.py PROJECT`（`DAY = True` 是白天）。
+- 九龙序章的布局脚本：横版 `/mnt/ai/game-factory-data/arpg/tools/kowloon_side.py PROJECT`（街沿 x，五段：大排档、菜市场、窄巷、拳馆、拳场）；原来的竖向版本 `kowloon_chapter.py`（`DAY = True` 是白天），楼、摊位这些零件横版也用它的。
 
 ## 规则（`kits/web/brawler/`）
 

@@ -97,6 +97,7 @@ function rushReady(sim, f) {
 export function decide(sim, f) {
   if (f.team === "player" && sim.level && sim.phase === "explore") return heroWay(sim, f); // walk on to the next fight
   const b = f.memory;
+  if (b.asleep) return {}; // at its post (chapter.js): it stands until its group comes for the hero
   // a rush is announced: the foe stops, shouts and marks the floor (event "warn"), and goes RUSH_WARN frames later
   // unless it is knocked out of standing first
   if (b.warn) {

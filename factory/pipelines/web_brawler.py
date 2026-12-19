@@ -325,9 +325,10 @@ def _check_arena(arena: Any, chapter: bool = False) -> None:
     if not isinstance(arena.get("floor"), str):
         raise BrawlerSpecError("arena.floor must be a Poly Haven texture id, e.g. medieval_blocks_05")
     cam = arena.get("camera", {})
-    limits = {"distance": (7, 18), "pitch": (30, 70)}
+    limits = {"distance": (7, 18), "pitch": (15, 70), "lift": (0.5, 3)}
     if not isinstance(cam, dict) or any(k not in limits or not _num(v) or not limits[k][0] <= v <= limits[k][1] for k, v in cam.items()):
-        raise BrawlerSpecError("arena.camera may set distance (7-18 m) and pitch (30-70 degrees)")
+        raise BrawlerSpecError("arena.camera may set distance (7-18 m), pitch (15-70 degrees; low for a side-on street) and "
+                               "lift (0.5-3 m: the height it looks at)")
     for i, p in enumerate(arena.get("props", [])):
         if "model" not in p or len(p.get("at", [])) != 3:
             raise BrawlerSpecError(f"arena.props[{i}] needs model and at [x, y, z]")
@@ -382,13 +383,14 @@ def _check_encounter(game: dict[str, Any], i: int, enc: Any) -> None:
         raise BrawlerSpecError(f"{where} must be an object")
     if not _xy(enc.get("at")):
         raise BrawlerSpecError(f"{where}.at is [x, y] on the route")
-    if not _num(enc.get("r", 4)) or enc.get("r", 4) <= 0:
-        raise BrawlerSpecError(f"{where}.r (how near sets the fight off) must be above 0")
-    if not _num(enc.get("ring", 10)) or not 6 <= enc.get("ring", 10) <= 30:
-        raise BrawlerSpecError(f"{where}.ring (radius the fight is held in) must be 6 to 30 m")
+    if not _num(enc.get("r", 8)) or not 0 < enc.get("r", 8) <= 20:
+        raise BrawlerSpecError(f"{where}.r (how near the hero comes before the group comes for him) must be 0 to 20 m")
+    if "ring" in enc:
+        raise BrawlerSpecError(f"{where}.ring: fights are open now, nothing holds them in; drop it (r says how near "
+                               "the hero comes before the group comes for him)")
     frm = enc.get("from", [])
     if not isinstance(frm, list) or not all(_xy(q) for q in frm):
-        raise BrawlerSpecError(f"{where}.from lists [x, y] points the foes come in from")
+        raise BrawlerSpecError(f"{where}.from lists [x, y] posts where the foes stand until they come for the hero")
     names = [e.get("fighter") for e in enc.get("enemies", [])] + ([enc["boss"]] if "boss" in enc else [])
     if not names:
         raise BrawlerSpecError(f"{where} has no enemies and no boss")

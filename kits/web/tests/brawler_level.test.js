@@ -1,7 +1,8 @@
-// Long chapter levels (game.json "level"): a walkable route with plazas and side rooms, encounters along it that
-// ring the fight in while it lasts, checkpoints, and a computer hero that walks the whole chapter.
+// Long chapter levels (game.json "level"): a walkable route with plazas and side rooms, groups of foes posted along
+// it that come for the hero when he nears them (nothing rings the fight in), checkpoints, and a computer hero that
+// walks the whole chapter.
 import { describe, expect, it } from "vitest";
-import { clampWalk, fightsOf, groundOf, insideWalk, routeTarget, spawnRing, walkOf } from "../brawler/level.js";
+import { clampWalk, fightsOf, groundOf, insideWalk, routeTarget, postsOf, walkOf } from "../brawler/level.js";
 import { BrawlSim } from "../brawler/sim.js";
 import { chooseBoon } from "../brawler/ai.js";
 import { CHARS, GAME } from "./brawler_fixture.js";
@@ -12,8 +13,8 @@ const LEVEL = {
   route: [[0, 0], [0, 60], [20, 80]],
   walk: [{ route: true, width: 8 }, { circle: [20, 80], r: 10 }, { rect: [4, 28, 14, 36] }],
   encounters: [
-    { name: "Market", at: [0, 20], r: 4, ring: 10, enemies: [{ fighter: "dummy", count: 2 }], boon: true },
-    { name: "Plaza", at: [20, 80], r: 5, ring: 11, boss: "dummy" },
+    { name: "Market", at: [0, 20], r: 8, enemies: [{ fighter: "dummy", count: 2 }], boon: true },
+    { name: "Plaza", at: [20, 80], r: 9, boss: "dummy" },
   ],
 };
 const LGAME = { ...GAME, level: LEVEL };
@@ -63,12 +64,12 @@ describe("level geometry", () => {
     expect(clampWalk(walk, 1, 1, 0.4)).toEqual([1, 1]);
   });
 
-  it("encounter foes come in on the far side, inside the ring and the walk", () => {
-    const pts = spawnRing(walk, LEVEL.encounters[0], [0, 14], 3);
+  it("a group's posts are on its far side, a few metres out, on the walk", () => {
+    const pts = postsOf(walk, LEVEL.encounters[0], [0, 14], 3);
     expect(pts.length).toBe(3);
     for (const [x, y] of pts) {
       expect(y).toBeGreaterThan(20);
-      expect(Math.hypot(x, y - 20)).toBeLessThan(10);
+      expect(Math.hypot(x, y - 20)).toBeLessThan(7);
       expect(insideWalk(walk, x, y, 0.3)).toBe(true);
     }
   });
@@ -84,32 +85,62 @@ describe("level geometry", () => {
 });
 
 describe("a level in the sim", () => {
-  it("starts exploring at the start, with no foes about", () => {
+  const foes = (sim) => sim.fighters.filter((f) => f.team === "enemy");
+  const wait = (sim, n, c = {}) => {
+    for (let i = 0; i < n; i++) (sim.step(c), sim.drain());
+  };
+
+  it("starts exploring at the start; the first group already stands at its posts ahead, not about the hero", () => {
     const sim = fresh();
     expect(sim.phase).toBe("explore");
-    expect(sim.fighters.filter((f) => f.team === "enemy").length).toBe(0);
     expect([sim.player.x, sim.player.y]).toEqual([0, 2]);
+    expect(foes(sim).length).toBe(2);
+    for (const f of foes(sim)) {
+      expect(f.memory.asleep).toBe(true);
+      expect(f.y).toBeGreaterThan(18);
+    }
+    // the second group is far off: not out yet
+    expect(foes(sim).every((f) => f.memory.group === 0)).toBe(true);
   });
 
-  it("walking into an encounter brings its foes and rings the fight in", () => {
+  it("posted foes hold their posts while the hero is far, then come to him when he nears", () => {
+    const sim = fresh();
+    const posts = foes(sim).map((f) => [f.x, f.y]);
+    wait(sim, 120);
+    foes(sim).forEach((f, i) => expect(Math.hypot(f.x - posts[i][0], f.y - posts[i][1])).toBeLessThan(0.3));
+    walkTo(sim, 0, 20);
+    expect(sim.phase).toBe("encounter");
+    const p = sim.player;
+    expect(Math.hypot(p.x, p.y - 20)).toBeGreaterThan(5); // woke at r = 8, well short of the group's spot
+    const far = Math.min(...foes(sim).map((f) => Math.hypot(f.x - p.x, f.y - p.y)));
+    wait(sim, 90);
+    expect(foes(sim).every((f) => !f.memory.asleep)).toBe(true);
+    expect(Math.min(...foes(sim).map((f) => Math.hypot(f.x - p.x, f.y - p.y)))).toBeLessThan(far - 1);
+  });
+
+  it("a blow on one posted foe wakes its whole group", () => {
+    const sim = fresh();
+    foes(sim)[0].hp -= 10;
+    wait(sim, 2);
+    expect(sim.phase).toBe("encounter");
+    expect(foes(sim).every((f) => !f.memory.asleep)).toBe(true);
+  });
+
+  it("nothing holds the fight in: the hero can walk away from it", () => {
     const sim = fresh();
     walkTo(sim, 0, 20);
     expect(sim.phase).toBe("encounter");
-    expect(sim.ring).toMatchObject({ x: 0, y: 20, r: 10 });
-    expect(sim.fighters.filter((f) => f.team === "enemy").length).toBe(2);
-    // nobody leaves the ring while it stands
+    expect(sim.ring).toBeUndefined();
     const p = sim.player;
-    for (let i = 0; i < 200; i++) {
-      sim.step({ sx: 0, sy: -1, run: true });
-      sim.drain();
-    }
-    expect(Math.hypot(p.x - 0, p.y - 20)).toBeLessThan(10);
+    for (const f of foes(sim)) Object.assign(f, { x: 0, y: 40 }); // out of his way
+    wait(sim, 150, { sx: 0, sy: -1, run: true });
+    expect(Math.hypot(p.x, p.y - 20)).toBeGreaterThan(11);
   });
 
-  it("clearing it drops the ring, offers a boon if it gives one, and the walk goes on", () => {
+  it("clearing a group offers a boon if it gives one, and the walk goes on", () => {
     const sim = fresh();
     walkTo(sim, 0, 20);
-    for (const f of sim.fighters) if (f.team === "enemy") Object.assign(f, { state: "ko", hp: 0 });
+    for (const f of foes(sim)) Object.assign(f, { state: "ko", hp: 0 });
     for (let i = 0; i < 200 && sim.state !== "boon"; i++) sim.step();
     const ev = sim.drain();
     expect(ev.some((e) => e.type === "cleared")).toBe(true);
@@ -117,7 +148,6 @@ describe("a level in the sim", () => {
     sim.chooseBoon(sim.choices[0].id);
     expect(sim.state).toBe("fight");
     expect(sim.phase).toBe("explore");
-    expect(sim.ring).toBeNull();
     expect(sim.wave).toBe(1);
   });
 

@@ -15,7 +15,6 @@ import { groundOf } from "./level.js";
 import { chunkKey } from "./lamps.js";
 
 const CHUNK = 56; // metres a side of a chapter's prop squares, counted from the ground's south-west corner
-import { makeRing } from "./ringfx.js";
 
 const DIR = "./assets/arena/";
 // sun colour, strength, sky light, fog colour, fog density, exposure, where the sun is (degrees from +x toward +y, and up)
@@ -401,7 +400,6 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   await Promise.all(Object.values(chars).map(async (c) => (files[c.name] = await gltf.loadAsync(`./assets/chars/${c.glb}`))));
   const hitfx = await makeHitFx(scene, camera, game.hitfx ?? {});
   const vfx = makeVfx(scene, camera, reduced, hitfx);
-  const ring = game.level ? makeRing(scene, game.level.ring_color ?? 0xffb54a) : null;
 
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
@@ -518,7 +516,6 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         bodies.delete(id);
       }
       vfx.update(dt, s);
-      ring?.update(dt, time, s);
       clouds(time, focus);
       this.aim(dt, s);
       renderer.info.reset();

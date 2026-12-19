@@ -9,7 +9,7 @@ import {
   PUNISH, MERCY,
 } from "./rules.js";
 import { decide, started } from "./ai.js";
-import { chapterFlow, enterSection, keepInRing } from "./chapter.js";
+import { chapterFlow, enterSection } from "./chapter.js";
 import { walkOf } from "./level.js";
 import { COUNTER_STUN, EX, JUMP_IN, PUNISH_STUN, RUSH, THEN_AFTER, canRush, exOf, lateEx, startRush } from "./combo.js";
 
@@ -68,7 +68,6 @@ export class BrawlSim {
     this.stats = { hits: 0, blocks: 0, throws: 0, used: {}, maxCombo: 0, cleared: 0, ko: 0, supers: 0, clashes: 0 };
     this.level = game.level ?? null; // a long chapter (chapter.js) instead of waves on one floor
     this.shape = this.level ? walkOf(this.level) : arenaShape(game.arena);
-    this.ring = null;
     this.phase = this.level ? "explore" : null;
     this.radius = reachOfArena(this.shape);
     this.state = "title";
@@ -894,7 +893,6 @@ export class BrawlSim {
       }
     }
     for (const f of this.fighters) {
-      keepInRing(this, f);
       [f.x, f.y] = clampInto(this.shape, f.x, f.y, 0.4);
       if (f.state === "ko" && f.z > 0) {
         f.vz -= GRAVITY * STEP;

@@ -299,7 +299,10 @@ def test_a_street_may_pull_the_camera_back_within_reason(tmp_path, monkeypatch):
     g = _street()
     g["arena"]["camera"] = {"distance": 13, "pitch": 52}
     wb.validate(g)
-    for bad in ({"distance": 40}, {"pitch": 89}, {"zoom": 2}):
+    # a side-scrolling chapter looks from low down, at chest height, so the street's buildings fill the back
+    g["arena"]["camera"] = {"distance": 13, "pitch": 18, "lift": 1.8}
+    wb.validate(g)
+    for bad in ({"distance": 40}, {"pitch": 89}, {"pitch": 10}, {"lift": 4}, {"zoom": 2}):
         g["arena"]["camera"] = bad
         with pytest.raises(wb.BrawlerSpecError, match="camera"):
             wb.validate(g)
@@ -392,9 +395,9 @@ def _level() -> dict:
     return {"name": "Lane", "start": [0, 2], "route": [[0, 0], [0, 60], [20, 80]],
             "walk": [{"route": True, "width": 8}, {"circle": [20, 80], "r": 10}, {"rect": [4, 28, 14, 36]},
                      {"path": [[0, 30], [-12, 40]], "width": 4}],
-            "encounters": [{"name": "Market", "at": [0, 20], "r": 4, "ring": 10,
+            "encounters": [{"name": "Market", "at": [0, 20], "r": 8,
                             "enemies": [{"fighter": "thug", "count": 2}], "boon": True},
-                           {"name": "Plaza", "at": [20, 80], "r": 5, "ring": 11, "boss": "thug"}]}
+                           {"name": "Plaza", "at": [20, 80], "r": 9, "boss": "thug"}]}
 
 
 def test_a_chapter_level_needs_no_waves():
@@ -412,7 +415,8 @@ def test_a_chapter_level_needs_no_waves():
     (("walk", 3, "width"), 0, "walk"),
     (("encounters",), [], "encounters"),
     (("encounters", 0, "at"), [1], "at"),
-    (("encounters", 0, "ring"), 3, "ring"),
+    (("encounters", 0, "ring"), 10, "open"),  # fights are no longer ringed in: a stale ring is named, not ignored
+    (("encounters", 0, "r"), 40, "r"),
     (("encounters", 1, "boss"), "ghost", "ghost"),
     (("encounters", 0, "from"), [[1]], "from"),
     (("recover",), 2, "recover"),
