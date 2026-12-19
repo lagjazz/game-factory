@@ -347,3 +347,6 @@ def test_blows_sound_like_recorded_punches():
     # heavy blows were too dull (a deep thump): heavy is a crisp impact and a sharp crack rides on heavy and finisher
     assert "deep" not in carve[wb.SOUNDS["heavy"]]
     assert carve[wb.SOUNDS["crack"]].startswith("punch_slap")
+    # a fireball landing is a bright magic burst (no body thud under it), carved from the bought spell pack
+    magic = json.loads((Path(__file__).resolve().parent.parent / "kits/web/specs/brawler_magic_carve.json").read_text())
+    assert magic[wb.SOUNDS["ki_hit"]].startswith("Magic_Explosion_5")

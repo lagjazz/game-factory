@@ -14,6 +14,7 @@ gf sfx-set kits/ue5-aaa/specs/combat_sfx.json   /mnt/ai/apps/asset-library/ready
 gf sfx-set kits/ue5-aaa/specs/recorded_sfx.json /mnt/ai/apps/asset-library/ready/sounds/combat   # 录音的
 gf sfx-carve /mnt/ai/game-factory-data/sfx_src/prosound kits/web/specs/shooter_carve.json   # 从虚幻包里切出 wav（枪声）
 gf sfx-carve /mnt/ai/game-factory-data/sfx_src/prosound kits/web/specs/brawler_carve.json   # 拳脚打击声（格斗）
+gf sfx-carve /mnt/ai/game-factory-data/sfx_src/magicspell kits/web/specs/brawler_magic_carve.json   # 火球命中的魔法爆响（先把 Magic___Spell_Sounds_PRO.rar 的 */wav/* 解到 sfx_src/magicspell）
 ```
 
 都放进资产库的 `/mnt/ai/apps/asset-library/ready/sounds/combat`（见 19；`sfx-carve` 不写目录就放这里），清单会自动合并。自动裁到起音点、峰值归一到 -3 dB。

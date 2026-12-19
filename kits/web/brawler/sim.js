@@ -328,6 +328,7 @@ export class BrawlSim {
   playerIntent(f, c) {
     const digit = f.input.now?.d ?? 5;
     const intent = { sx: c.sx ?? 0, sy: c.sy ?? 0, run: !!c.run, crouch: !!c.crouch, jump: !!c.jump, guard: !!c.guard || [4, 1, 7].includes(digit),
+      guardButton: !!c.guard,
       rise: !!(c.pressed?.length || c.jump) }; // any button while down: quick rise
     // a double tap is a dash: forward, back or to a side
     if (digit !== 5 && f.tap.prev === 5) {
@@ -458,7 +459,8 @@ export class BrawlSim {
       return;
     }
     if (tgt) this.face(f, toT, 14);
-    if (f.guarding && this.threatened(f)) {
+    // the guard button raises the guard at once and holds it; holding away from the foe guards only as a blow comes
+    if (f.guarding && (it.guardButton || this.threatened(f))) {
       if (f.state !== "block") this.setState(f, "block", "block");
       return;
     }

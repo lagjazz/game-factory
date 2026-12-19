@@ -378,6 +378,15 @@ describe("brawler sim", () => {
     expect(last.target).toBe(true);
   });
 
+  it("holding the guard button raises the guard at once; holding back only guards when a blow comes", () => {
+    const { sim, p } = duel(4);
+    run(sim, 6, { guard: true });
+    expect(p.state).toBe("block");
+    const other = duel(4);
+    run(other.sim, 6, { sx: -1, sy: 0 });
+    expect(other.p.state).not.toBe("block");
+  });
+
   it("holding back blocks a high blow; chip comes only from specials", () => {
     const { sim, p, d } = duel(0.95);
     d.memory.plan = { range: 0.95, turtle: true };

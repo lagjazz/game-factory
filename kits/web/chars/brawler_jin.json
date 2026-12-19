@@ -16,14 +16,20 @@
     "jump": "lib:anims/fighting_animset_pro/KB_Jump_Realistic.fbx",
     "dodge": "lib:anims/fighting_animset_pro/KB_Dodge_L.fbx",
     "block": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_Block_Loop.fbx",
+      "fbx": "lib:anims/ue_punch/A_block.fbx",
       "loop": true
     },
     "block_low": {
       "fbx": "lib:anims/fighting_animset_pro/KB_crouch_Block_Loop.fbx",
       "loop": true
     },
-    "block_hit": "lib:anims/fighting_animset_pro/KB_Block_Single.fbx",
+    "block_hit": {
+      "fbx": "lib:anims/ue_punch/A_block.fbx",
+      "trim": [
+        0,
+        0.5
+      ]
+    },
     "hurt": "lib:anims/fighting_animset_pro/KB_Hit_p_HighFront_Weak.fbx",
     "hurt_mid": "lib:anims/fighting_animset_pro/KB_Hit_m_MidFront_Med.fbx",
     "hurt_heavy": "lib:anims/fighting_animset_pro/KB_Hit_m_HighFront_Stagger.fbx",
@@ -53,11 +59,17 @@
     },
     "hook": {
       "elbows": "down",
-      "fbx": "lib:anims/kimodo_fight/k_reverse_punch.fbx",
+      "fbx": "lib:anims/fighting_animset_pro/KB_Superpunch.fbx",
       "attack": true,
-      "timing": "heavy",
+      "limb": "rfist",
+      "timing": {
+        "startup": 12,
+        "active": 4,
+        "hold": 12,
+        "recovery": 18
+      },
       "torso": {
-        "twist": -40
+        "twist": -8
       }
     },
     "front_kick": {

@@ -40,6 +40,9 @@ SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what
     "step": "footstep_stone",
     "projectile": "ki_fire",
     "blast": "ki_blast",
+    # a fireball landing: a short bright magic burst (gf sfx-carve of Magic___Spell_Sounds_PRO with
+    # kits/web/specs/brawler_magic_carve.json); the old blast stays under it as the tail
+    "ki_hit": "ki_hit",
     "super": "boss_braam",
     "ko": "perfect_sting",
     "lose": "leak_downer",
