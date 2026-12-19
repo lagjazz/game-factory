@@ -27,13 +27,14 @@ SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what
     "whiff_light": "whiff_light",
     "whiff_medium": "whiff_medium",
     "whiff_heavy": "whiff_heavy",
-    # recorded punches by weight, carved from a bought Unreal pack (gf sfx-carve with kits/web/specs/brawler_carve.json):
-    # a crisp body hit, a fuller one, a gritty impact, a huge distorted one for the finisher, a blocked one
-    "light": "punch_light",
-    "medium": "punch_mid",
-    "heavy": "punch_heavy",
-    "crit": "punch_huge",
-    "crack": "punch_crack",  # a sharp slap laid over heavy and finisher blows, so they snap instead of thud
+    # hits by weight, layered (factory/workers/fight_sfx.py hits) from punches carved out of a bought Unreal pack
+    # (gf sfx-carve with kits/web/specs/brawler_carve.json): body, low end and sub thump, closed at 4 kHz so a blow
+    # lands deep with no hiss on top; the heavier, the deeper and longer
+    "light": "hit_light",
+    "medium": "hit_medium",
+    "heavy": "hit_heavy",
+    "crit": "hit_crit",
+    "crack": "punch_crack",  # a sharp slap, only on a fireball landing (on a punch it was a high hiss)
     "block": "punch_block",
     "throw": "body_fall",
     "fall": "body_fall",

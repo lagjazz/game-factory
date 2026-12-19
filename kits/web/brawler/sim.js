@@ -25,6 +25,8 @@ const LOOPS = new Set(["idle", "crouch", "block", "block_low", "dizzy"]);
 const STEPS = new Set(["walk", "walk_back", "run"]); // clips the body plays by ground covered (three/fighters.js)
 const AIRBORNE = new Set(["jump", "launched"]);
 
+const AIR_TOP = 0.9; // metres a tumbling body reaches above its lowest point, whatever its head does
+
 /**
  * Where a move's blow lands, in the fighter's own space when the clip starts: {aim, reach}. aim is the angle from the
  * way the fighter faces (a spinning back kick lands behind, aim near pi); reach is how far out. From the baked limb
@@ -637,7 +639,10 @@ export class BrawlSim {
   /** Does a fist or foot at p (radius r) touch o's body? Sideways there is some leniency; above the head there is
    *  none, so a crouch really ducks a blow thrown at head height. */
   touches(p, o, r) {
-    const top = o.z + this.headAt(o) + 0.05;
+    // a body tumbling through the air is all knees and elbows: its low-slung head is not its top (a rising juggle
+    // passed millimetres over it)
+    const head = o.state === "launched" ? Math.max(this.headAt(o), AIR_TOP * o.scale) : this.headAt(o);
+    const top = o.z + head + 0.05;
     if (p[2] > top + r || p[2] < o.z - r) return false;
     return Math.hypot(p[0] - o.x, p[1] - o.y) <= r + HURT_R + LENIENCY;
   }

@@ -53,6 +53,8 @@ def load_character():
         loose = [v.index for v in m.data.vertices if sum(g.weight for g in v.groups) < 1e-4]
         if loose:
             m.vertex_groups.get(bone_named(arm, "Hips")).add(loose, 1.0, "REPLACE")
+    hand_tails(arm)
+    forearm_twists(arm, meshes)
     faces = sum(len(m.data.polygons) for m in meshes)
     for m in meshes:
         if faces > JOB["faces"]:
@@ -79,6 +81,73 @@ def load_character():
     bpy.context.view_layer.update()
     arm.animation_data_create()
     return arm, meshes
+
+
+def hand_tails(arm):
+    """Each hand bone ends at its middle finger's knuckle. A glTF keeps no bone tails: the importer guesses them, and
+    for a Mixamo rig exported at 0.01 scale it made the hands metres long, so a fist (strikes.LIMBS: 60% along the
+    hand) was tracked 4 m away and no blow reached anyone."""
+    knuckles = {}
+    for side in ("Left", "Right"):
+        try:
+            knuckles[bone_named(arm, side + "Hand")] = bone_named(arm, side + "HandMiddle1")
+        except StopIteration:
+            continue
+    if not knuckles:
+        return
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm.data.edit_bones
+    for hand, knuckle in knuckles.items():
+        if (eb[knuckle].head - eb[hand].head).length > 1e-6:
+            eb[hand].tail = eb[knuckle].head.copy()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for pb in arm.pose.bones:
+        pb.rotation_mode = "QUATERNION"
+
+
+def forearm_twists(arm, meshes):
+    """A rig with no lower-arm twist bone (Mixamo) gets one per forearm, and the forearm's skin is shared with it from
+    nothing at the elbow to all of it at the wrist. Without it the hand alone carries the forearm's roll and the skin
+    at the wrist wrings like a towel (a clip's knockdown rolls the forearm 150-170 degrees); twist_half turns it half
+    as far as the hand, the way the bones of a forearm share pronation."""
+    if any("twist" in key(b.name) and "lowerarm" in key(b.name) for b in arm.data.bones):
+        return
+    sides = []
+    for side in ("Left", "Right"):
+        try:
+            fa, hand = bone_named(arm, side + "ForeArm"), bone_named(arm, side + "Hand")
+        except StopIteration:
+            continue
+        sides.append((side, fa, hand))
+    if not sides:
+        return
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm.data.edit_bones
+    spans = {}
+    for side, fa, _ in sides:
+        f = eb[fa]
+        t = eb.new(side + "LowerArmTwist")
+        t.head, t.tail, t.roll, t.parent, t.use_deform = f.head.copy(), f.head.lerp(f.tail, 0.5), f.roll, f, True
+        spans[fa] = (t.name, arm.matrix_world @ f.head, arm.matrix_world @ f.tail)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for m in meshes:
+        co = np.array([tuple(m.matrix_world @ v.co) for v in m.data.vertices])
+        for fa, (tw, a, b) in spans.items():
+            g = m.vertex_groups.get(fa)
+            if g is None:
+                continue
+            a, b = np.array(a), np.array(b)
+            t = np.clip((co - a) @ (b - a) / max(float((b - a) @ (b - a)), 1e-9), 0, 1)
+            gt = m.vertex_groups.get(tw) or m.vertex_groups.new(name=tw)
+            for v in m.data.vertices:
+                w = next((x.weight for x in v.groups if x.group == g.index), 0.0)
+                if w > 0:
+                    g.add([v.index], w * (1 - t[v.index]), "REPLACE")
+                    gt.add([v.index], w * t[v.index], "REPLACE")
+    for pb in arm.pose.bones:
+        pb.rotation_mode = "QUATERNION"
 
 
 def key(name):
@@ -243,6 +312,7 @@ def elbow_turn(arm, drivers):
         wrist = turn_about(arm, hand, fa) - (turn_about(arm, twisted[fa], fa) if fa in twisted else 0)
         worst = max(worst, turn_about(arm, fa, up), abs(wrist))
     return worst
+
 
 
 def set_pose(arm, pose):

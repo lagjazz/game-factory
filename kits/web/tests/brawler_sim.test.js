@@ -19,6 +19,21 @@ describe("brawler sim", () => {
     expect(p.connected).toBe(true);
   });
 
+  it("a tumbling body is all knees and elbows: a rising fist above its low-slung head still lands", () => {
+    const { sim, d } = duel(1);
+    d.state = "launched";
+    d.z = 1;
+    d.char = { ...d.char, clips: { ...d.char.clips, launched: { ...d.char.clips.launched, head: Array(60).fill(0.5) } } };
+    sim.setClip(d, "launched");
+    // the head 1.5 m up; the fist 0.3 m above that, in front of the body: a juggle catches it
+    expect(sim.touches([d.x - 0.3, d.y, 1.9], d, 0.17)).toBe(true);
+    // a standing body keeps its head as the top: a fist over it still misses
+    d.state = "idle";
+    d.z = 0;
+    sim.setClip(d, "idle");
+    expect(sim.touches([d.x - 0.3, d.y, 2.0], d, 0.17)).toBe(false);
+  });
+
   it("a blow swings once, on the frame its strike starts, hit or miss (the swish is timed to it)", () => {
     const { sim } = duel(4);
     const ev = run(sim, 60, (i) => (i === 0 ? press("HP") : idle));

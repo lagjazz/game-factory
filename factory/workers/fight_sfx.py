@@ -2,7 +2,8 @@
 a hit is a transient, a body and a low end, and the heavier the blow the deeper and longer each).
 
     python -m factory.workers.fight_sfx        # writes fight_<tier>_NN.wav next to punch_NN.wav in the sound library,
-                                               # and whiff_<tier>_NN.wav (cut from the whoosh takes)
+                                               # hit_<tier>_NN.wav (the brawler's hits, see HITS) and
+                                               # whiff_<tier>_NN.wav (cut from the whoosh takes)
 
 Sources (all in the sound library, cut from the Sonniss GDC bundle by sfx_worker): punch_* (the body of the blow),
 gore_hit_* (a crunchy transient for the heavy ones), war_boom_* (a low tail for the finisher). The low thump is a
@@ -15,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import soundfile as sf
+from scipy.signal import butter, sosfilt
 
 from factory.config import PATHS
 from factory.workers.sfx_library import SR, impact_at, one, read
@@ -102,6 +104,60 @@ def build(lib: Path) -> dict[str, list[Path]]:
     return made
 
 
+# The hits a brawler plays (hit_<tier>_NN.wav), layered from punches carved out of ProSoundCollection (an Unreal
+# pack: kits/web/specs/brawler_carve.json): punch_light (a tight body hit), punch_deep (a low deep impact),
+# punch_huge (a huge distorted one), thud_deep (a deep thud with a bounce). A punch is felt in the body and the low end:
+# every layer is low-passed and the mix closed at CEILING Hz, so no take, however bright, leaves a sharp hiss on top
+# (the slap that used to ride on heavy blows was a 3-5 kHz hiss).
+# tier: [(take, playback rate, gain, low-pass Hz)], sub thump (Hz from, Hz to, seconds, gain), seconds kept
+HITS = {
+    "light": {"layers": [("punch_light", 1.0, 1.0, 3500), ("punch_deep", 1.15, 0.35, 1500)], "sub": (120, 80, 0.05, 0.2), "keep": 0.2},
+    "medium": {"layers": [("punch_deep", 1.0, 1.0, 3500), ("punch_light", 1.0, 0.5, 3500)], "sub": (90, 55, 0.12, 0.4), "keep": 0.32},
+    "heavy": {"layers": [("punch_huge", 0.95, 1.0, 3500), ("punch_deep", 0.85, 0.6, 2500), ("punch_light", 0.9, 0.35, 3500)],
+              "sub": (70, 38, 0.24, 0.6), "keep": 0.5},
+    "crit": {"layers": [("punch_huge", 0.85, 1.0, 3200), ("thud_deep", 1.0, 0.6, 900), ("punch_deep", 0.75, 0.5, 2000)],
+             "sub": (60, 28, 0.42, 0.8), "keep": 0.9},
+}
+CEILING = 4000
+
+
+def _lp(x: np.ndarray, hz: float) -> np.ndarray:
+    return sosfilt(butter(4, hz, "low", fs=SR, output="sos"), x)
+
+
+def hit(tier: str, takes: dict[str, np.ndarray]) -> np.ndarray:
+    """One hit of this tier from one take of each source: peak at -1 dBFS, nothing much above CEILING, faded out."""
+    t = HITS[tier]
+    out = np.zeros(int(t["keep"] * SR))
+    for name, rate, gain, hz in t["layers"]:
+        _put(out, _lp(_rate(takes[name], rate), hz), gain)
+    _put(out, _thump(*t["sub"][:3]), t["sub"][3])
+    out = _lp(np.tanh(out * 1.4), CEILING)  # the saturation's overtones closed off too
+    fade = int(0.03 * SR)
+    out[-fade:] *= np.linspace(1, 0, fade)
+    return out * (10 ** (-1 / 20) / max(1e-9, np.abs(out).max()))
+
+
+def hits(lib: Path) -> dict[str, list[Path]]:
+    """hit_<tier>_NN.wav in lib for every tier of HITS, variant k from take k of each source (wrapping round)."""
+    names = sorted({n for t in HITS.values() for n, *_ in t["layers"]})
+    found = {n: sorted(lib.glob(f"{n}_[0-9][0-9].wav")) for n in names}
+    missing = [n for n in names if not found[n]]
+    if missing:
+        raise FileNotFoundError(f"no {', '.join(m + '_NN.wav' for m in missing)} in {lib}: carve them first "
+                                "(gf sfx-carve with kits/web/specs/brawler_carve.json)")
+    takes = {n: [_load(p) for p in ps] for n, ps in found.items()}
+    made: dict[str, list[Path]] = {}
+    for tier in HITS:
+        made[tier] = []
+        for k in range(VARIANTS):
+            x = hit(tier, {n: v[k % len(v)] for n, v in takes.items()})
+            path = lib / f"hit_{tier}_{k + 1:02d}.wav"
+            sf.write(path, x.astype(np.float32), SR, subtype="PCM_16")
+            made[tier].append(path)
+    return made
+
+
 # the swish of a blow thrown (played on the frame each strike leaves): cut from recorded whoosh takes in the library
 # (sounds/combat/_raw/whoosh_takes/<tier>_*.wav, made with MOSS-SoundEffect, Apache-2.0: "a fast fist jab cutting
 # through the air", "a powerful punch", "a heavy martial arts kick"). Synthesised band noise read as a hiss.
@@ -181,5 +237,5 @@ def cuts(lib: Path) -> dict[str, list[Path]]:
 
 if __name__ == "__main__":
     lib = Path(sys.argv[1]) if len(sys.argv) > 1 else PATHS.sound_library
-    for name, paths in {**build(lib), **{f"whiff_{t}": p for t, p in whiffs(lib).items()}, **cuts(lib)}.items():
+    for name, paths in {**build(lib), **{f"hit_{t}": p for t, p in hits(lib).items()}, **{f"whiff_{t}": p for t, p in whiffs(lib).items()}, **cuts(lib)}.items():
         print(name, len(paths))

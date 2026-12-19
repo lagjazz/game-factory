@@ -93,3 +93,44 @@ def test_whiffs_are_cut_from_recorded_takes_one_swell_each(tmp_path):
 def test_whiffs_need_their_takes(tmp_path):
     with pytest.raises(FileNotFoundError, match="whoosh takes light"):
         fight_sfx.whiffs(tmp_path, tmp_path)
+
+
+def _hiss_share(x):
+    spec = np.abs(np.fft.rfft(x)) ** 2
+    hz = np.fft.rfftfreq(len(x), 1 / SR)
+    return spec[hz > 4000].sum() / spec.sum()
+
+
+def _hit_sources(lib):
+    for k in range(4):  # white-noise bursts: as bright as a source can be
+        _burst(lib / f"punch_light_{k + 1:02d}.wav", 0.25, k)
+        _burst(lib / f"punch_deep_{k + 1:02d}.wav", 0.3, 10 + k, tone=1)
+        _burst(lib / f"punch_huge_{k + 1:02d}.wav", 0.35, 20 + k, tone=1)
+        _burst(lib / f"thud_deep_{k + 1:02d}.wav", 0.5, 30 + k, tone=2)
+
+
+def test_layered_hits_carry_no_hiss_whatever_the_takes(tmp_path):
+    _hit_sources(tmp_path)
+    made = fight_sfx.hits(tmp_path)
+    assert set(made) == set(fight_sfx.HITS)
+    for tier, paths in made.items():
+        assert len(paths) == fight_sfx.VARIANTS
+        for p in paths:
+            x, sr = sf.read(p)
+            assert p.name.startswith(f"hit_{tier}_")
+            assert sr == SR and 0.5 < np.abs(x).max() <= 0.9
+            assert abs(x[-1]) < 0.01
+            assert _hiss_share(x) < 0.02, (p.name, _hiss_share(x))  # a punch lands low: no sharp high-frequency hiss
+
+
+def test_heavier_hits_last_longer_and_sit_lower(tmp_path):
+    _hit_sources(tmp_path)
+    made = fight_sfx.hits(tmp_path)
+    x = {t: sf.read(made[t][0])[0] for t in fight_sfx.HITS}
+    assert len(x["light"]) < len(x["medium"]) < len(x["heavy"]) < len(x["crit"])
+    assert _low_share(x["light"]) < _low_share(x["heavy"]) < _low_share(x["crit"])
+
+
+def test_hits_name_the_takes_they_need(tmp_path):
+    with pytest.raises(FileNotFoundError, match="punch_deep"):
+        fight_sfx.hits(tmp_path)

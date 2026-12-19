@@ -50,9 +50,10 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     const s = at ? view.toScreen(at[0], at[1], at[2] ?? 1) : null;
     sound.play(name, volume, s ? (s.x / innerWidth) * 2 - 1 : 0, { rate });
   };
-  // each blow of a combo a step up a pentatonic scale (the juice spec's pitch escalation): the run climbs
-  const PENTA = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2];
-  const climb = (combo) => PENTA[Math.min(PENTA.length - 1, Math.max(0, (combo ?? 1) - 1))];
+  // each light or medium blow of a combo a little higher (the juice spec's pitch escalation), at most a major third:
+  // a whole pentatonic run doubled the playback rate and turned a deep thud into a thin, hissy snap; heavy blows and
+  // finishers keep their weight
+  const climb = (combo, tier) => (tier === "light" || tier === "medium" ? Math.min(1.26, 1 + 0.05 * Math.max(0, (combo ?? 1) - 1)) : 1);
   let slow = 0; // seconds of slow motion left (the last blow of a fight)
 
   const handle = (e) => {
@@ -70,9 +71,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       if (e.shot) {
         say("ki_hit", 1, e.at, 0.05);
         say("crack", 0.5, e.at, 0.05);
-      } else say(e.throw ? "throw" : HIT_SOUND[e.tier] ?? "light", e.tier === "light" ? 0.7 : 0.95, e.at, 0.03, e.att === p ? climb(e.combo) : 1);
-      // heavy blows: a sharp crack on top of the impact, so a heavy punch or kick snaps instead of thudding
-      if (!e.throw && !e.shot && (e.tier === "heavy" || e.tier === "crit_finisher")) say("crack", e.tier === "heavy" ? 0.6 : 0.75, e.at, 0.03);
+      } else say(e.throw ? "throw" : HIT_SOUND[e.tier] ?? "light", e.tier === "light" ? 0.7 : 0.95, e.at, 0.03, e.att === p ? climb(e.combo, e.tier) : 1);
       if (!bot && (e.o === p || e.att === p)) rumble({ light: 0.25, medium: 0.45, heavy: 0.7, crit_finisher: 1 }[e.tier] ?? 0.3, e.o === p ? 180 : 90);
       if (e.tier !== "light" && Math.random() < 0.55) say("pain", e.o === p ? 0.55 : 0.6, e.at, 0.35);
       if (e.shot) say("blast", 0.5, e.at, 0.05);

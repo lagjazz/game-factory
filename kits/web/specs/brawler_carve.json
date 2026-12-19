@@ -3,6 +3,8 @@
   "punch_mid": "punch_general_body_impact_0[1678]",
   "punch_heavy": "punch_grit_wet_impact_*",
   "punch_huge": "punch_heavy_huge_distorted_*",
+  "punch_deep": "punch_low_deep_impact_*",
+  "thud_deep": "impact_deep_thud_bounce_*",
   "punch_block": "punch_blocked_*",
   "punch_crack": "punch_slap_whack_hit_*"
 }

@@ -182,19 +182,19 @@ gf web-serve $P                # 4. 自己玩
 | 顿帧 | `rules.js` `TIERS.stop` | 轻 5 / 中 7 / 重 9 / 终结 12 帧（85–190 ms），攻守双方都冻，火花照走 |
 | 前摇和收势 | `rules.js` `TEMPO`、`tempoAt` | 只对普通技：命中前片段放慢（重 0.72），命中后在最远处停一下（重 0.35 速，0.09 秒）再收。必杀/超必杀不放慢，否则取消接不上 |
 | 冲步 | `rules.js` `LUNGE`、`travelOf` | 普通技向前带身体：轻 0.15 / 中 0.3 / 重 0.45 米；招式自己写了 `travel` 用自己的；空中技不冲 |
-| 动作放大 | `core/anim/exaggerate.js` | 出招时背、肩、臂、腿相对站姿的转角乘以 轻 1.15 / 中 1.3 / 重 1.4 / 终结 1.45（最多 170°），在惯性混合之前做 |
+| 动作放大 | `core/anim/exaggerate.js`，角色 json 写 `"exaggerate": true` 才开 | 出招时背、肩、臂、腿相对站姿的转角乘以 轻 1.15 / 中 1.3 / 重 1.4 / 终结 1.45（最多 170°）。默认关：胯不在里面，放大后上身转过头、胯和腿没跟上，重腿看着上下身拧开（用户反馈"上半身和下半身是分离的"）；要更大的动作就换更大的动作片段 |
 | 打击火花 | `hitfx.js` + 库里的 `lib:effects/spark_*.png`、`hit_*.png`（`HIT_FX`） | 主火花是 Eric VFX 包里画好颜色的序列帧：金色方向爆点（顺出招方向）、白色星爆、重击加橙色火团、放射光线、一道横向闪光；格挡是蓝色爆点。大小按 1.8 m 的人算（轻击约一个头大，重击到胸口），只亮 0.15–0.3 秒。同一点叠的加色层要少、颜色压在 1 以下，不然 bloom 会糊成白球 |
 | 受击闪白 | `three/fighters.js` | 被打的人身上加一层自发光，从 0.4 往下退（随 `flash`），不是整身 0.9 的纯白：那样在 bloom 下成了白剪影，把火花和招式都盖掉了。命中灯也从 30×档位降到 6×档位 |
 | 受击形变 | `view.js` `squash` | 受击方横向压扁再弹回，约 0.25 秒 |
 | 伤害数字 | `hud.js` `number()` | 从打点弹出上飘，重击大而金，主角挨打是红的 |
-| 连击升调 | `main.js` `climb` | 主角连段每一下五声音阶升一级（1、9/8、5/4、3/2、5/3、2） |
+| 连击升调 | `main.js` `climb` | 主角连段里的轻、中拳每一下升 5%，最多 1.26 倍（大三度）；重拳和终结技不升，保住低沉的份量 |
 | 敌人重击预警 | `telegraph.js`，贴图 `tele_fan` / `tele_fan_line` | 敌人起重击普通技、必杀、超必杀时，脚下朝出招方向铺一个红扇形，长度 = 出招距离 + 冲步；前摇里从扇尖填满，出手那一下闪亮后消失，被打断立刻消失 |
 | 挥空惩罚 | `rules.js` `PUNISH`，`sim.hit` | 打在对方挥空后的收招里：伤害 ×1.25，顿帧 +3，飘 "PUNISH"（命中前打中仍是 COUNTER ×1.2 +2） |
 | 残血减伤 | `rules.js` `MERCY` | 主角血量低于 25% 时每下只吃 75% |
 | 镜头顺击退方向 | `view.js` `KICK` | 命中/格挡时镜头沿击打方向被推一下再弹回（弹簧，轻 3 cm → 终结 14 cm，反击/惩罚 ×1.3），和震屏叠加 |
 | 火球 | `kiball.js`，贴图 `ki_*` / `ember_*` | 不是着色球体：素材包的能量核心 + 光晕 + 旋涡 + 缠绕气流 + 电弧闪烁 + 两条拖尾（蓝焰 + 彗尾，按屏幕上的飞行方向转），打中或飞完炸开一圈蓝色冲击，出手时掌心先闪一下；起手时（`chargeOf`）气在出招那只手上聚起来，跟着手走、随起手进度变大变亮，球一出手就没了。颜色压成深蓝，只在层层交叠的中心发白（以前叠出来一颗奶白球）；一套着色器、4 颗对象池。格挡、对波、超必杀起手也用这些贴图，不再画发光球和圆环 |
 | 挥拳风声 | `fight_sfx.whiffs`，`sim` 的 `swing` 事件 | 每一下出手（连打每拳一下）在攻击判定开始的那一帧放风声，不是起手就放。声音从录好的风声里切出最响的那一段（轻 ≤0.22 秒、中 ≤0.3 秒、重 ≤0.45 秒）；音调随机 ±6%。风声原料在声音库 `_raw/whoosh_takes/<轻中重>_NN.wav`，用本机 MOSS-SoundEffect（`/mnt/ai/apps/MOSS-SoundEffect`，Apache-2.0）按"快拳划破空气""重拳""武术重踢"生成后挑的（看频谱：只要一个干净的鼓包）。原来用噪声合成，频谱平坦，听着是沙沙声，不要再用 |
-| 打击音效 | `web_brawler.SOUNDS`，`kits/web/specs/brawler_carve.json` | 录好的真拳声，按份量分：轻 `punch_light`（脆的拳打肉）、中 `punch_mid`（厚一点的）、重 `punch_heavy`（`punch_grit_wet_impact`：脆、带肉感，10 个变体；原来的 `punch_low_deep_impact` 频谱重心只有 2.6 kHz，太闷），重击和终结上面再叠一层 `punch_crack`（`punch_slap_whack_hit`，重心 6.7 kHz 的脆响，`main.js`）、终结 `punch_huge`（巨响失真的重拳）、格挡 `punch_block`。都从虚幻包 ProSoundCollection（`/mnt/mybook/Assets/UnrealAssets/Sound/ProSoundCollection.rar` 的 `Punches/`）切出来：解压到 `/mnt/ai/game-factory-data/sfx_src/prosound`，`gf sfx-carve /mnt/ai/game-factory-data/sfx_src/prosound kits/web/specs/brawler_carve.json`。原来的 `fight_*`（拳声放慢 + 血肉碎裂 + 合成低频）重击听着发黏，不要再用；同一个包里的 `Sword Combat Powerful` 的 `Impact` 是刀剑的，频谱在 3–4 kHz，听着是沙沙声。必杀喊声 `kiai`、火球出手 `ki_fire` 从 Sonniss 包里切。火球命中：`ki_hit`（Magic Spell 包的 `Magic_Explosion_5_*`，重心 6–7 kHz、60 ms 内到峰，`gf sfx-carve /mnt/ai/game-factory-data/sfx_src/magicspell kits/web/specs/brawler_magic_carve.json`）+ `crack`，旧的 `ki_blast` 小声当尾音；不再叠拳打肉的闷声（它把爆响盖住了） |
+| 打击音效 | `web_brawler.SOUNDS`，`fight_sfx.hits`，`kits/web/specs/brawler_carve.json` | 命中声按份量叠层做成 `hit_<轻中重终>_NN.wav`（`python -m factory.workers.fight_sfx` 一起生成）：轻 = `punch_light`（拳打肉）+ 一点 `punch_deep`；中 = `punch_deep`（`punch_low_deep_impact`）+ `punch_light`；重 = `punch_huge`（`punch_heavy_huge_distorted`）+ `punch_deep` 放慢 + `punch_light`；终结 = `punch_huge` 放慢 + `thud_deep`（`impact_deep_thud_bounce` 低通 900 Hz）+ `punch_deep`；每层都低通，再加一记合成的下滑低频，整体 4 kHz 以上切掉（实测 4 kHz 以上能量 < 0.1%，重心 100–250 Hz）。不要再叠 `punch_crack`（`punch_slap_whack_hit`，34–64% 的能量在 4 kHz 以上）：用户听到的"重拳打中有尖锐的高频沙沙声"就是它，现在只在火球命中时用；`punch_heavy`（`punch_grit_wet_impact`）重心 0.6–1.1 kHz、偏脆，不再用。连击音调只给轻、中拳往上走，最多大三度（原来五声音阶一路升到 2 倍速，低沉的拳声变成了细的沙沙声）。原料都从虚幻包 ProSoundCollection 切：`Punches/` 和 `Miscellaneous/ObjectDeepThud/` 解压到 `/mnt/ai/game-factory-data/sfx_src/prosound`，`gf sfx-carve /mnt/ai/game-factory-data/sfx_src/prosound kits/web/specs/brawler_carve.json`，再跑 `fight_sfx`。格挡 `punch_block`。必杀喊声 `kiai`、火球出手 `ki_fire` 从 Sonniss 包里切。火球命中：`ki_hit`（Magic Spell 包的 `Magic_Explosion_5_*`，`gf sfx-carve /mnt/ai/game-factory-data/sfx_src/magicspell kits/web/specs/brawler_magic_carve.json`）+ `crack`，旧的 `ki_blast` 小声当尾音 |
 | 已有的 | — | 闪白、震屏、FOV 冲击、受击抖动、拳脚拖尾、连击计数、挨打红边、手柄震动 |
 
 ## 招式动作从哪来
@@ -218,9 +218,9 @@ gf web-serve $P                # 4. 自己玩
 |---|---|---|
 | 待机 | `lib:anims/mixamo_fight/bouncing_fight_idle.fbx` | 原地小幅弹跳的格斗待机 |
 | LP 刺拳 | `lib:anims/ue_punch/A_jab_01.fbx`，`timing: light`，`elbows: down` | 拳击刺拳，一出一收共 0.3 秒；原来的 KB 刺拳伸出后停太久，显得慢 |
-| HP 重拳 | `lib:anims/fighting_animset_pro/KB_Superpunch.fbx`，`limb: rfist`，`elbows: down`，`torso: {twist: -8}`，`timing: {startup 12, active 4, hold 12, recovery 18}` | 大幅重拳：右拳先甩到身后蓄力、转身，再整条手臂打直到正前方 0.84 米，伸直停 12 帧（0.2 秒）让人看清，再收回架势。自定帧数：preset 的 heavy 只停 4 帧，看着又快又短。连段 LP LP HP 仍然连得上（轻拳取消出来的重拳起手 ×1.6 速）。之前用过的 Kimodo `k_reverse_punch`（加 `torso twist -40` 扭正）幅度小、太快；`ue_martial/attacks_punch_chargestyle` 伸出去的是左手 |
+| HP 重拳 | `lib:anims/fighting_animset_pro/KB_Superpunch.fbx`，`limb: rfist`，`elbows: down`，`timing: {startup 12, active 4, hold 12, recovery 18}` | 大幅重拳：右拳先甩到身后蓄力、转身，再整条手臂打直到正前方 0.84 米，伸直停 12 帧（0.2 秒）让人看清，再收回架势。自定帧数：preset 的 heavy 只停 4 帧，看着又快又短。连段 LP LP HP 仍然连得上（轻拳取消出来的重拳起手 ×1.6 速）。之前用过的 Kimodo `k_reverse_punch`（加 `torso twist -40` 扭正）幅度小、太快；`ue_martial/attacks_punch_chargestyle` 伸出去的是左手 |
 | MK 前踢 | `lib:anims/kimodo_fight/k_front_kick.fbx`，`limb: rfoot`，`timing: medium` | 先提膝再弹出，脚踢到腰高、身子站直，两手一直护着脸（Kimodo 生成，不加约束）。烘焙自己找会认成右拳，要写 `limb: rfoot`（写 `lfoot` 找不到出招）。不要用：KB `MidKickFront` 踢的时候身子往后仰；Mixamo `kicking` 两手垂下来；MT `kneekick01` 是膝撞，脚几乎不离地 |
-| HK 高扫腿 | `lib:anims/fighting_animset_pro/KB_m_HighKickRound_R_1.fbx`，`limb: rfoot`，`timing: heavy` | 右腿回旋踢到头高，支撑脚踩实、跟着转，两手一直护脸，踢完收回架势。`torso: {twist: 25, lean: 10}`：上身跟着胯转、往支撑腿（左边）倾，不然胸口对着前面、胯转走了，像拧麻花。原来的 MT `kick01` 两手像僵尸一样平伸、脚底朝前蹬，支撑腿脚尖朝后，看着是畸形的。TKD 包（`/mnt/mybook/Assets/new/TKDstyle AnimSet`）的踢腿多是跳踢、转身踢，转过来骨盆是歪的，没有能用的站立回旋踢 |
+| HK 高扫腿 | `lib:anims/fighting_animset_pro/KB_m_HighKickRound_R_1.fbx`，`limb: rfoot`，`timing: heavy` | 右腿回旋踢到头高，支撑脚踩实、跟着转，两手一直护脸，踢完收回架势。不加 `torso` 扭转：原来加的 `twist 25` 加上运行时的动作放大，让上身转得比胯多，看着上下身分离；动作按原片段放，上下身一起转。原来的 MT `kick01` 两手像僵尸一样平伸、脚底朝前蹬，支撑腿脚尖朝后，看着是畸形的。TKD 包（`/mnt/mybook/Assets/new/TKDstyle AnimSet`）的踢腿多是跳踢、转身踢，转过来骨盆是歪的，没有能用的站立回旋踢 |
 | 236P 潮掌（火球） | `lib:anims/kimodo_fight/k_palm_push.fbx`，`speed` 1.6 | 低马步双掌并拢推到胸前（Kimodo 加关键姿势生成）；原来的 Mixamo `fireball` 两手推出去是分开的 |
 | 623P 鹤升（升龙） | `lib:anims/kimodo_fight/k_rising_upper.fbx`，`speed` 1.4，`limb: rfist` | 右拳直冲向上、身子跟着离地（Kimodo 加关键姿势生成）；烘焙把身子按回地面，腾空由招式的 `rise` 做 |
 | 214K 旋风轮（旋风腿） | `lib:anims/kimodo_fight/k_hurricane.fbx`，`flying: true`，`limb: rfoot`，`windup` 0.1，`recover` 0.35 | 离地 0.35 米，右腿伸直、左膝收起，0.8 秒转两圈落地；脚扫在胸口高度（约 1 米），对手蹲下躲不过（扫在头的高度时 AI 一蹲就躲开，自动对打会输）。不是动捕，是 `tools/kimodo/held_spin.py` 按一个定格姿势转出来的（格斗游戏的旋风腿本来就是手 K 的，动捕做不出人悬在空中）。`flying` 让烘焙不把空中的身子按回地面。原来的 Mixamo `hurricane_kick` 贴着地面、腿是弯的，看不出是旋风腿 |
@@ -324,6 +324,8 @@ Mixamo 的动作头尾有很长的站姿，烘焙自动按出拳的快慢切掉�
 
 ## 加一个新人物
 
-1. 模型：写实的人形（`lib:chars/`），`gf web-char` 规格里 `"hold": "fist"`。
+1. 模型：写实的人形（`lib:chars/`），`gf web-char` 规格里 `"hold": "fist"`。主角 Jin 现在用 Mixamo 的 Brute（`lib:chars/mx_brute.glb`）：原来的 `brawler_hero_g` 左肩上有个凹坑（蒙皮问题）。Mixamo 角色转成 glb：`blender -b -P tools/anim/mixamo_char_glb.py -- 角色.fbx 输出.glb BattleAxe,Icosphere`（导入 FBX、删掉动画和名字以这些开头的网格，比如 Brute 背上的斧头，再导出）。烘焙对 Mixamo 骨架自动做两件事（`char_blender.py`）：
+   - `hand_tails`：手骨的尾巴放到中指根。glTF 不存骨骼尾巴，导入器猜的手骨有几米长，拳头被算在 4 米外，一下都打不中。
+   - `forearm_twists`：没有小臂扭转骨时，给每条小臂加一根 `LeftLowerArmTwist`，小臂皮肤从肘到腕按距离分给它，再按手转的一半转它。不然整条小臂的转动全压在手腕上（倒地动作 171°），手腕的皮像拧毛巾，烘焙会报错。
 2. 动作：`lib:anims/fighting_animset_pro/`（235 个原地动作，60 帧），每个攻击动作写 `"attack": true`，`limb`（`rfist` `lfist` `rfoot` …）指明哪只手脚在打；烘焙会量出每一击的时间窗。看 16 的"徒手格斗"。
 3. `fighters` 加一行，`movesets` 加一张招式表，`waves` 里用上；`gf web-check`。

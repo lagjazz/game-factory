@@ -366,17 +366,23 @@ def test_the_hit_sparks_are_packed_from_the_library(tmp_path, monkeypatch):
 
 
 def test_blows_sound_like_recorded_punches():
-    # every tier of blow, and a block, plays punches recorded for it, carved from a bought pack by
-    # kits/web/specs/brawler_carve.json: no synthesised layers (they read as a squelch), no sword impacts (a hiss)
+    # every tier of blow is a hit layered (fight_sfx.HITS) from punches recorded for it, carved from a bought pack by
+    # kits/web/specs/brawler_carve.json; a block plays a recorded blocked punch. No sword impacts and no slap on a
+    # blow: the user heard "a sharp high-frequency hiss" on a heavy punch, and the slap carried 34-64% of its energy
+    # over 4 kHz (fight_sfx closes every hit at 4 kHz)
     import json
+    from factory.workers import fight_sfx
     carve = json.loads((Path(__file__).resolve().parent.parent / "kits/web/specs/brawler_carve.json").read_text())
-    for tier in ("light", "medium", "heavy", "crit", "block"):
-        assert wb.SOUNDS[tier] in carve, tier
-        assert carve[wb.SOUNDS[tier]].startswith("punch_"), tier
-    assert len({wb.SOUNDS[t] for t in ("light", "medium", "heavy", "crit")}) == 4  # each weight its own sound
-    # heavy blows were too dull (a deep thump): heavy is a crisp impact and a sharp crack rides on heavy and finisher
-    assert "deep" not in carve[wb.SOUNDS["heavy"]]
-    assert carve[wb.SOUNDS["crack"]].startswith("punch_slap")
+    for tier in ("light", "medium", "heavy", "crit"):
+        assert wb.SOUNDS[tier] == f"hit_{tier}", tier
+        assert tier in fight_sfx.HITS, tier
+        for take, *_ in fight_sfx.HITS[tier]["layers"]:
+            assert take in carve, (tier, take)
+            assert "slap" not in carve[take] and "sword" not in carve[take].lower(), (tier, take)
+    assert carve[wb.SOUNDS["block"]].startswith("punch_blocked")
+    # the heavier, the deeper: heavy and finisher are built on the huge distorted punch, not the crisp gritty one
+    assert fight_sfx.HITS["heavy"]["layers"][0][0] == fight_sfx.HITS["crit"]["layers"][0][0] == "punch_huge"
+    assert carve["punch_huge"].startswith("punch_heavy_huge")
     # a fireball landing is a bright magic burst (no body thud under it), carved from the bought spell pack
     magic = json.loads((Path(__file__).resolve().parent.parent / "kits/web/specs/brawler_magic_carve.json").read_text())
     assert magic[wb.SOUNDS["ki_hit"]].startswith("Magic_Explosion_5")

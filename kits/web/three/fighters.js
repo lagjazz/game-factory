@@ -211,7 +211,9 @@ export function makeBody(src, f, scene) {
         } else if (a) a.time = Math.min(f.t * f.char.clips[name].rate, a.getClip().duration - 1e-3);
         was = { x: group.position.x, z: group.position.z };
         inertia.mix(mixer, 0);
-        const big = f.state === "attack" ? BIGGER[f.move?.tier] : 0;
+        // blows play as their clips were captured: turning the back and limbs further than the clip (exaggerate.js)
+        // twisted the upper body away from the hips and bent elbows wrong; a bigger blow needs a bigger clip
+        const big = f.state === "attack" && f.char.exaggerate ? BIGGER[f.move?.tier] : 0;
         if (big) swing.forEach((b, i) => b.quaternion.fromArray(exaggerate(stance[i], b.quaternion.toArray(), big)));
         inertia.apply(dt);
         group.rotation.y = f.yaw + Math.PI / 2;

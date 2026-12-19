@@ -1,6 +1,6 @@
 {
   "name": "brawler_jin",
-  "model": "lib:chars/brawler_hero_g.glb",
+  "model": "lib:chars/mx_brute.glb",
   "height": 1.82,
   "faces": 40000,
   "hold": "fist",
@@ -67,9 +67,6 @@
         "active": 4,
         "hold": 12,
         "recovery": 18
-      },
-      "torso": {
-        "twist": -8
       }
     },
     "front_kick": {
@@ -82,11 +79,7 @@
       "fbx": "lib:anims/fighting_animset_pro/KB_m_HighKickRound_R_1.fbx",
       "limb": "rfoot",
       "attack": true,
-      "timing": "heavy",
-      "torso": {
-        "twist": 25,
-        "lean": 10
-      }
+      "timing": "heavy"
     },
     "low_jab": {
       "elbows": "down",
