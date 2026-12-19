@@ -3,6 +3,9 @@
 // the wet floor and its reflections, the lamps, the cables strung overhead, rain and ripples, and steam from stalls.
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { lampPool } from "./lamps.js";
+
+const POOL = 5; // real lights a chapter keeps, handed to the lamps nearest the hero (lamps.js)
 
 const v3 = (x, y, z) => new THREE.Vector3(x, z, -y);
 
@@ -37,7 +40,8 @@ function wetFloor(arena, stoneMaterial, renderer) {
   const [w, d] = arena.yard;
   const mat = stoneMaterial(arena.floor, renderer, arena.floor.size_m);
   mat.envMapIntensity = 1.6;
-  mat.onBeforeCompile = (sh) => {
+  if (arena.wet === false) mat.envMapIntensity = 0.6; // dry ground by day: no puddles
+  else mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vYard;")
       .replace("#include <uv_vertex>", "#include <uv_vertex>\nvYard = position.xz;");
     sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
@@ -72,6 +76,13 @@ function wetFloor(arena, stoneMaterial, renderer) {
 /** Each lamp: a point light (or, with "light": false, only a pool of colour on the floor), and on the wet floor below it a long smear of its colour toward the camera. */
 function lampsOf(arena, scene) {
   const glow = softTexture(1);
+  // a chapter: a fixed few lights, moved each frame to the nearest of its real lamps
+  const real = arena.chapter ? arena.lights.filter((l) => l.light !== false) : [];
+  const pool = real.length ? Array.from({ length: Math.min(POOL, real.length) }, () => {
+    const light = new THREE.PointLight(0xffffff, 0, 12, 2);
+    scene.add(light);
+    return light;
+  }) : [];
   for (const l of arena.lights) {
     const c = new THREE.Color(l.color);
     if (l.light === false) {
@@ -83,7 +94,7 @@ function lampsOf(arena, scene) {
       pool.position.copy(v3(l.at[0], l.at[1], 0.03));
       pool.renderOrder = 2;
       scene.add(pool);
-    } else {
+    } else if (!arena.chapter) {
       const light = new THREE.PointLight(c, l.power, l.range ?? 12, 2);
       light.position.copy(v3(...l.at));
       scene.add(light);
@@ -97,6 +108,17 @@ function lampsOf(arena, scene) {
     streak.renderOrder = 2;
     scene.add(streak);
   }
+  return (focus) => {
+    if (!pool.length) return;
+    const lit = lampPool(real, focus.x, -focus.z, pool.length);
+    pool.forEach((light, i) => {
+      const { lamp, power } = lit[i];
+      light.position.copy(v3(...lamp.at));
+      light.color.set(lamp.color);
+      light.intensity = power;
+      light.distance = lamp.range ?? 12;
+    });
+  };
 }
 
 /** Power and phone lines strung across the yard, sagging, all in one draw call. */
@@ -159,7 +181,7 @@ function ripplesOf(arena, count) {
   const geo = new THREE.InstancedBufferGeometry().copy(base);
   geo.instanceCount = count;
   geo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(Float32Array.from({ length: count }, (_, i) => hash(i * 9.1)), 1));
-  const [w, d] = arena.yard;
+  const [w, d] = arena.chapter ? [38, 38] : arena.yard;
   const mat = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uArea: { value: new THREE.Vector2(w - 2, d - 2) } },
     vertexShader: `attribute float aSeed; uniform float uTime; uniform vec2 uArea; varying vec2 vUv; varying float vPh;
@@ -184,7 +206,6 @@ function ripplesOf(arena, count) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
-  if (arena.center) mesh.position.copy(v3(arena.center[0], arena.center[1], 0));
   return mesh;
 }
 
@@ -230,20 +251,42 @@ function steamOf(arena) {
  * Build the street into the scene. Returns update(time, focus) for the moving parts.
  * @param {(maps: object, renderer: THREE.WebGLRenderer, size: number) => THREE.Material} stoneMaterial
  */
+/** Solid building behind the fronts (arena.blocks [x0, y0, x1, y1, height]): one merged mesh that throws the
+ * buildings' shadows and gives them roofs, each block its own shade of weathered concrete. */
+function blocksOf(arena) {
+  if (!arena.blocks?.length) return null;
+  const parts = arena.blocks.map(([x0, y0, x1, y1, h], i) => {
+    const g = new THREE.BoxGeometry(Math.abs(x1 - x0), h, Math.abs(y1 - y0));
+    g.translate((x0 + x1) / 2, h / 2, -(y0 + y1) / 2);
+    const c = new THREE.Color().setHSL(0.08 + hash(i) * 0.05, 0.08 + hash(i + 7) * 0.1, 0.42 + hash(i + 3) * 0.16);
+    const n = g.attributes.position.count;
+    g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, k) => [c.r, c.g, c.b][k % 3]), 3));
+    return g;
+  });
+  const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 }));
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 export function buildStreet(arena, scene, renderer, stoneMaterial, { mobile = false, reduced = false } = {}) {
   scene.add(wetFloor(arena, stoneMaterial, renderer));
-  lampsOf(arena, scene);
+  const blocks = blocksOf(arena);
+  if (blocks) scene.add(blocks);
+  const lamps = lampsOf(arena, scene);
   const cables = cablesOf(arena);
   if (cables) scene.add(cables);
-  const moving = [];
+  const moving = [(t, focus) => lamps(focus)];
   if (arena.rain > 0) {
     const rain = rainOf(arena.rain, mobile ? 1400 : 3600);
     const ripples = ripplesOf(arena, Math.round((mobile ? 70 : 160) * arena.rain));
+    const NEAR = 6; // a chapter's ripples fall around the hero, the patch moving in steps of this many metres
     scene.add(rain, ripples);
     moving.push((t, focus) => {
       rain.material.uniforms.uTime.value = reduced ? t * 0.5 : t;
       rain.material.uniforms.uCentre.value.copy(focus);
       ripples.material.uniforms.uTime.value = t;
+      if (arena.chapter) ripples.position.set(Math.round(focus.x / NEAR) * NEAR, 0, Math.round(focus.z / NEAR) * NEAR);
     });
   }
   const steam = steamOf(arena);

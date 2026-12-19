@@ -22,7 +22,10 @@ const chars = {};
 for (const f of Object.values(game.fighters)) chars[f.char] ??= JSON.parse(readFileSync(join(dist, "chars", `${f.char}.json`), "utf-8"));
 const problems = [];
 const checks = {};
-const DRAWS = 200;
+const ARENA_DRAWS = 200;
+// a chapter's street runs on past the screen: two stretches of instanced props are in view at once
+const CHAPTER_DRAWS = 260;
+const DRAWS = game.level ? CHAPTER_DRAWS : ARENA_DRAWS;
 const hero = game.fighters[game.player];
 const moves = game.movesets[hero.moves];
 

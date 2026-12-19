@@ -261,6 +261,8 @@ MAX_LIGHTS = 12
 # real lights: every lit shader works each one out, and on Windows (ANGLE -> Direct3D) building those shaders took
 # seconds a light; the rest are "light": false, a pool of colour on the floor
 MAX_REAL_LIGHTS = 5
+# a chapter hangs lamps all along its route; the runtime lights only the MAX_REAL_LIGHTS nearest the hero (view.js)
+MAX_CHAPTER_LIGHTS = 240
 
 
 def _num(v: Any) -> bool:
@@ -273,7 +275,7 @@ def _points(arena: dict[str, Any], key: str, n: int, what: str) -> None:
         raise BrawlerSpecError(f"arena.{key}: each row is {n} numbers ({what})")
 
 
-def _check_street(arena: dict[str, Any]) -> None:
+def _check_street(arena: dict[str, Any], chapter: bool = False) -> None:
     b = arena.get("bounds")
     if not isinstance(b, list) or len(b) != 2 or not all(_num(v) and v >= 6 for v in b):
         raise BrawlerSpecError("arena.bounds is [width, depth] in metres of fighting floor, each 6 or more")
@@ -281,8 +283,9 @@ def _check_street(arena: dict[str, Any]) -> None:
     if not isinstance(yard, list) or len(yard) != 2 or not all(_num(v) and v >= w for v, w in zip(yard, b)):
         raise BrawlerSpecError("arena.yard is [width, depth] of paved ground, at least the bounds")
     lights = arena.get("lights", [])
-    if not isinstance(lights, list) or len(lights) > MAX_LIGHTS:
-        raise BrawlerSpecError(f"arena.lights: at most {MAX_LIGHTS} lamps (each costs every lit pixel)")
+    most = MAX_CHAPTER_LIGHTS if chapter else MAX_LIGHTS
+    if not isinstance(lights, list) or len(lights) > most:
+        raise BrawlerSpecError(f"arena.lights: at most {most} lamps (each costs every lit pixel)")
     for i, li in enumerate(lights):
         if not isinstance(li, dict) or len(li.get("at", [])) != 3 or not all(map(_num, li["at"])):
             raise BrawlerSpecError(f"arena.lights[{i}] needs at [x, y, z]")
@@ -292,16 +295,21 @@ def _check_street(arena: dict[str, Any]) -> None:
             raise BrawlerSpecError(f"arena.lights[{i}].power must be above 0")
         if "light" in li and not isinstance(li["light"], bool):
             raise BrawlerSpecError(f"arena.lights[{i}].light is true or false (false: only a pool of colour)")
-    if sum(1 for li in lights if li.get("light", True)) > MAX_REAL_LIGHTS:
+    if not chapter and sum(1 for li in lights if li.get("light", True)) > MAX_REAL_LIGHTS:
         raise BrawlerSpecError(f"arena.lights: at most {MAX_REAL_LIGHTS} real lights; give the small ones \"light\": false")
     _points(arena, "cables", 7, "x1, y1, z1, x2, y2, z2, sag")
     _points(arena, "steam", 3, "x, y, z")
+    blocks = arena.get("blocks", [])
+    if not isinstance(blocks, list) or any(not isinstance(b, list) or len(b) != 5 or not all(map(_num, b)) or b[4] <= 0 for b in blocks):
+        raise BrawlerSpecError("arena.blocks: each is [x0, y0, x1, y1, height] of solid building behind the fronts")
+    if not isinstance(arena.get("wet", True), bool):
+        raise BrawlerSpecError("arena.wet is true (puddles that mirror the lights) or false (dry ground by day)")
     rain = arena.get("rain", 0)
     if not _num(rain) or not 0 <= rain <= 1:
         raise BrawlerSpecError("arena.rain is 0 (dry) to 1 (a downpour)")
 
 
-def _check_arena(arena: Any) -> None:
+def _check_arena(arena: Any, chapter: bool = False) -> None:
     if not isinstance(arena, dict):
         raise BrawlerSpecError("arena must be an object")
     style = arena.get("style", "terrace")
@@ -310,7 +318,7 @@ def _check_arena(arena: Any) -> None:
     if arena.get("lighting") not in SKIES:
         raise BrawlerSpecError(f"arena.lighting must be one of {', '.join(SKIES)}")
     if style == "street":
-        _check_street(arena)
+        _check_street(arena, chapter)
     elif not _num(arena.get("radius")) or arena["radius"] < 4:
         raise BrawlerSpecError("arena.radius (metres of fighting floor) must be 4 or more")
     if not isinstance(arena.get("floor"), str):
@@ -420,7 +428,7 @@ def validate(game: dict[str, Any]) -> None:
     recover = game.get("recover", 0.35)
     if not isinstance(recover, (int, float)) or not 0 <= recover <= 1:
         raise BrawlerSpecError("recover (share of health back between trials) must be 0 to 1")
-    _check_arena(game["arena"])
+    _check_arena(game["arena"], "level" in game)
     if "waves" in game:
         _check_waves(game)
     if "level" in game:
@@ -492,7 +500,7 @@ def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]
         src = _source(p["model"], project)
         if not src.is_file():
             raise BrawlerSpecError(f"arena.props[{i}].model: no such file {p['model']}")
-        if p.get("cast") is False and "glow" not in p:
+        if p.get("cast") is False and "glow" not in p and "level" not in game:  # a chapter keeps copies (view.js chunks)
             still.append({"model": src, "at": p["at"], "yaw": p.get("yaw", 0), "scale": p.get("scale", 1.0)})
             continue
         dst, stamp = out / src.name, out / f".{src.stem}.from"
@@ -533,5 +541,5 @@ def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]
     if arena.get("style") == "street":
         return {**packed, "style": "street", "bounds": arena["bounds"], "yard": arena.get("yard", arena["bounds"]),
                 "lights": arena.get("lights", []), "cables": arena.get("cables", []), "steam": arena.get("steam", []),
-                "rain": arena.get("rain", 0)}
+                "rain": arena.get("rain", 0), "wet": arena.get("wet", True), "blocks": arena.get("blocks", [])}
     return {**packed, "style": "terrace", "radius": arena["radius"], "cliff": arena.get("cliff", 30)}

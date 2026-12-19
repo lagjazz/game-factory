@@ -287,6 +287,12 @@ def test_a_street_is_packed_with_its_lights_cables_and_glowing_props(tmp_path, m
     assert arena["props"] == [{"glb": "a.glb", "at": [0, 6, 0], "yaw": 0, "scale": 1.0, "glow": "#ff2bd6", "glow_power": 5, "cast": False}]
     assert arena["lights"] == g["arena"]["lights"] and arena["cables"] == g["arena"]["cables"]
     assert arena["steam"] == [[-7, 1, 1.1]] and arena["rain"] == 1.0
+    assert arena["wet"] is True  # a street is wet unless it says otherwise
+    g["arena"]["wet"] = False  # a dry street by day: no puddles
+    assert wb.pack_arena(g, tmp_path, tmp_path / "out")["wet"] is False
+    g["arena"]["wet"] = "no"
+    with pytest.raises(wb.BrawlerSpecError, match="wet"):
+        wb.validate(g)
 
 
 def test_a_street_may_pull_the_camera_back_within_reason(tmp_path, monkeypatch):
@@ -422,3 +428,52 @@ def test_a_game_needs_waves_or_a_level():
     del g["waves"]
     with pytest.raises(wb.BrawlerSpecError, match="waves"):
         wb.validate(g)
+
+
+def test_a_chapter_keeps_its_still_props_as_copies_not_one_baked_model(tmp_path, monkeypatch):
+    """A 200 m chapter baked whole would be millions of vertices drawn every frame: its props stay instanced copies,
+    which the runtime groups by stretch of ground so the ones out of view are skipped."""
+    src = tmp_path / "wall.glb"
+    src.write_bytes(b"GLB")
+    monkeypatch.setattr(wb, "_web_glb", lambda a, b: b.write_bytes(a.read_bytes()))
+    monkeypatch.setattr(wb, "_floor_maps", lambda fid: {"maps": {k: str(src) for k in ("diff", "nor", "arm")}, "size_m": 2.0})
+    monkeypatch.setattr(wb, "_texture", lambda s, out, size: "t.webp")
+    monkeypatch.setattr(wb, "_sky", lambda lighting, out: {"hdr": "sky.hdr", "background": "sky.webp"})
+    monkeypatch.setattr(wb, "bake_static", lambda rows, dst: pytest.fail("a chapter is not baked"))
+    g = _street()
+    del g["waves"]
+    g["level"] = _level()
+    g["arena"]["props"] = [{"model": str(src), "at": [0, 6, 0], "yaw": 90, "cast": False},
+                           {"model": str(src), "at": [0, 90, 0], "cast": False}]
+    arena = wb.pack_arena(g, tmp_path, tmp_path / "out")
+    assert "static" not in arena
+    assert [(p["glb"], p["cast"]) for p in arena["props"]] == [("wall.glb", False), ("wall.glb", False)]
+
+
+def test_a_chapter_may_hang_many_lamps_lit_a_few_at_a_time():
+    g = _street()
+    del g["waves"]
+    g["level"] = _level()
+    g["arena"]["lights"] = [{"at": [0, i * 4, 3], "color": "#ff2bd6", "power": 20} for i in range(60)]
+    wb.validate(g)
+    g["arena"]["lights"] = [{"at": [0, i, 3], "color": "#ff2bd6", "power": 20} for i in range(wb.MAX_CHAPTER_LIGHTS + 1)]
+    with pytest.raises(wb.BrawlerSpecError, match="lights"):
+        wb.validate(g)
+
+
+def test_a_street_may_stand_solid_blocks_behind_its_fronts(tmp_path, monkeypatch):
+    """Building fronts are thin shells: a block of building behind each throws a solid shadow and gives a roof."""
+    src = tmp_path / "a.glb"
+    src.write_bytes(b"GLB")
+    monkeypatch.setattr(wb, "_web_glb", lambda a, b: b.write_bytes(a.read_bytes()))
+    monkeypatch.setattr(wb, "_floor_maps", lambda fid: {"maps": {k: str(src) for k in ("diff", "nor", "arm")}, "size_m": 2.0})
+    monkeypatch.setattr(wb, "_texture", lambda s, out, size: "t.webp")
+    monkeypatch.setattr(wb, "_sky", lambda lighting, out: {"hdr": "sky.hdr", "background": "sky.webp"})
+    g = _street()
+    g["arena"]["blocks"] = [[-9, 6, 9, 12, 15]]
+    wb.validate(g)
+    assert wb.pack_arena(g, tmp_path, tmp_path / "out")["blocks"] == [[-9, 6, 9, 12, 15]]
+    for bad in ([[0, 0, 1, 1]], [[0, 0, 1, 1, 0]], "x"):
+        g["arena"]["blocks"] = bad
+        with pytest.raises(wb.BrawlerSpecError, match="blocks"):
+            wb.validate(g)

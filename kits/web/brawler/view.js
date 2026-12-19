@@ -12,6 +12,9 @@ import { makeHitFx } from "./hitfx.js";
 import { TIERS } from "./rules.js";
 import { buildStreet } from "./street.js";
 import { groundOf } from "./level.js";
+import { chunkKey } from "./lamps.js";
+
+const CHUNK = 56; // metres a side of a chapter's prop squares, counted from the ground's south-west corner
 import { makeRing } from "./ringfx.js";
 
 const DIR = "./assets/arena/";
@@ -234,11 +237,14 @@ function cutOut(map) {
 }
 
 /** Props from the arena list, one instanced mesh per part, so six lamps are one draw call each part. */
-async function propsOf(arena, scene) {
-  // one batch per model and look: a sign that glows pink and the same sign glowing cyan are two batches
+async function propsOf(arena, scene, look) {
+  // one batch per model and look: a sign that glows pink and the same sign glowing cyan are two batches; in a chapter
+  // also one per square of ground, so the squares out of view are skipped
   const byGlb = new Map();
+  const corner = arena.chapter ? [arena.center[0] - arena.yard[0] / 2, arena.center[1] - arena.yard[1] / 2] : [0, 0];
   for (const p of arena.props) {
-    const key = `${p.glb}|${p.glow ?? ""}|${p.glow_power ?? ""}|${p.cast ?? ""}`;
+    const square = arena.chapter ? `|${chunkKey(p.at[0] - corner[0], p.at[1] - corner[1], CHUNK)}` : "";
+    const key = `${p.glb}|${p.glow ?? ""}|${p.glow_power ?? ""}|${p.cast ?? ""}${square}`;
     if (!byGlb.has(key)) byGlb.set(key, []);
     byGlb.get(key).push(p);
   }
@@ -246,7 +252,7 @@ async function propsOf(arena, scene) {
   await Promise.all([...byGlb].map(async ([key, rows]) => {
     const file = key.split("|")[0];
     const { glow, glow_power: power, cast } = rows[0];
-    const root = (await gltf.loadAsync(DIR + file)).scene;
+    const root = (await loadOnce(DIR + file)).scene;
     root.updateMatrixWorld(true);
     root.traverse((o) => {
       if (!o.isMesh) return;
@@ -255,7 +261,7 @@ async function propsOf(arena, scene) {
       if (glow) {
         mat = mat.clone();
         Object.assign(mat, { emissive: new THREE.Color(glow), emissiveMap: mat.map, emissiveIntensity: power ?? 4 });
-      }
+      } else if (arena.chapter) darkGlass(mat, look);
       // leaves, needles and grass cards whose export lost their cut-out flag: their colour map still has the holes
       if (mat.alphaTest > 0 || mat.transparent || cutOut(mat.map)) Object.assign(mat, { alphaTest: 0.42, transparent: false, side: THREE.DoubleSide });
       const mesh = new THREE.InstancedMesh(o.geometry, mat, rows.length);
@@ -266,13 +272,27 @@ async function propsOf(arena, scene) {
           new THREE.Vector3().setScalar(p.scale ?? 1));
         mesh.setMatrixAt(i, m.copy(at).multiply(o.matrixWorld));
       });
-      const far = rows.every((p) => Math.hypot(p.at[0], p.at[1]) > reach + 20);
+      const far = !arena.chapter && rows.every((p) => Math.hypot(p.at[0], p.at[1]) > reach + 20);
       mesh.castShadow = cast !== false && !far && !(mat.alphaTest > 0);
       mesh.receiveShadow = true;
       mesh.computeBoundingSphere();
       scene.add(mesh);
     });
   }));
+}
+
+/** Unreal glass and room-interior materials arrive as plain opaque white (their translucency does not export): the
+ * untextured ones become dark glossy glass and dim rooms, or every window is a white pane. */
+function darkGlass(mat, look) {
+  if (!mat.map && /glass/i.test(mat.name)) Object.assign(mat, { color: new THREE.Color(look.night ? 0x0b0e14 : 0x5d6b78), roughness: 0.06, metalness: 0.2, envMapIntensity: 0.5 });
+  else if (!mat.map && /interior|pure_white/i.test(mat.name)) Object.assign(mat, { color: new THREE.Color(0x1c1712), emissive: new THREE.Color(look.night ? 0x120b06 : 0) });
+}
+
+/** A chapter batches one model in many squares: it is loaded once. */
+const LOADS = new Map();
+function loadOnce(url) {
+  if (!LOADS.has(url)) LOADS.set(url, gltf.loadAsync(url));
+  return LOADS.get(url);
 }
 
 /** The still props baked into one model by the build (walls, shutters, windows): drawn whole, shadows received only. */
@@ -284,10 +304,7 @@ async function staticOf(arena, scene, look) {
     o.castShadow = false;
     o.receiveShadow = true;
     const mat = o.material;
-    // Unreal glass and room-interior materials arrive as plain opaque white (their translucency does not export):
-    // make the untextured ones dark glossy glass and dim rooms, or every window is a white pane
-    if (!mat.map && /glass/i.test(mat.name)) Object.assign(mat, { color: new THREE.Color(look.night ? 0x0b0e14 : 0x5d6b78), roughness: 0.06, metalness: 0.2, envMapIntensity: 0.5 });
-    else if (!mat.map && /interior|pure_white/i.test(mat.name)) Object.assign(mat, { color: new THREE.Color(0x1c1712), emissive: new THREE.Color(look.night ? 0x120b06 : 0) });
+    darkGlass(mat, look);
     if (mat.alphaTest > 0 || mat.transparent || cutOut(mat.map)) Object.assign(mat, { alphaTest: 0.42, transparent: false, side: THREE.DoubleSide });
   });
   scene.add(root);
@@ -342,7 +359,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.3, 900);
   // a chapter's ground is paved under its whole walk; an arena's is its yard
-  const arena = game.level ? { ...game.arena, ...groundOf(game.level) } : game.arena;
+  const arena = game.level ? { ...game.arena, ...groundOf(game.level), chapter: true } : game.arena;
   const look = LOOK[arena.lighting] ?? LOOK.golden;
   const cam = { ...CAMERA, ...(arena.camera ?? {}) }; // a walled street pulls the camera back to show its walls
   renderer.toneMappingExposure = look.exposure;
@@ -378,7 +395,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     clouds = cloudsOf(arena, scene);
   }
   say("Props");
-  await Promise.all([propsOf(arena, scene), staticOf(arena, scene, look)]);
+  await Promise.all([propsOf(arena, scene, look), staticOf(arena, scene, look)]);
   say("Fighters");
   const files = {};
   await Promise.all(Object.values(chars).map(async (c) => (files[c.name] = await gltf.loadAsync(`./assets/chars/${c.glb}`))));
