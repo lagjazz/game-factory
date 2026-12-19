@@ -76,7 +76,7 @@
       "attack": true
     },
     "low_upper": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_m_Uppercut_R.fbx",
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_Uppercut_R.fbx",
       "attack": true,
       "limb": "rfist"
     },
@@ -85,8 +85,10 @@
       "attack": true
     },
     "sweep": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_m_LowKickRound_R.fbx",
-      "attack": true
+      "fbx": "lib:anims/kimodo_fight/k_sweep.fbx",
+      "attack": true,
+      "limb": "rfoot",
+      "recover": 0.5
     },
     "palm_cast": {
       "fbx": "lib:anims/kimodo_fight/k_palm_push.fbx",
@@ -124,8 +126,12 @@
       "limb": "rfist"
     },
     "throw": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_m_Backelbow_Uppercut_R.fbx",
-      "attack": true
+      "fbx": "lib:anims/kimodo_fight/k_toss.fbx",
+      "attack": true,
+      "limb": "rfist",
+      "windup": 0.6,
+      "recover": 0.6,
+      "speed": 1.2
     },
     "jump_kick": {
       "fbx": "lib:anims/mixamo_fight/flying_kick.fbx",
