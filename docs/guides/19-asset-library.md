@@ -94,7 +94,7 @@ gf ue-anim /tmp/fbx /tmp/anims
 gf assets add /tmp/anims --kind anim --name 名字 --license bought --source "包名 via gf ue-anim"
 ```
 
-- `gf ue-anim`：虚幻小白人骨架（UE4 或 UE5）的动作 → Mixamo 骨骼名、T 姿势；文件名和子目录不变，人物 JSON 的 `clips` 里直接写。
+- `gf ue-anim`：虚幻小白人骨架（UE4 或 UE5）的动作 → Mixamo 骨骼名、T 姿势；文件名和子目录不变，人物 JSON 的 `clips` 里直接写。Kimodo 生成的 BVH（SOMA 骨架，`--bvh_standard_tpose`）也走这条路，见 22。
 - 报告里 `failed` 不为空就是没完成：看错误（"not an Unreal Mannequin skeleton" = 不是小白人骨架，转不了）。
 - `gf ue-export` 的 `skeletons` 不是 `SK_Mannequin` / `UE4_Mannequin_Skeleton`：是包自己的骨架，`gf ue-anim` 可能转不了，先拿一个试。
 - 资产互相找不到（报告 `exported` 很少、日志里 "Failed to load"）：加 `--under 目录名`，即包原来在 /Game 下的目录。

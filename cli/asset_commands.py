@@ -265,8 +265,9 @@ def ue_export_cmd(src: Path, out_dir: Path, under: str, match: str, meshes: bool
 @click.argument("out_dir", type=OUT)
 @click.option("--match", default="*", show_default=True, help='Only files named like this, case ignored (e.g. "*_ip.fbx": in-place clips)')
 def ue_anim(src: Path, out_dir: Path, match: str):
-    """Motions on the Unreal Mannequin skeleton (one FBX or a folder of them) -> FBX on Mixamo bone names with a T-pose
-    rest, same names and folders, for gf web-char. Check one with web-char sprites before using the set."""
+    """Motions on the Unreal Mannequin skeleton (FBX) or Kimodo's SOMA skeleton (BVH), one file or a folder of them ->
+    FBX on Mixamo bone names with a T-pose rest, same names and folders, for gf web-char. Check one with web-char
+    sprites before using the set."""
     import json
 
     from factory.workers.ue_anim import convert

@@ -558,7 +558,7 @@ export class BrawlSim {
       for (const o of this.foes(f)) {
         if (f.hitDone[i].has(o.id) || this.untouchable(o)) continue;
         if (o.state === "knockdown" || (o.state === "launched" && o.juggle >= JUGGLES)) continue;
-        if (!this.touches(p, o, STRIKE_R[blow.limb] ?? 0.18)) continue;
+        if (!this.touches(p, o, move.strike_r ?? STRIKE_R[blow.limb] ?? 0.18)) continue;
         f.hitDone[i].add(o.id);
         if (this.blocks(o, f, move)) this.block(f, o, move, p);
         else this.hit(f, o, move, p, i);

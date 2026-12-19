@@ -46,3 +46,40 @@ def ue_to_mixamo(names: list[str]) -> dict[str, str]:
         if m and m.group(1) in _FINGER:
             out[original] = f"{_SIDE[m.group(3)]}Hand{_FINGER[m.group(1)]}{m.group(2)}"
     return out
+
+
+# NVIDIA Kimodo's SOMA skeleton (its BVH export): its Leg is Mixamo's UpLeg and its Shin Mixamo's Leg, its spine has
+# three bones under the hips as Mixamo's does. Root, Neck2, the ends, the jaw, the eyes and the fourth finger joints
+# have no Mixamo counterpart and keep their names.
+_SOMA_FIXED = {"Hips": "Hips", "Spine1": "Spine", "Spine2": "Spine1", "Chest": "Spine2", "Neck1": "Neck", "Head": "Head"}
+_SOMA_LIMB = {"Shoulder": "Shoulder", "Arm": "Arm", "ForeArm": "ForeArm", "Hand": "Hand",
+              "Leg": "UpLeg", "Shin": "Leg", "Foot": "Foot", "ToeBase": "ToeBase"}
+
+
+def _is_soma(bare: set[str]) -> bool:
+    return {"hips", "chest", "leftshin", "rightshin"} <= bare
+
+
+def soma_to_mixamo(names: list[str]) -> dict[str, str]:
+    """{bone name as given: Mixamo name} for a SOMA skeleton."""
+    out: dict[str, str] = {}
+    for original in names:
+        b = re.sub(r"\.\d+$", "", original.split(":")[-1])
+        if b in _SOMA_FIXED:
+            out[original] = _SOMA_FIXED[b]
+            continue
+        m = re.fullmatch(r"(Left|Right)(Shoulder|Arm|ForeArm|Hand|Leg|Shin|Foot|ToeBase)", b)
+        if m:
+            out[original] = m.group(1) + _SOMA_LIMB[m.group(2)]
+            continue
+        m = re.fullmatch(r"(Left|Right)Hand(Thumb|Index|Middle|Ring|Pinky)([123])", b)
+        if m:
+            out[original] = b
+    return out
+
+
+def to_mixamo(names: list[str]) -> dict[str, str]:
+    """Mixamo names for an Unreal Mannequin or a Kimodo SOMA skeleton, whichever this is."""
+    if _is_soma({_bare(n) for n in names}):
+        return soma_to_mixamo(names)
+    return ue_to_mixamo(names)

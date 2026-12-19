@@ -55,7 +55,7 @@ gf web-serve $P                # 4. 自己玩
 | `tier` | 打击档：`light` `medium` `heavy` `crit_finisher`，决定顿帧、硬直、击退、震屏、火花数（`brawler/rules.js` 的 `TIERS`） |
 | `guard` | `high`（蹲下躲得过）`mid` `low`（要蹲防）`overhead`（要站防）`unblockable` |
 | `on_hit` | `stun` `knockdown` `launch`（浮空，可追打，最多 3 下）`spin` `crumple` |
-| 可选 | `cancel`（命中/被防后可取消成 `normal` `special` `super`）`travel`（招式带着身体前冲几米，碰到对手身体就停）`rise`（升空，出拳之后才离地）`invuln`（开头无敌的秒数，如 `[0, 0.3]`）`reach`（投技距离）`push` `chip`（被防时的削血比例）`meter_gain` `then` |
+| 可选 | `cancel`（命中/被防后可取消成 `normal` `special` `super`）`travel`（招式带着身体前冲几米，碰到对手身体就停）`rise`（升空，出拳之后才离地）`invuln`（开头无敌的秒数，如 `[0, 0.3]`）`reach`（投技距离）`push` `chip`（被防时的削血比例）`strike_r`（这招命中判定的半径，米；不写按拳 0.17、脚 0.21。升龙这类贴身直冲向上的招用 0.32，整条上升的手臂都算打中）`meter_gain` `then` |
 
 招式打不打得中，看的是**烘焙出来的拳脚真实轨迹**（`chars/*.json` 里每个攻击动作的 `limbs` 和 `head`）：拳头在那一帧伸到哪、对手那一帧头有多高。所以蹲下真的躲得过高位拳，跳起来真的躲得过扫腿。回旋踢这种"脚落在身后"的动作，sim 会让人物先背过身再踢（`sim.js` 的 `contactOf`）。
 
@@ -128,13 +128,37 @@ gf web-serve $P                # 4. 自己玩
 | LP 刺拳 | `lib:anims/ue_punch/A_jab_01.fbx`，`speed` 1.6，`recover` 0.3 | 拳击刺拳，一出一收共 0.33 秒；原来的 KB 刺拳伸出后停太久，显得慢 |
 | HP 重拳 | `lib:anims/ue_punch/A_heavyRight.fbx` | 转胯送肩的右直拳，手肘一直朝下。原来的 Mixamo `cross_punch` 先把胳膊抡过头顶再打，游戏镜头里像手肘内翻，不要再用 |
 | HK 高扫腿 | `lib:anims/ue_martial/Volume1_MT_kick01.fbx` | 泰拳回旋踢，腿平伸到满（左脚） |
-| 236P 潮掌（火球） | `fireball.fbx`，`speed` 1.6 | 双掌后收再推出 |
-| 623P 鹤升（升龙） | `uppercut.fbx`，`limb: lfist` | 这段是左手出拳；配合招式的 `rise` 腾空 |
+| 236P 潮掌（火球） | `lib:anims/kimodo_fight/k_palm_push.fbx`，`speed` 1.6 | 低马步双掌并拢推到胸前（Kimodo 加关键姿势生成）；原来的 Mixamo `fireball` 两手推出去是分开的 |
+| 623P 鹤升（升龙） | `lib:anims/kimodo_fight/k_rising_upper.fbx`，`speed` 1.4，`limb: rfist` | 右拳直冲向上、身子跟着离地（Kimodo 加关键姿势生成）；烘焙把身子按回地面，腾空由招式的 `rise` 做 |
 | 214K 旋风轮 | `hurricane_kick.fbx`，`flying: true` | 空中旋转踢；`flying` 让烘焙不把空中的身子按回地面 |
 | 236236P 百潮（超必杀） | `quad_punch.fbx`，`hits: 4` | 四连快拳，接 `tide_final` 终结 |
 | j.HK 坠鸥（跳踢） | `flying_kick.fbx` | 大幅飞踢；这段是左脚，不写 `limb` 让烘焙自己找 |
 
 `ue_punch`、`ue_martial` 两包是虚幻商城的（Punch! Animation Pack、MartialArtsFightGame，`gf ue-export` + `gf ue-anim` 转来）：授权只许用在虚幻引擎里，**只能个人测试**，卡片上有 `ue_only=true`，公开发布前要换掉。直拳类不要写 `limb`：写了 `limb` 按相对胯的速度找出拳，会把收拳认成出拳；不写按往外伸找，直拳才对。看动作好不好先在侧面近景逐帧看（侧面看不出就是镜头在身后，透视会让平伸的手臂看着往上翘）。
+
+### 动作包里没有的招：用 Kimodo 生成
+
+NVIDIA Kimodo（本机 `/mnt/ai/apps/Kimodo`，模型 Kimodo-SOMA-RP-v1.2，NVIDIA Open Model License）按一句话生成动作，可以加"关键姿势"约束，输出 BVH，`gf ue-anim` 直接转成 Mixamo 骨骼。
+
+```bash
+K=/mnt/ai/game-factory-data/cache/kimodo
+cd /mnt/ai/apps/Kimodo/repo
+# 必须 CUDA_VISIBLE_DEVICES=0：不写会用到 GPU1（Strata 的卡），爆显存
+CUDA_VISIBLE_DEVICES=0 TEXT_ENCODER_DEVICE=cpu HF_HOME=/mnt/ai/hf_cache /mnt/ai/apps/Kimodo/.venv/bin/kimodo_gen \
+  "A martial artist in a low stance throws a hard straight punch with his right fist, pulling the left fist back to the hip." \
+  --model Kimodo-SOMA-RP-v1.2 --duration 1.6 --num_samples 4 --output $K/punch --bvh --bvh_standard_tpose --seed 7
+```
+
+- 提示词只写动作本身，不写任何游戏或人物的名字。
+- 只用文字时，双掌推出会两手打架，升龙拳不离地。办法是从一个好样本里取一帧，改成想要的姿势当约束，再生成：
+  ```bash
+  /mnt/ai/apps/Kimodo/.venv/bin/python tools/kimodo/kpose.py $K/punch/punch_02.npz $K/palms_c.json palms   # 双掌并拢
+  /mnt/ai/apps/Kimodo/.venv/bin/python tools/kimodo/kpose.py $K/rising/rising_00.npz $K/rise_c.json rise   # 出拳最高时身子抬 0.55 米
+  /mnt/ai/apps/Kimodo/.venv/bin/python tools/kimodo/check_pose.py $K/palms_c.json   # 先看约束姿势里两手在哪，再花 75 秒生成
+  ```
+  然后在 `kimodo_gen` 后加 `--constraints $K/palms_c.json`。
+- 挑好的样本放进一个目录，执行 `gf ue-anim 目录 输出目录`，再用 `gf assets add 输出目录 --kind anim --license ai-made` 入库（`kimodo_fight` 就是这样来的）。
+- 每个样本先画成火柴人逐帧看，进游戏后再用侧面近景看。
 
 Mixamo 的动作头尾有很长的站姿，烘焙自动按出拳的快慢切掉；`windup` / `recover` 是留在出拳前后的秒数。找不到出拳时（报 "no blow found"）：动作太慢就加 `speed`；`limb` 写错了手（Mixamo 有的招是左手）会把向后蓄力认成出拳，去掉 `limb` 或改成另一只手，再看烘焙出的 `hits[0].window` 那几帧拳头是不是在往前、往上走。
 

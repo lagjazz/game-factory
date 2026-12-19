@@ -118,3 +118,38 @@ def test_clips_go_to_blender_in_batches_and_keep_their_folders(tmp_path, monkeyp
     assert out["clips"] == 2 and out["frames"] == 60 and out["failed"][0]["error"] == "no motion"
     with pytest.raises(FileNotFoundError, match="like"):
         ue_anim.convert(root, tmp_path / "out", match="*.blend")
+
+
+SOMA = ("Root Hips Spine1 Spine2 Chest Neck1 Neck2 Head HeadEnd Jaw LeftEye RightEye LeftShoulder LeftArm LeftForeArm LeftHand "
+        "LeftHandThumb1 LeftHandThumb2 LeftHandThumb3 LeftHandThumbEnd LeftHandIndex1 LeftHandIndex2 LeftHandIndex3 LeftHandIndex4 "
+        "LeftHandIndexEnd RightShoulder RightArm RightForeArm RightHand RightHandIndex1 LeftLeg LeftShin LeftFoot LeftToeBase "
+        "LeftToeEnd RightLeg RightShin RightFoot RightToeBase RightToeEnd").split()
+
+
+def test_kimodo_soma_bones_get_mixamo_names():
+    from factory.workers.ue_names import to_mixamo
+
+    m = to_mixamo(SOMA)
+    assert m["Hips"] == "Hips" and m["Spine1"] == "Spine" and m["Spine2"] == "Spine1" and m["Chest"] == "Spine2"
+    assert m["Neck1"] == "Neck" and m["Head"] == "Head"
+    # SOMA's leg is Mixamo's up-leg and its shin Mixamo's leg
+    assert m["LeftLeg"] == "LeftUpLeg" and m["LeftShin"] == "LeftLeg" and m["RightFoot"] == "RightFoot" and m["RightToeBase"] == "RightToeBase"
+    assert m["LeftArm"] == "LeftArm" and m["RightForeArm"] == "RightForeArm" and m["LeftHandIndex1"] == "LeftHandIndex1"
+    assert m["LeftHandThumb1"] == "LeftHandThumb1"
+    # no Mixamo counterpart: kept as they are (they follow their parents)
+    for b in ("Root", "Neck2", "HeadEnd", "Jaw", "LeftEye", "LeftHandIndex4", "LeftToeEnd"):
+        assert b not in m
+
+
+def test_unreal_bones_still_go_through_the_same_door():
+    from factory.workers.ue_names import to_mixamo
+
+    assert to_mixamo(UE4) == ue_to_mixamo(UE4)
+
+
+def test_bvh_clips_are_found_too(tmp_path):
+    from factory.workers.ue_anim import clip_files
+
+    (tmp_path / "punch_00.bvh").write_text("HIERARCHY")
+    (tmp_path / "punch_00.npz").write_bytes(b"x")
+    assert [p.name for p in clip_files(tmp_path)] == ["punch_00.bvh"]

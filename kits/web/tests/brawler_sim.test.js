@@ -191,6 +191,24 @@ describe("brawler sim", () => {
     expect(d.hp).toBe(400);
   });
 
+  it("a move's strike_r widens its blow (a rising uppercut hits with the whole rising arm, not just the fist)", () => {
+    const lands = (moves) => {
+      const sim = new BrawlSim({ ...GAME, movesets: { ...GAME.movesets, m: moves } }, CHARS, 3);
+      sim.start();
+      sim.state = "fight";
+      const p = sim.player;
+      const d = sim.fighters.find((f) => f.team === "enemy");
+      Object.assign(p, { x: 0, y: 0, yaw: 0 });
+      Object.assign(d, { x: 1.75, y: 0, yaw: Math.PI });
+      d.def = { ...d.def, ai: { skill: 0, aggro: 0 } };
+      d.memory.plan = { range: 1.75 };
+      d.memory.next = 1e9;
+      return run(sim, 40, (i) => (i === 0 ? press("LP") : idle)).some((e) => e.type === "hit");
+    };
+    expect(lands(MOVES)).toBe(false);
+    expect(lands({ ...MOVES, jab: { ...MOVES.jab, strike_r: 0.45 } })).toBe(true);
+  });
+
   it("holding back blocks a high blow; chip comes only from specials", () => {
     const { sim, p, d } = duel(0.95);
     d.memory.plan = { range: 0.95, turtle: true };

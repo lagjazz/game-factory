@@ -1,4 +1,5 @@
-"""Motions on the Unreal Mannequin skeleton (UE4 or UE5 FBX, e.g. bought mocap packs or gf ue-export output) -> FBX on
+"""Motions on the Unreal Mannequin skeleton (UE4 or UE5 FBX, e.g. bought mocap packs or gf ue-export output), or on
+NVIDIA Kimodo's SOMA skeleton (its BVH: text-to-motion made here) -> FBX on
 Mixamo bone names with a T-pose rest, so gf web-char plays them on any Mixamo character (ue_anim_blender.py).
 
 The baker moves a clip over as each bone's turn away from its rest pose, and expects that rest to be Mixamo's T-pose
@@ -19,12 +20,13 @@ _BLENDER = Path(__file__).with_name("ue_anim_blender.py")
 
 
 def clip_files(src: Path, match: str = "*") -> list[Path]:
-    """One FBX, or every FBX under a folder whose name fits the shell pattern (e.g. "*_IP*": in-place clips only)."""
+    """One FBX or BVH, or every one under a folder whose name fits the shell pattern (e.g. "*_IP*": in-place clips
+    only). BVH: Kimodo's motions on its SOMA skeleton (kimodo_gen --bvh --bvh_standard_tpose)."""
     if src.is_file():
         return [src]
     if not src.is_dir():
         raise FileNotFoundError(src)
-    return sorted(p for p in src.rglob("*") if p.suffix.lower() == ".fbx" and fnmatch.fnmatch(p.name.lower(), match.lower()))
+    return sorted(p for p in src.rglob("*") if p.suffix.lower() in (".fbx", ".bvh") and fnmatch.fnmatch(p.name.lower(), match.lower()))
 
 
 def convert(src: Path, out_dir: Path, match: str = "*", batch: int = 40) -> dict[str, Any]:

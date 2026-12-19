@@ -17,7 +17,7 @@ from mathutils import Matrix
 ARGS = sys.argv[sys.argv.index("--") + 1 :]
 JOB = json.loads(Path(ARGS[0]).read_text(encoding="utf-8"))
 sys.path.insert(0, ARGS[1])
-from ue_names import ue_to_mixamo
+from ue_names import to_mixamo
 from ue_rest import aim, t_pose
 
 
@@ -25,7 +25,11 @@ def one(src, dst):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene  # a new one after every reset
     # leaf bones kept: Unreal's head, toes and finger tips are leaves, and Blender's option would drop them too
-    bpy.ops.import_scene.fbx(filepath=src, automatic_bone_orientation=False, ignore_leaf_bones=False)
+    if src.lower().endswith(".bvh"):
+        # Kimodo writes centimetres, Y up
+        bpy.ops.import_anim.bvh(filepath=src, global_scale=0.01, update_scene_fps=True, update_scene_duration=True)
+    else:
+        bpy.ops.import_scene.fbx(filepath=src, automatic_bone_orientation=False, ignore_leaf_bones=False)
     arms = [o for o in bpy.data.objects if o.type == "ARMATURE"]
     if len(arms) != 1:
         raise ValueError(f"expected one skeleton, found {len(arms)}")
@@ -36,7 +40,7 @@ def one(src, dst):
     if action is None:
         raise ValueError("no motion in the file")
     f0, f1 = (round(v) for v in action.frame_range)
-    names = ue_to_mixamo([b.name for b in arm.data.bones])
+    names = to_mixamo([b.name for b in arm.data.bones])
     bones = [b.name for b in arm.data.bones]
     order = sorted(bones, key=lambda b: len(arm.data.bones[b].parent_recursive))
 

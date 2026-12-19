@@ -236,6 +236,7 @@
         "rise": 1.5,
         "chip": 0.25,
         "name": "Rising Crane 鹤升",
+        "strike_r": 0.32,
         "travel": 0.8
       },
       "gale_wheel": {

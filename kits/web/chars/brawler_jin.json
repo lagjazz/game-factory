@@ -85,18 +85,19 @@
       "attack": true
     },
     "palm_cast": {
-      "fbx": "lib:anims/mixamo_fight/fireball.fbx",
+      "fbx": "lib:anims/kimodo_fight/k_palm_push.fbx",
       "attack": true,
       "windup": 0.3,
-      "recover": 0.5,
+      "recover": 0.45,
       "speed": 1.6
     },
     "crane_rise": {
-      "fbx": "lib:anims/mixamo_fight/uppercut.fbx",
+      "fbx": "lib:anims/kimodo_fight/k_rising_upper.fbx",
       "attack": true,
-      "windup": 0.15,
+      "windup": 0.12,
       "recover": 0.55,
-      "limb": "lfist"
+      "speed": 1.4,
+      "limb": "rfist"
     },
     "gale_wheel": {
       "fbx": "lib:anims/mixamo_fight/hurricane_kick.fbx",
