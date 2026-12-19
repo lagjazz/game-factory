@@ -46,24 +46,26 @@
       ]
     },
     "jab": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_p_Jab_L_1.fbx",
-      "attack": true
+      "fbx": "lib:anims/ue_punch/A_jab_01.fbx",
+      "attack": true,
+      "speed": 1.6,
+      "recover": 0.3
     },
     "hook": {
-      "fbx": "lib:anims/mixamo_fight/cross_punch.fbx",
+      "fbx": "lib:anims/ue_punch/A_heavyRight.fbx",
       "attack": true,
-      "windup": 0.25,
-      "recover": 0.5
+      "windup": 0.2,
+      "recover": 0.45
     },
     "front_kick": {
       "fbx": "lib:anims/fighting_animset_pro/KB_p_MidKickFront_L.fbx",
       "attack": true
     },
     "roundhouse": {
-      "fbx": "lib:anims/mixamo_fight/mma_kick.fbx",
+      "fbx": "lib:anims/ue_martial/Volume1_MT_kick01.fbx",
       "attack": true,
-      "windup": 0.22,
-      "recover": 0.5
+      "windup": 0.2,
+      "recover": 0.45
     },
     "low_jab": {
       "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_Jab_L.fbx",

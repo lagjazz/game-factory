@@ -125,13 +125,16 @@ gf web-serve $P                # 4. 自己玩
 | 招式 | 动作 | 说明 |
 |---|---|---|
 | 待机 | `lib:anims/mixamo_fight/bouncing_fight_idle.fbx` | 原地小幅弹跳的格斗待机 |
-| HP 重拳 | `cross_punch.fbx` | 大幅后拉再送出的直拳，重击等级（比 LP 慢、远、顿帧长） |
-| HK 高扫腿 | `mma_kick.fbx` | 腿伸直扫到头高 |
+| LP 刺拳 | `lib:anims/ue_punch/A_jab_01.fbx`，`speed` 1.6，`recover` 0.3 | 拳击刺拳，一出一收共 0.33 秒；原来的 KB 刺拳伸出后停太久，显得慢 |
+| HP 重拳 | `lib:anims/ue_punch/A_heavyRight.fbx` | 转胯送肩的右直拳，手肘一直朝下。原来的 Mixamo `cross_punch` 先把胳膊抡过头顶再打，游戏镜头里像手肘内翻，不要再用 |
+| HK 高扫腿 | `lib:anims/ue_martial/Volume1_MT_kick01.fbx` | 泰拳回旋踢，腿平伸到满（左脚） |
 | 236P 潮掌（火球） | `fireball.fbx`，`speed` 1.6 | 双掌后收再推出 |
 | 623P 鹤升（升龙） | `uppercut.fbx`，`limb: lfist` | 这段是左手出拳；配合招式的 `rise` 腾空 |
 | 214K 旋风轮 | `hurricane_kick.fbx`，`flying: true` | 空中旋转踢；`flying` 让烘焙不把空中的身子按回地面 |
 | 236236P 百潮（超必杀） | `quad_punch.fbx`，`hits: 4` | 四连快拳，接 `tide_final` 终结 |
 | j.HK 坠鸥（跳踢） | `flying_kick.fbx` | 大幅飞踢；这段是左脚，不写 `limb` 让烘焙自己找 |
+
+`ue_punch`、`ue_martial` 两包是虚幻商城的（Punch! Animation Pack、MartialArtsFightGame，`gf ue-export` + `gf ue-anim` 转来）：授权只许用在虚幻引擎里，**只能个人测试**，卡片上有 `ue_only=true`，公开发布前要换掉。直拳类不要写 `limb`：写了 `limb` 按相对胯的速度找出拳，会把收拳认成出拳；不写按往外伸找，直拳才对。看动作好不好先在侧面近景逐帧看（侧面看不出就是镜头在身后，透视会让平伸的手臂看着往上翘）。
 
 Mixamo 的动作头尾有很长的站姿，烘焙自动按出拳的快慢切掉；`windup` / `recover` 是留在出拳前后的秒数。找不到出拳时（报 "no blow found"）：动作太慢就加 `speed`；`limb` 写错了手（Mixamo 有的招是左手）会把向后蓄力认成出拳，去掉 `limb` 或改成另一只手，再看烘焙出的 `hits[0].window` 那几帧拳头是不是在往前、往上走。
 
