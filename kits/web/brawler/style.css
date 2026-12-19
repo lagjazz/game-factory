@@ -187,3 +187,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; }
   100% { opacity: 0; transform: translate(-50%, -190%) scale(0.95); }
 }
 @media (prefers-reduced-motion: reduce) { .bw-num.go { animation-duration: 0.01s; } }
+
+/* a chapter (game.json "level"): the map in the corner and the arrow toward the next fight */
+.bw-map { position: absolute; right: 24px; bottom: 44px; width: 168px; height: 168px; border-radius: 6px;
+  border: 1px solid rgba(255,212,106,0.35); box-shadow: 0 4px 18px #0008; pointer-events: none; }
+.bw-arrow { position: absolute; left: 0; top: 0; pointer-events: none; }
+.bw-arrow i { position: absolute; left: -14px; top: -10px; width: 0; height: 0; border-left: 28px solid var(--gold-hi);
+  border-top: 10px solid transparent; border-bottom: 10px solid transparent; filter: drop-shadow(0 0 6px #ff9a3a); transform-origin: 14px 10px; }
+.bw-arrow span { position: absolute; left: 0; top: 16px; transform: translateX(-50%); white-space: nowrap; font-size: 13px;
+  letter-spacing: 0.15em; color: var(--paper); text-shadow: 0 2px 4px #000; }
+.bw-arrow.near i { animation: bw-bob 0.9s ease-in-out infinite alternate; }
+@keyframes bw-bob { from { margin-top: -6px; } to { margin-top: 4px; } }
+.bw-pre .bw-map, .bw-pre .bw-arrow { display: none; }

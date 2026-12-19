@@ -374,3 +374,51 @@ def test_blows_sound_like_recorded_punches():
     # a fireball landing is a bright magic burst (no body thud under it), carved from the bought spell pack
     magic = json.loads((Path(__file__).resolve().parent.parent / "kits/web/specs/brawler_magic_carve.json").read_text())
     assert magic[wb.SOUNDS["ki_hit"]].startswith("Magic_Explosion_5")
+
+
+def _level() -> dict:
+    return {"name": "Lane", "start": [0, 2], "route": [[0, 0], [0, 60], [20, 80]],
+            "walk": [{"route": True, "width": 8}, {"circle": [20, 80], "r": 10}, {"rect": [4, 28, 14, 36]},
+                     {"path": [[0, 30], [-12, 40]], "width": 4}],
+            "encounters": [{"name": "Market", "at": [0, 20], "r": 4, "ring": 10,
+                            "enemies": [{"fighter": "thug", "count": 2}], "boon": True},
+                           {"name": "Plaza", "at": [20, 80], "r": 5, "ring": 11, "boss": "thug"}]}
+
+
+def test_a_chapter_level_needs_no_waves():
+    g = _game()
+    del g["waves"]
+    g["level"] = _level()
+    wb.validate(g)
+
+
+@pytest.mark.parametrize("path,value,words", [
+    (("route",), [[0, 0]], "route"),
+    (("start",), [0], "start"),
+    (("walk", 0), {"width": 8}, "walk"),
+    (("walk", 1, "r"), 0, "walk"),
+    (("walk", 3, "width"), 0, "walk"),
+    (("encounters",), [], "encounters"),
+    (("encounters", 0, "at"), [1], "at"),
+    (("encounters", 0, "ring"), 3, "ring"),
+    (("encounters", 1, "boss"), "ghost", "ghost"),
+    (("encounters", 0, "from"), [[1]], "from"),
+    (("recover",), 2, "recover"),
+])
+def test_a_bad_level_value_is_named(path, value, words):
+    g = _game()
+    del g["waves"]
+    g["level"] = _level()
+    node = g["level"]
+    for k in path[:-1]:
+        node = node[k]
+    node[path[-1]] = value
+    with pytest.raises(wb.BrawlerSpecError, match=words):
+        wb.validate(g)
+
+
+def test_a_game_needs_waves_or_a_level():
+    g = _game()
+    del g["waves"]
+    with pytest.raises(wb.BrawlerSpecError, match="waves"):
+        wb.validate(g)

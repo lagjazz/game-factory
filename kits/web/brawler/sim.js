@@ -9,6 +9,8 @@ import {
   PUNISH, MERCY,
 } from "./rules.js";
 import { decide, started } from "./ai.js";
+import { chapterFlow, enterSection, keepInRing } from "./chapter.js";
+import { walkOf } from "./level.js";
 import { COUNTER_STUN, EX, JUMP_IN, PUNISH_STUN, RUSH, THEN_AFTER, canRush, exOf, lateEx, startRush } from "./combo.js";
 
 const RECOVER = 0.35; // share of health back between trials (game.json "recover")
@@ -62,7 +64,10 @@ export class BrawlSim {
     this.mods = { punch_damage: 0, start_meter: 0, armor: 0, special_cancel: false, dash: 0 };
     this.taken = [];
     this.stats = { hits: 0, blocks: 0, throws: 0, used: {}, maxCombo: 0, cleared: 0, ko: 0, supers: 0, clashes: 0 };
-    this.shape = arenaShape(game.arena);
+    this.level = game.level ?? null; // a long chapter (chapter.js) instead of waves on one floor
+    this.shape = this.level ? walkOf(this.level) : arenaShape(game.arena);
+    this.ring = null;
+    this.phase = this.level ? "explore" : null;
     this.radius = reachOfArena(this.shape);
     this.state = "title";
     this.wave = 0;
@@ -71,13 +76,14 @@ export class BrawlSim {
   // ---------- flow ----------
 
   start() {
-    const [px, py] = clampInto(this.shape, 0, -4, 1.2);
+    const [px, py] = this.level ? this.level.start : clampInto(this.shape, 0, -4, 1.2);
     this.player = this.spawn(this.game.player, "player", px, py);
     this.player.meter = this.mods.start_meter;
     this.beginWave(0);
   }
 
   beginWave(i) {
+    if (this.level) return enterSection(this, i);
     this.wave = i;
     this.fighters = this.fighters.filter((f) => f.team === "player");
     this.projectiles = [];
@@ -104,7 +110,8 @@ export class BrawlSim {
       if (b.start_meter) this.player.meter = Math.min(METER_MAX, Math.max(this.player.meter, b.start_meter));
       this.events.push({ type: "boon", boon: b, frame: this.frame });
     }
-    this.beginWave(this.wave + 1);
+    if (this.level) this.state = "fight"; // the walk goes on (chapter.js moved past the encounter already)
+    else this.beginWave(this.wave + 1);
   }
 
   /** Up to three boons not taken yet, the same for the same seed. */
@@ -882,6 +889,7 @@ export class BrawlSim {
       }
     }
     for (const f of this.fighters) {
+      keepInRing(this, f);
       [f.x, f.y] = clampInto(this.shape, f.x, f.y, 0.4);
       if (f.state === "ko" && f.z > 0) {
         f.vz -= GRAVITY * STEP;
@@ -901,6 +909,7 @@ export class BrawlSim {
       }
       return;
     }
+    if (this.level) return chapterFlow(this);
     const left = this.fighters.some((f) => f.team === "enemy" && f.state !== "ko");
     if (left) return;
     this.clearT = (this.clearT ?? 0) + 1;

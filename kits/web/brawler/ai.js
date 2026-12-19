@@ -8,6 +8,7 @@
 import { METER_MAX, travelOf, wrap } from "./rules.js";
 import { contactOf } from "./sim.js";
 import { EX, canRush } from "./combo.js";
+import { heroWay } from "./chapter.js";
 
 const TOKENS = 2;
 const CIRCLE = 3.6; // metres the waiting enemies keep
@@ -94,6 +95,7 @@ function rushReady(sim, f) {
 
 /** The intent for fighter f this step. */
 export function decide(sim, f) {
+  if (f.team === "player" && sim.level && sim.phase === "explore") return heroWay(sim, f); // walk on to the next fight
   const b = f.memory;
   // a rush is announced: the foe stops, shouts and marks the floor (event "warn"), and goes RUSH_WARN frames later
   // unless it is knocked out of standing first

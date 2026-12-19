@@ -86,6 +86,34 @@ gf web-serve $P                # 4. 自己玩
 摆楼：模块朝向先用 `gf look` 看（九龙的墙模块正面朝本地 −x、沿本地 z 排；招牌正面朝 +z）。南面（镜头那边）不放墙。
 `lighting: "neon"`：月光很弱，场景靠灯和招牌照亮，泛光阈值低。
 
+## 长关卡 `"level"`（一章连续走完，`kits/web/brawler/level.js`、`chapter.js`）
+
+有 `level` 就不用 `waves`：主角从起点沿路线一路走过去，走进遭遇点就开打，打完继续走，最后一场打完就通关。
+
+```json
+"level": {
+  "name": "Temple Street", "chapter": "Prologue", "start": [0, -8],
+  "route": [[0, -10], [0, 30], [16, 48], [16, 90], [0, 110]],
+  "walk": [{"route": true, "width": 9}, {"circle": [16, 48], "r": 9}, {"rect": [28, 68, 40, 82]},
+           {"path": [[16, 70], [32, 74]], "width": 5}],
+  "encounters": [
+    {"name": "Rent Collectors", "at": [0, 4], "r": 4, "ring": 10, "enemies": [{"fighter": "lotus_a", "count": 2}], "boon": true},
+    {"name": "Kade Varga", "at": [0, 110], "r": 6, "ring": 12, "boss": "kade", "from": [[0, 120]]}
+  ],
+  "recover": 0.25
+}
+```
+
+- `route`：主路，[x, y] 折线，米，+y 朝北。电脑主角沿它走（`heroWay`），HUD 的箭头指向下一场。
+- `walk`：能走的地面，几块拼起来：`{route: true, width}` 沿主路的通道，`{path, width}` 岔路，`{circle, r}` 广场，
+  `{rect}` 院子或房间。走不出这些块（`arena.js` 的 kind `"walk"`）。没写就是 8 米宽的主路。
+- `encounters`：依次打。`at` 遭遇点，`r` 走进多近开打，`ring` 印界半径（6–30 米，打的时候谁也出不去），
+  `from` 敌人从哪几个点进来（不写就在主角前方的远侧散开），`boon` 打完给选增益。
+- 检查点：输了从上一场打完的地方重来（`checkpoint`），血回满；每场打完回 `recover`（默认 0.15）。
+- 场景：地面铺满整条路线的范围（`groundOf`），影子跟着主角；印界是地上一圈光加一道发光的矮墙（`ringfx.js`），
+  下一场的位置在地上有一圈慢慢呼吸的光。右下角小地图（`map.js`）画出地面、路线、前面的几场和人。
+- `?wave=N` 从第 N 场前的检查点开始。门禁里主角走路的时间不算"没打中"。
+
 ## 规则（`kits/web/brawler/`）
 
 | 文件 | 作用 |

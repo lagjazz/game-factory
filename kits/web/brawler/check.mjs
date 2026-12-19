@@ -12,6 +12,7 @@ import { BrawlSim } from "./sim.js";
 import { InputLog, ordered, wanted } from "./inputs.js";
 import { chooseBoon, reachOf } from "./ai.js";
 import { TIERS } from "./rules.js";
+import { fightsOf } from "./level.js";
 
 const [project, shots] = process.argv.slice(2, 4).map((p) => resolve(p));
 mkdirSync(shots, { recursive: true });
@@ -70,6 +71,12 @@ function duel(gap) {
   const sim = new BrawlSim(game, chars, 11);
   sim.start();
   sim.state = "fight";
+  if (sim.level) {
+    // a chapter starts with nobody about: an open floor and the first fight's first foe
+    sim.shape = { kind: "walk", pieces: [{ kind: "circle", x: 0, y: 0, r: 50 }] };
+    const first = fightsOf(game)[0];
+    sim.spawn(first.enemies?.[0]?.fighter ?? first.boss, "enemy", 3, 0);
+  }
   sim.fighters = sim.fighters.filter((f) => f.team === "player" || f === sim.fighters.find((x) => x.team === "enemy"));
   const p = sim.player;
   const d = sim.fighters.find((f) => f.team === "enemy");
@@ -179,7 +186,8 @@ function botRun(seed, limit = 60 * 60 * 6) {
         trace.push(`${e.frame}:${e.key}:${e.damage}`);
       }
     }
-    if (sim.state === "fight") stall = Math.max(stall, sim.frame - lastHit);
+    // walking a chapter between fights is not a stall: count only while foes are about
+    if (sim.state === "fight" && sim.phase !== "explore") stall = Math.max(stall, sim.frame - lastHit);
     else lastHit = sim.frame;
   }
   return { seed, result: sim.state, wave: sim.wave + 1, seconds: Math.round(sim.frame / 60), hp: sim.player.hp, stall: Math.round(stall / 60),
@@ -229,6 +237,16 @@ async function fastScreen(open, until, shot) {
   problems.push(...judgeBodies(checks.fast_screen));
   await shot(f.page, "12_fast_screen");
   await f.ctx.close();
+}
+
+/** In a chapter (game.json "level"), take the hero to the fight ahead and wait for its foes; an arena is already there. */
+async function toFight(page, until) {
+  await page.evaluate(() => {
+    const s = window.__gf.sim;
+    const enc = s.level?.encounters[s.wave];
+    if (enc && s.phase === "explore") [s.player.x, s.player.y] = enc.at;
+  });
+  await until(page, () => window.__gf.sim.state === "fight" && window.__gf.sim.fighters.some((f) => f.team === "enemy"), null, 10000);
 }
 
 /** A person's hands: from the title into the fight, moving, striking, getting up, choosing a boon - by keyboard and
@@ -295,6 +313,7 @@ async function hands(open, until, shot) {
   checks.pad.up_after = Math.round(((await g.page.evaluate(() => window.__gf.sim.frame)) - t0) / 6) / 10;
   if (checks.pad.up_after > 1.5) problems.push(`pad: knocked down and pressing B, the hero stood up after ${checks.pad.up_after} s (want under 1.5)`);
   // the boon cards by pad
+  await toFight(g.page, until);
   await g.page.evaluate(() => {
     const s = window.__gf.sim;
     for (const f of s.fighters) if (f.team === "enemy") s.hit(s.player, f, { damage: 9999, tier: "crit_finisher", on_hit: "knockdown" }, [f.x, f.y, 1.2], 0);
@@ -373,20 +392,22 @@ async function browser() {
 
     await fastScreen(open, until, shot);
 
-    const c = await open("?bot=1&seed=3&wave=3");
-    await until(c.page, () => window.__gf.sim.wave === 2 && window.__gf.sim.state === "intro", null, 20000);
+    const bossAt = fightsOf(game).findIndex((w) => w.boss);
+    const c = await open(`?bot=1&seed=3&wave=${bossAt + 1}`);
+    await until(c.page, () => window.__gf.sim.fighters.some((f) => f.def.boss) && window.__gf.sim.state === "intro", null, 30000);
     await c.page.waitForTimeout(700);
     await shot(c.page, "06_boss_vs");
     await until(c.page, () => (window.__gf.events.hit ?? 0) >= 6, null, 60000);
     await shot(c.page, "07_boss_fight");
     checks.boss = await c.page.evaluate(() => ({ draws: window.__gf.draws, boss: window.__gf.sim.fighters.find((f) => f.def.boss)?.name }));
-    if (!checks.boss.boss) problems.push("trial 3 has no boss");
+    if (!checks.boss.boss) problems.push(`fight ${bossAt + 1} has no boss`);
     if (checks.boss.draws > DRAWS) problems.push(`${checks.boss.draws} draw calls in the boss fight (budget ${DRAWS})`);
     await c.ctx.close();
 
     // a person's run: finish trial 1 by hand and see the boon cards
     const d = await open("?skip=1&seed=4");
     await until(d.page, () => window.__gf.sim.state === "fight");
+    await toFight(d.page, until);
     await d.page.evaluate(() => {
       const s = window.__gf.sim;
       for (const f of s.fighters) if (f.team === "enemy") s.hit(s.player, f, { damage: 9999, tier: "crit_finisher", on_hit: "knockdown" }, [f.x, f.y, 1.2], 0);

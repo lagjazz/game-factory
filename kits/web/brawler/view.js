@@ -11,6 +11,8 @@ import { makeVfx } from "./vfx.js";
 import { makeHitFx } from "./hitfx.js";
 import { TIERS } from "./rules.js";
 import { buildStreet } from "./street.js";
+import { groundOf } from "./level.js";
+import { makeRing } from "./ringfx.js";
 
 const DIR = "./assets/arena/";
 // sun colour, strength, sky light, fog colour, fog density, exposure, where the sun is (degrees from +x toward +y, and up)
@@ -339,7 +341,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   stage.append(renderer.domElement);
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.3, 900);
-  const arena = game.arena;
+  // a chapter's ground is paved under its whole walk; an arena's is its yard
+  const arena = game.level ? { ...game.arena, ...groundOf(game.level) } : game.arena;
   const look = LOOK[arena.lighting] ?? LOOK.golden;
   const cam = { ...CAMERA, ...(arena.camera ?? {}) }; // a walled street pulls the camera back to show its walls
   renderer.toneMappingExposure = look.exposure;
@@ -352,7 +355,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   const sun = new THREE.DirectionalLight(look.sun, look.power);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  const half = street ? Math.max(...arena.yard) / 2 + 2 : 22;
+  const half = game.level ? 24 : street ? Math.max(...arena.yard) / 2 + 2 : 22; // a chapter's shadows follow the hero
   Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 140 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.035;
@@ -381,6 +384,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   await Promise.all(Object.values(chars).map(async (c) => (files[c.name] = await gltf.loadAsync(`./assets/chars/${c.glb}`))));
   const hitfx = await makeHitFx(scene, camera, game.hitfx ?? {});
   const vfx = makeVfx(scene, camera, reduced, hitfx);
+  const ring = game.level ? makeRing(scene, game.level.ring_color ?? 0xffb54a) : null;
 
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
@@ -434,6 +438,11 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         cb(Math.min(0.1, Math.max(0, (now - last) / 1000)));
         last = now;
       });
+    },
+    /** Where (x, y, z) falls in screen pixels, off the screen included. */
+    project(x, y, z) {
+      const v = v3(x, y, z).project(camera);
+      return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
     },
     toScreen(x, y, z) {
       const v = v3(x, y, z).project(camera);
@@ -492,6 +501,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         bodies.delete(id);
       }
       vfx.update(dt, s);
+      ring?.update(dt, time, s);
       clouds(time, focus);
       this.aim(dt, s);
       renderer.info.reset();
@@ -505,9 +515,11 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         const t = time * 0.05;
         if (street) {
           // walled in: sway across the yard from the open south side
-          camera.position.set(Math.sin(t * 2) * 3, 6.5, arena.bounds[1] / 2 + 6);
-          camera.lookAt(0, 2.2, -1);
-          focus.set(0, cam.lift, 0);
+          const [ox, oy] = game.level ? game.level.start : [0, 0];
+          const back = game.level ? 9 : arena.bounds[1] / 2 + 6;
+          camera.position.set(ox + Math.sin(t * 2) * 3, 6.5, -oy + back);
+          camera.lookAt(ox, 2.2, -oy - 1);
+          focus.set(ox, cam.lift, -oy);
         } else {
           camera.position.set(Math.cos(t) * 17, 7.5, Math.sin(t) * 17);
           camera.lookAt(0, 1.2, -3);

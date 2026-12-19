@@ -65,6 +65,7 @@ function wetFloor(arena, stoneMaterial, renderer) {
   geo.setAttribute("uv1", geo.attributes.uv);
   const floor = new THREE.Mesh(geo, mat);
   floor.receiveShadow = true;
+  if (arena.center) floor.position.copy(v3(arena.center[0], arena.center[1], 0)); // a chapter's ground (level.js groundOf)
   return floor;
 }
 
@@ -183,6 +184,7 @@ function ripplesOf(arena, count) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = 2;
+  if (arena.center) mesh.position.copy(v3(arena.center[0], arena.center[1], 0));
   return mesh;
 }
 

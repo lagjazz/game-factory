@@ -1,5 +1,7 @@
 // The fighting floor's shape: a circle (arena.radius, the plateau) or a rectangle (arena.bounds = [width, depth]
-// in metres, centred on the origin — a street, a courtyard, a hall). Pure; the sim and the view both read it.
+// in metres, centred on the origin — a street, a courtyard, a hall), or a chapter's walk (level.js walkOf: kind
+// "walk"). Pure; the sim and the view both read it.
+import { clampWalk, offWalk } from "./level.js";
 
 /** @param {{radius?: number, bounds?: [number, number]}} arena */
 export function arenaShape(arena) {
@@ -9,6 +11,7 @@ export function arenaShape(arena) {
 
 /** The point (x, y) pulled inside the floor, `margin` metres from its edge. */
 export function clampInto(shape, x, y, margin) {
+  if (shape.kind === "walk") return clampWalk(shape, x, y, margin);
   if (shape.kind === "rect") {
     const mx = shape.hw - margin;
     const my = shape.hd - margin;
@@ -21,6 +24,7 @@ export function clampInto(shape, x, y, margin) {
 
 /** Has (x, y) gone more than `pad` metres past the floor's edge? */
 export function isOutside(shape, x, y, pad) {
+  if (shape.kind === "walk") return offWalk(shape, x, y) > pad;
   if (shape.kind === "rect") return Math.abs(x) > shape.hw + pad || Math.abs(y) > shape.hd + pad;
   return Math.hypot(x, y) > shape.r + pad;
 }
@@ -40,5 +44,6 @@ export function spawnAt(shape, n, count) {
 
 /** The farthest floor point from the centre. */
 export function reachOfArena(shape) {
+  if (shape.kind === "walk") return 60; // a long chapter: no edge to speak of
   return shape.kind === "rect" ? Math.hypot(shape.hw, shape.hd) : shape.r;
 }

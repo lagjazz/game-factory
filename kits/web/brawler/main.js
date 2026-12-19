@@ -2,6 +2,7 @@
 // ?bot=1 the computer plays the hero (the gate) · ?seed=N the dice · ?reduced=1 no shake or punch, fewer sparks
 // ?wave=N start at trial N · ?skip=1 no title screen. Do not edit: change game.json instead.
 import { Sound } from "../core/audio.js";
+import { fightsOf } from "./level.js";
 import { BrawlSim } from "./sim.js";
 import { chooseBoon } from "./ai.js";
 import { PUNISH, STEP, TIERS } from "./rules.js";
@@ -129,7 +130,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       sim.start();
       return;
     }
-    const lines = `Trials cleared ${s.cleared} / ${game.waves.length} · Longest combo ${s.maxCombo} · Supers ${s.supers} · Throws ${s.throws}`;
+    const lines = `Trials cleared ${s.cleared} / ${fightsOf(game).length} · Longest combo ${s.maxCombo} · Supers ${s.supers} · Throws ${s.throws}`;
     if (result === "won") {
       await hud.screen(`<h2>Trial complete</h2><p class="stats">${lines}<br>Boons: ${sim.taken.map((id) => game.boons.find((b) => b.id === id)?.name).join(" · ") || "none"}</p><p class="go">Click or Ⓐ to fight again</p>`);
       sim = gf.sim = new BrawlSim(game, chars, ++seed, { autoplay: false });
@@ -183,5 +184,5 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   sound.unlock().catch((e) => gf.errors.push(`sound: ${e}`));
   sim.start();
   const wave = Number(query.get("wave") ?? 1) - 1;
-  if (wave > 0 && wave < game.waves.length) sim.beginWave(wave);
+  if (wave > 0 && wave < fightsOf(game).length) sim.beginWave(wave);
 }

@@ -4,6 +4,8 @@
 import "./style.css";
 import { A, LEFT, MENU, RIGHT, watcher } from "./pad.js";
 import { METER_MAX } from "./rules.js";
+import { fightsOf } from "./level.js";
+import { ChapterMap } from "./map.js";
 
 const ARROW = { 1: "↙", 2: "↓", 3: "↘", 4: "←", 5: "", 6: "→", 7: "↖", 8: "↑", 9: "↗" };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -51,6 +53,7 @@ export class Hud {
     this.comboT = 0;
     this.overs = new Map();
     this.boss = null;
+    this.map = game.level ? new ChapterMap(root, game.level) : null;
     this.moves();
     root.classList.add("bw-pre"); // nothing over the title but the title
   }
@@ -128,6 +131,12 @@ export class Hud {
       if (e.f !== p) s.classList.add("foe");
     }
     if (e.type === "wave") this.wave(e);
+    if (e.type === "section") this.section(e);
+    if (e.type === "cleared") {
+      const lv = this.game.level;
+      this.q("[data-wavebar]").textContent = `${lv.name ?? "Chapter"} · ${e.wave + 1} / ${lv.encounters.length}`;
+      this.banner(`<small>${esc(e.name ?? "")}</small><b>CLEARED</b><p>ONWARD</p>`);
+    }
     if (e.type === "ko" && (e.last || e.o === p || e.o.def.boss)) {
       const k = this.q("[data-ko]");
       k.classList.remove("on");
@@ -136,10 +145,27 @@ export class Hud {
     }
   }
 
+  banner(html) {
+    const b = this.q("[data-banner]");
+    b.className = "bw-banner";
+    void b.offsetWidth;
+    b.innerHTML = html;
+    b.classList.add("on");
+  }
+
+  /** A chapter begins, or the hero is back at a checkpoint. */
+  section(e) {
+    const lv = this.game.level;
+    this.q("[data-wavebar]").textContent = `${lv.name ?? "Chapter"} · ${e.wave} / ${lv.encounters.length}`;
+    if (e.wave === 0) this.banner(`<small>${esc(lv.chapter ?? "")}</small><b>${esc(lv.name ?? "")}</b>`);
+    else this.banner(`<small>Checkpoint</small><b>${esc(lv.encounters[e.wave - 1].name ?? "")}</b>`);
+  }
+
   wave(e) {
     const p = this.game.fighters[this.game.player];
-    const n = this.game.waves.length;
-    this.q("[data-wavebar]").textContent = `Trial ${e.wave + 1} / ${n}`;
+    const n = fightsOf(this.game).length;
+    const word = e.encounter ? "Fight" : "Trial";
+    this.q("[data-wavebar]").textContent = e.encounter ? `${this.game.level.name ?? "Chapter"} · ${word} ${e.wave + 1} / ${n}` : `${word} ${e.wave + 1} / ${n}`;
     const b = this.q("[data-banner]");
     b.className = "bw-banner";
     void b.offsetWidth;
@@ -148,7 +174,7 @@ export class Hud {
         <div class="r"><b>${esc(e.boss.name)}</b><span>${esc(e.boss.title ?? "")}</span></div></div>${e.name !== e.boss.title ? `<p class="small">${esc(e.name)}</p>` : ""}`;
       b.classList.add("on", "boss");
     } else {
-      b.innerHTML = `<small>Trial ${e.wave + 1}</small><b>${esc(e.name)}</b><p>FIGHT</p>`;
+      b.innerHTML = `<small>${word} ${e.wave + 1}</small><b>${esc(e.name)}</b><p>FIGHT</p>`;
       b.classList.add("on");
     }
   }
@@ -219,6 +245,7 @@ export class Hud {
       this.q("[data-btrail]").style.width = `${this.btrail * 100}%`;
     }
     this.overHeads(sim, view);
+    this.map?.update(sim, view);
     this.comboT -= dt;
     if (this.comboT <= 0) this.q("[data-combo]").classList.remove("on");
     this.inputs(p);

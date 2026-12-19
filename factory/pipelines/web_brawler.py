@@ -339,10 +339,81 @@ def _check_waves(game: dict[str, Any]) -> None:
                 raise BrawlerSpecError(f"waves[{i}]: fighter {n!r} is not in fighters")
 
 
+def _xy(v: Any) -> bool:
+    return isinstance(v, list) and len(v) == 2 and all(_num(c) for c in v)
+
+
+def _check_walk(level: dict[str, Any]) -> None:
+    walk = level.get("walk", [{"route": True, "width": 8}])
+    if not isinstance(walk, list) or not walk:
+        raise BrawlerSpecError("level.walk lists the walkable ground: route, path, circle or rect pieces")
+    for i, w in enumerate(walk):
+        where = f"level.walk[{i}]"
+        if not isinstance(w, dict):
+            raise BrawlerSpecError(f"{where} must be an object")
+        if w.get("route") or "path" in w:
+            if "path" in w and (not isinstance(w["path"], list) or len(w["path"]) < 2 or not all(_xy(q) for q in w["path"])):
+                raise BrawlerSpecError(f"{where}.path is two or more [x, y] points")
+            if not _num(w.get("width")) or w["width"] < 2:
+                raise BrawlerSpecError(f"{where}.width (metres of lane) must be 2 or more")
+        elif "circle" in w:
+            if not _xy(w["circle"]) or not _num(w.get("r")) or w["r"] < 2:
+                raise BrawlerSpecError(f"{where}: a plaza is circle [x, y] with r 2 or more")
+        elif "rect" in w:
+            r = w["rect"]
+            if not (isinstance(r, list) and len(r) == 4 and all(_num(c) for c in r)) or abs(r[2] - r[0]) < 2 or abs(r[3] - r[1]) < 2:
+                raise BrawlerSpecError(f"{where}.rect is [x0, y0, x1, y1], each side 2 m or more")
+        else:
+            raise BrawlerSpecError(f"{where} must be {{route: true}}, {{path}}, {{circle, r}} or {{rect}}")
+
+
+def _check_encounter(game: dict[str, Any], i: int, enc: Any) -> None:
+    where = f"level.encounters[{i}]"
+    if not isinstance(enc, dict):
+        raise BrawlerSpecError(f"{where} must be an object")
+    if not _xy(enc.get("at")):
+        raise BrawlerSpecError(f"{where}.at is [x, y] on the route")
+    if not _num(enc.get("r", 4)) or enc.get("r", 4) <= 0:
+        raise BrawlerSpecError(f"{where}.r (how near sets the fight off) must be above 0")
+    if not _num(enc.get("ring", 10)) or not 6 <= enc.get("ring", 10) <= 30:
+        raise BrawlerSpecError(f"{where}.ring (radius the fight is held in) must be 6 to 30 m")
+    frm = enc.get("from", [])
+    if not isinstance(frm, list) or not all(_xy(q) for q in frm):
+        raise BrawlerSpecError(f"{where}.from lists [x, y] points the foes come in from")
+    names = [e.get("fighter") for e in enc.get("enemies", [])] + ([enc["boss"]] if "boss" in enc else [])
+    if not names:
+        raise BrawlerSpecError(f"{where} has no enemies and no boss")
+    for n in names:
+        if n not in game["fighters"]:
+            raise BrawlerSpecError(f"{where}: fighter {n!r} is not in fighters")
+
+
+def _check_level(game: dict[str, Any]) -> None:
+    level = game["level"]
+    if not isinstance(level, dict):
+        raise BrawlerSpecError("level must be an object")
+    route = level.get("route")
+    if not isinstance(route, list) or len(route) < 2 or not all(_xy(q) for q in route):
+        raise BrawlerSpecError("level.route is the main way: two or more [x, y] points")
+    if not _xy(level.get("start", route[0])):
+        raise BrawlerSpecError("level.start is [x, y] where the hero begins")
+    _check_walk(level)
+    encs = level.get("encounters")
+    if not isinstance(encs, list) or not encs:
+        raise BrawlerSpecError("level.encounters must list at least one fight")
+    for i, enc in enumerate(encs):
+        _check_encounter(game, i, enc)
+    recover = level.get("recover", 0.15)
+    if not _num(recover) or not 0 <= recover <= 1:
+        raise BrawlerSpecError("level.recover (share of health back after a fight) must be 0 to 1")
+
+
 def validate(game: dict[str, Any]) -> None:
-    for key in ("chars", "fighters", "movesets", "player", "arena", "waves"):
+    for key in ("chars", "fighters", "movesets", "player", "arena"):
         if key not in game:
             raise BrawlerSpecError(f"game.json needs {key}")
+    if "waves" not in game and "level" not in game:
+        raise BrawlerSpecError("game.json needs waves (an arena) or level (a chapter)")
     for name, moves in game["movesets"].items():
         _check_moveset(name, moves)
     _check_fighters(game)
@@ -350,7 +421,10 @@ def validate(game: dict[str, Any]) -> None:
     if not isinstance(recover, (int, float)) or not 0 <= recover <= 1:
         raise BrawlerSpecError("recover (share of health back between trials) must be 0 to 1")
     _check_arena(game["arena"])
-    _check_waves(game)
+    if "waves" in game:
+        _check_waves(game)
+    if "level" in game:
+        _check_level(game)
 
 
 def check_moves(game: dict[str, Any], baked: dict[str, Any]) -> None:
