@@ -504,6 +504,31 @@ def test_a_flying_clip_may_drop_its_own_jump(char, tmp_path):
             char_worker.build_job({**fighter, "clips": {**clips, "jump_k": bad}}, tmp_path)
 
 
+BROKEN_LOW_CLIPS = ("KB_crouch_p_LowKick_L", "KB_crouch_m_LowKickRound_R")
+
+
+def test_no_fighter_folds_over_or_lies_down_in_a_low_kick():
+    """Rendered sheets (2026-12): the crouching KB low kick folds the body until the head meets the knee, and the
+    KB_crouch_m round kick lays the fighter flat on his face. No brawler uses them."""
+    import json
+    from pathlib import Path
+    for path in sorted((Path(__file__).parent.parent / "kits/web/chars").glob("brawler_*.json")):
+        clips = json.loads(path.read_text())["clips"]
+        for name, clip in clips.items():
+            fbx = clip if isinstance(clip, str) else clip.get("fbx", "")
+            assert not any(b in fbx for b in BROKEN_LOW_CLIPS), f"{path.name} {name}"
+
+
+def test_every_fighters_jump_kick_is_held_level_in_the_air():
+    """The bosses' jump kicks had the same tucked take-off and landing squat as the hero's once had."""
+    import json
+    from pathlib import Path
+    for path in sorted((Path(__file__).parent.parent / "kits/web/chars").glob("brawler_*.json")):
+        clip = json.loads(path.read_text())["clips"].get("jump_kick")
+        if isinstance(clip, dict):
+            assert clip.get("flying") and clip.get("level") and clip.get("trim"), path.name
+
+
 def test_the_heros_air_kicks_have_no_crouch_or_landing():
     """Jin's jump kicks come from whole jump clips; played in the air their take-off crouch and landing squat read as
     a hunch, so each is trimmed to its air part and held level (user, 2026-12: the jump kick lands hunched)."""

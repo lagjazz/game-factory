@@ -352,6 +352,7 @@ Mixamo 的动作头尾有很长的站姿，烘焙自动按出拳的快慢切掉�
    - 脚背不绷直（`feet.py`，`relax_feet`）：动作捕捉的演员穿袜子，脚一离地就像跳舞一样绷脚尖，套在穿鞋的模型上像脚折断了。每只离地的脚（脚踝高过 0.16 米开始，0.30 米以上全量），脚踝最多离开站立姿势 25°，脚趾 15°，沿原动作弯的方向截断，所以抬脚时不会突然一跳。只用于徒手格斗角色（`hold: "fist"`）。
    - 大拇指（`fist.py`）：拳头的大拇指第一节先横过来（`THUMB_MIX` 0.3：只有三成往掌心弯，七成横过手掌）、弯 50°，压在食指和中指外面；原来只往掌心弯 15°，大拇指从拳头下面岔出去。
    - 蹲下上勾拳（`low_upper`）的源动作本身没问题，畸形来自 `elbows: "down"`，它把出拳的手臂甩到侧面，已去掉。空中轻踢（`jump_lkick`）改用 `ue_martial/Inplace_Jump_atk1`（空中侧踢，腿伸直）：这是一整个原地跳，`"trim": [0.27, 0.73]` 只留空中那段，`"level": true` 让髋部保持同一高度——游戏自己会让身体沿跳跃弧线走，不然跳的高度会叠两次（只用于 `flying` 的动作）。原来的 `KB_Jump_Loop2Kick` 两腿交叉缠在一起。
+   - 敌人的招式也逐个渲染过（2026-12，每招 5 帧联系表）。两个源动作不能用：`KB_crouch_p_LowKick_L` 踢的时候整个人折下去，头碰到膝盖；`KB_crouch_m_LowKickRound_R` 扫到一半整个人趴在地上。Bram、Kade 的蹲踢换成主角用的 kimodo `k_low_kick`，Kade 的扫腿换成 `KB_crouch_p_LowKickRound_R`（转身扫，不趴下），两人的跳踢换成主角的 mixamo `flying_kick`（`flying` `level` `trim`）。`test_web_games.py` 不许任何角色再用这两个源动作，所有 `jump_kick` 都要裁掉起跳和落地。小喽啰、铁伞老汉的招式没有问题（重摆拳收招时弓背转身是原动作，不是骨骼出错）。Jin 的 LP、2LP 留着 `elbows: "down"`：对比渲染过，去掉后蹲刺拳的拳头会翻成拇指朝下。
 2. 动作：`lib:anims/fighting_animset_pro/`（235 个原地动作，60 帧），每个攻击动作写 `"attack": true`，`limb`（`rfist` `lfist` `rfoot` …）指明哪只手脚在打；烘焙会量出每一击的时间窗。看 16 的"徒手格斗"。
 3. `fighters` 加一行，`movesets` 加一张招式表，`waves` 里用上；`gf web-check`。
 

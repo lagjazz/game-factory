@@ -72,17 +72,27 @@
       "limb": "rfist"
     },
     "low_kick": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_LowKick_L.fbx",
-      "attack": true
+      "fbx": "lib:anims/kimodo_fight/k_low_kick.fbx",
+      "attack": true,
+      "limb": "rfoot",
+      "windup": 0.3,
+      "recover": 0.4
     },
     "sweep": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_m_LowKickRound_R.fbx",
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_LowKickRound_R.fbx",
       "attack": true,
       "limb": "rfoot"
     },
     "jump_kick": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_Jump_Loop2Kick.fbx",
-      "attack": true
+      "fbx": "lib:anims/mixamo_fight/flying_kick.fbx",
+      "attack": true,
+      "flying": true,
+      "level": true,
+      "trim": [
+        0.28,
+        0.62
+      ],
+      "limb": "lfoot"
     },
     "ember_lance": {
       "fbx": "lib:anims/fighting_animset_pro/KB_Projectile_2.fbx",
