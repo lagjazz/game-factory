@@ -19,30 +19,17 @@ const COUNT = levelCount(whole);
 let game = levelOf(whole, 1); // the level being checked now
 let level = 1;
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
-const longest = (g) => Math.max(900, 250 * g.fights.length); // seconds a computer game may last: a long route has many fights
+// seconds a computer game may last: botgame.mjs (a long route has many fights)
 let FUSE = 2.5; // seconds a grenade burns, read from sim.js
 
 async function playHeadless() {
-  const { Shooter, FUSE: fuse } = await load("sim.js");
+  const { FUSE: fuse } = await load("sim.js");
   FUSE = fuse;
-  const { playerBot } = await load("ai.js");
-  const play = (skill, seed) => {
-    const s = new Shooter(game, seed);
-    const cleared = {};
-    let low = s.player.hp;
-    const ownBlast = new Set(); // foes hurt by a grenade of their own side: one who half kills himself is no fight
-    while (!s.result && s.time < longest(game)) {
-      for (const e of s.step(playerBot(s, { skill }))) {
-        if (e.type === "fight" && !e.on) cleared[e.fight.name] = Math.round(s.time);
-        if (e.type === "hit" && e.u.side === "them" && e.weapon?.name === "grenade" && e.by?.side === "them") ownBlast.add(e.u);
-      }
-      low = Math.min(low, s.player.hp);
-    }
-    const where = s.fights.find((f) => f.state !== "clear");
-    return { result: s.result ?? "never ended", seconds: Math.round(s.time), kills: s.stats.kills, lowest_hp: Math.round(low), accuracy: Math.round((s.stats.hits / Math.max(1, s.stats.shots)) * 100), grenades: s.stats.grenades, foes: s.units.filter((u) => u.side === "them" && !u.def.vehicle).length, own_blast: ownBlast.size, cleared, stopped_at: s.result === "win" ? null : where?.name ?? "the exit", at: [Math.round(s.player.x), Math.round(s.player.y)] };
-  };
-  const good = SEEDS.map((seed) => play(0.6, seed));
-  const novice = SEEDS.map((seed) => play(0.4, seed));
+  const { playGames } = await load("botgame.mjs");
+  // the good and the beginner computer player, every seed, side by side in worker threads (same results as in turn)
+  const all = await playGames(game, [...SEEDS.map((seed) => [0.6, seed]), ...SEEDS.map((seed) => [0.4, seed])]);
+  const good = all.slice(0, SEEDS.length);
+  const novice = all.slice(SEEDS.length);
   const wins = good.filter((r) => r.result === "win").length;
   const dead = good.reduce((n, r) => n + r.foes, 0);
   const blown = good.reduce((n, r) => n + r.own_blast, 0);

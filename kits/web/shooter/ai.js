@@ -132,7 +132,11 @@ function planFight(sim, u, b, { anchor, hide, shoot, flank }) {
   } else if (squad?.intel && (!b.last || squad.intel.at > b.last.at)) b.last = { ...squad.intel };
   const threat = seen ?? (b.last && sim.time - b.last.at < 20 && b.last.o.alive ? b.last.o : null);
   b.target = seen;
-  if (!threat) return Object.assign(b, { fire: false, lookAt: null });
+  if (!threat) {
+    Object.assign(b, { fire: false, lookAt: null });
+    if (u.side === "them" && u.fight && u.fight.state !== "clear") hunt(sim, u, b);
+    return;
+  }
   const tx = seen ? seen.x : b.last.x;
   const ty = seen ? seen.y : b.last.y;
   // lost sight of the foe: look where it was, then about, searching, as one would
@@ -192,6 +196,19 @@ function planFight(sim, u, b, { anchor, hide, shoot, flank }) {
     fight.lastNade = sim.time;
     b.grenade = [tx, ty];
   }
+}
+
+/** An enemy who lost the trail long ago while its fight goes on comes looking, at a walk, towards where the player
+ * is: a squad that hid in a back room for good would leave a fight nobody can finish. It stays on its own ground. */
+function hunt(sim, u, b) {
+  const p = sim.player;
+  if (!p?.alive) return;
+  b.walk = true;
+  b.spot = null;
+  const goal = b.move?.goal;
+  if (!goal || near(p, goal[0], goal[1]) > 4 || near(u, goal[0], goal[1]) < 1) goTo(sim, u, b, [p.x, p.y]);
+  const a = Math.atan2(p.y - u.y, p.x - u.x) + Math.sin(sim.time * 1.1 + u.id) * 0.9;
+  b.lookAt = [u.x + Math.cos(a) * 10, u.y + Math.sin(a) * 10];
 }
 
 /** Where the aim wanders off target: an angle that shrinks while one aims at the same foe, more on a running foe. */

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { blockedAt, coverSpots, crossAt, LOW, makeNav, pushOut, solidsOf, walkable } from "../shooter/map.js";
 import { FUSE, MUZZLE, Shooter, STEP, TORSO } from "../shooter/sim.js";
 import { clearShot, playerBot, safeThrow } from "../shooter/ai.js";
+import { playGame, playGames } from "../shooter/botgame.mjs";
 import example from "../specs/shooter.json";
 
 const W = { rifle: { damage: 20, rate: 10, spread: [0, 0], range: 40, speed: 80, mag: 5, reload: 1, laser: true } };
@@ -180,6 +181,14 @@ describe("the example level", () => {
     });
     expect(results.filter((r) => r.result === "win").length, JSON.stringify(results)).toBeGreaterThanOrEqual(3);
   });
+});
+
+describe("the gate's computer games", () => {
+  it("play in worker threads side by side and come out the same as one by one, in the order asked", async () => {
+    const jobs = [[0.6, 2], [0.4, 1], [0.6, 1]];
+    const side = await playGames(example, jobs, 2);
+    expect(side).toEqual(jobs.map(([skill, seed]) => playGame(example, skill, seed)));
+  }, 120000);
 });
 
 describe("friends in the way", () => {
@@ -431,6 +440,30 @@ describe("a foe who lost sight of you", () => {
     }
     expect(foe.brain.target).toBe(null);
     expect(Math.max(...seen.slice(-180)) - Math.min(...seen.slice(-180))).toBeGreaterThan(0.5); // the gaze sweeps
+  });
+});
+
+describe("a foe who lost you long ago", () => {
+  it("comes looking for you while its fight goes on, instead of standing where it lost you", () => {
+    // a house between us; it last saw us half a minute ago and has stood still since
+    const g = game({
+      map: { cover: [[0, -5, 0, 5, "high"], [0, -5, 8, -5, "high"], [0, 5, 8, 5, "high"]] },
+      fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [4, 0], face: 0 }] }],
+      player: { unit: "p", at: [-12, 0] },
+    });
+    const s = new Shooter(g, 1);
+    const foe = s.units.find((u) => u.side === "them");
+    Object.assign(foe, { alert: true, aware: 1 });
+    run(s, {}, 1);
+    foe.brain.last = { o: s.player, x: 2, y: 0, at: s.time - 30 };
+    foe.fight.intel = foe.brain.last;
+    const start = Math.hypot(foe.x - s.player.x, foe.y - s.player.y);
+    let saw = false;
+    for (let i = 0; i < 40 / STEP && !saw; i++) {
+      s.step({});
+      saw = !blockedAt(s.solids, s.player.x, s.player.y, 1.4, foe.x, foe.y, 1.4);
+    }
+    expect(saw || Math.hypot(foe.x - s.player.x, foe.y - s.player.y) < start - 6).toBe(true);
   });
 });
 
