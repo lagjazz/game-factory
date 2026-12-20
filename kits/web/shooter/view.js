@@ -285,6 +285,9 @@ export async function createView(stage, game, sim, env, say = () => {}) {
 
   return {
     renderer, camera, scene, warm,
+    get bodies() {
+      return soldiers.bodies;
+    },
     onFrame: (f) => callbacks.push(f),
     toScreen(x, y, z = 0) {
       const p = new THREE.Vector3(x, lift(x, y) + z, -y).project(camera);

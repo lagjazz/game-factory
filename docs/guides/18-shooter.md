@@ -272,6 +272,9 @@ gf sfx-carve <解压后的包目录> kits/web/specs/shooter_carve.json
 | `never finished … stuck before 某段` | 那段有敌人被围死或看不到：挪开它，或者挪开它旁边的掩体 |
 | `too easy` | 加一个敌人或一组 `later` 增援 |
 
+- `min_wins`（1–8，默认 3）：好电脑玩家 8 局里至少赢几局才算不太难。敌人加倍的硬核关卡可以写 1。
+- `hurt_by_own_grenades`（门禁报告）：被自己一方的手雷、炮弹炸到的敌人数。敌人只在手雷不会碰墙弹回、落点离自己和队友都够远、爆炸能波及目标时才扔（`ai.js` `safeThrow`）；坦克在自己的步兵站在落点附近时不开主炮（`clearShot`）。炮弹的爆炸在事件里叫 `shell`，不算手雷。
+
 `fights` 里的 `cleared` 是电脑玩家 8 局里有几局打过这段，`cleared_by_second` 是平均第几秒打完。一段平均 30–90 秒最好。
 
 ## 门禁报错
@@ -283,6 +286,9 @@ gf sfx-carve <解压后的包目录> kits/web/specs/shooter_carve.json
 | `the game never finished loading` | 先跑 `gf web-build $P` 看哪里出错 |
 | `the first grenade built N new shaders while playing` | 有东西第一次出现时才编着色器，Windows 浏览器会卡一两秒：在 `shooter/view.js` 的 `warm()` 里让它开局就出现一次 |
 | `the first grenade froze the game for … ms` | 同上，或者第一次用到时做了很重的事（建模型、解码），挪到加载时 |
+| `on a 180 Hz screen a body's hips went … from it` / `… no body walked with planted feet` | 门禁最后用 180 Hz 的帧率（`core/fastscreen.mjs`）再看一遍士兵：在 60 Hz 两步之间加在动画上的东西（惯性、转腿、脚锁）会越积越多，或者防滑步没接上 |
+| `on a 180 Hz screen the game did not start` | 那一页游戏没起来，后面跟着页面的报错。常见的是 `WebGL context … blocked`：GPU0 被别的程序（ComfyUI 空闲时会占着 22 GB）占满，Chrome 丢了几次 WebGL 后整站封掉；先 `nvidia-smi` 看 GPU0，ComfyUI 空闲就 `curl -X POST 127.0.0.1:9091/free -d '{"unload_models":true,"free_memory":true}'` |
+| `Shader Error … VALIDATE_STATUS false`（日志为空） | 同上，WebGL 上下文丢了，不是着色器写错 |
 
 ## 不卡顿：加载时预热（改 kit 代码的人看）
 

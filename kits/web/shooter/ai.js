@@ -12,6 +12,27 @@ const NADE_WAIT = 5; // a foe this long in one place earns a grenade
 const NADE_GAP = 7; // seconds between grenades of one fight
 
 const near = (a, x, y) => Math.hypot(a.x - x, a.y - y);
+const burstOf = (g) => (g.lands ?? g.target).slice(0, 2); // where a flying grenade will burst
+
+/** Would a grenade from u towards target burst where it does good? Its flight touches no wall (in a room: out through
+ * the window or not at all; off a wall it comes back, shows where he is and hurts his own), the blast reaches the
+ * target (no wall between), and it is far from u and from everyone of u's side. */
+export function safeThrow(sim, u, target) {
+  const r = sim.game.grenade?.radius ?? 5;
+  const [x, y, z, walls] = sim.landing(u, target);
+  if (walls > 0) return false;
+  if (Math.hypot(x - target[0], y - target[1]) > r * 0.6) return false; // stopped short: wasted, or worse
+  const shield = blockedAt(sim.solids, x, y, Math.max(z, 0.3), target[0], target[1], 1.0);
+  if (shield && !shield.wall?.low) return false; // a wall or ruin takes the whole blast
+  if (near(u, x, y) < r + 2) return false; // it walks away while the fuse burns, but not that fast
+  return !sim.units.some((o) => o.alive && o !== u && o.side === u.side && near(o, x, y) < r + 2.5); // friends move too
+}
+
+/** May vehicle u fire its big gun at t? Not while one of its own men stands where the shell would burst. */
+export function clearShot(sim, u, t) {
+  const r = (u.guns?.[0]?.w ?? sim.game.weapons[u.def.weapon])?.splash ?? 0;
+  return !sim.units.some((o) => o.alive && o !== u && o.side === u.side && !o.def.vehicle && near(o, t.x, t.y) < r + 1);
+}
 
 /** One decision step for soldier u: returns {mx, my, ax, ay, fire, fire2, grenade, reload}. */
 export function think(sim, u) {
@@ -124,7 +145,7 @@ function planFight(sim, u, b, { anchor, hide, shoot, flank }) {
   }
   // where it stays: a grenade there earns no patience
   if (!b.watch || near({ x: tx, y: ty }, b.watch.x, b.watch.y) > 2) b.watch = { x: tx, y: ty, since: sim.time };
-  const danger = sim.grenades.find((g) => g.side !== u.side && near(u, g.x, g.y) < DANGER) ?? sim.grenades.find((g) => g.side !== u.side && near(u, g.target[0], g.target[1]) < DANGER);
+  const danger = sim.grenades.find((g) => near(u, g.x, g.y) < DANGER) ?? sim.grenades.find((g) => near(u, ...burstOf(g)) < DANGER);
   // nobody seen for a while from this spot: move up to one nearer the foe
   if (seen) b.seenAt = sim.time;
   // one who came to help keeps coming, spot by spot, till it sees the foe
@@ -258,7 +279,7 @@ function planVehicle(sim, u, b) {
   // the big gun holds its laser on the target a while before it fires: time to run
   if (!lined || !sim.sees(u, t)) b.lockedAt = null;
   else b.lockedAt ??= sim.time;
-  b.fire = b.lockedAt !== null && sim.time - b.lockedAt > (u.def.lock ?? 1.2);
+  b.fire = b.lockedAt !== null && sim.time - b.lockedAt > (u.def.lock ?? 1.2) && clearShot(sim, u, t);
   b.fire2 = sim.sees(u, t) && d < 22 && b.lockedAt == null; // while the big gun lines up, its crew is not on the machine gun
 }
 
@@ -291,7 +312,7 @@ function act(sim, u, b) {
   if (b.down !== undefined) it.down = b.down;
   if (b.reload) it.reload = true;
   if (b.grenade) {
-    it.grenade = b.grenade;
+    if (safeThrow(sim, u, b.grenade)) it.grenade = b.grenade;
     b.grenade = null;
   }
   return it;
@@ -309,9 +330,10 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
     if (!busy) b.safe = [u.x, u.y];
     const foes = sim.foesOf(u).filter((o) => o.alert && near(u, o.x, o.y) < SEE + 4);
     // a grenade at our feet comes before anything else: get out of its reach, behind something if we can
-    const nade = sim.grenades.find((g) => g.side !== u.side && (near(u, g.x, g.y) < DANGER || near(u, g.target[0], g.target[1]) < DANGER));
+    // anyone's: one of ours that came back off a wall kills just the same
+    const nade = sim.grenades.find((g) => near(u, g.x, g.y) < DANGER || near(u, ...burstOf(g)) < DANGER);
     if (nade) {
-      const [gx, gy] = near(u, nade.x, nade.y) < DANGER ? [nade.x, nade.y] : nade.target;
+      const [gx, gy] = near(u, nade.x, nade.y) < DANGER ? [nade.x, nade.y] : burstOf(nade);
       const out = sim.spots.filter((p) => near(p, gx, gy) > DANGER + 0.5 && near(u, p.x, p.y) < 9).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0];
       goTo(sim, u, b, out ? [out.x, out.y] : [u.x + (u.x - gx) * 3, u.y + (u.y - gy) * 3]);
       Object.assign(b, { spot: null, hideAt: null, fire: false });

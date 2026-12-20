@@ -440,7 +440,7 @@ export class Shooter {
           at[0] -= (b.vx / v) * 0.45;
           at[1] -= (b.vy / v) * 0.45;
         }
-        if (b.w.splash) this.explode(at, b.w.splash, b.w.blast ?? b.w.damage, b.by, b.w.pierce); // a shell: the blast is the damage
+        if (b.w.splash) this.explode(at, b.w.splash, b.w.blast ?? b.w.damage, b.by, b.w.pierce, "shell"); // a shell: the blast is the damage
         else if (victim) this.hurt(victim, b.w.damage * (1 - (victim.def.armor ?? 0)), b.by, b.w, Math.atan2(b.vy, b.vx));
         continue;
       }
@@ -475,12 +475,27 @@ export class Shooter {
     this.events.push({ type: "hit", u: o, by, damage, kill, weapon: w });
   }
 
-  throwGrenade(u, [tx, ty]) {
+  /** A grenade leaving u's hand towards [tx, ty]: where it starts and how fast. */
+  launch(u, [tx, ty]) {
     const d = Math.max(THROW.least, Math.min(THROW.most, Math.hypot(tx - u.x, ty - u.y)));
     const a = Math.atan2(ty - u.y, tx - u.x);
     const T = 0.55 + d / 22;
     const z0 = 1.6;
-    this.grenades.push({ x: u.x + Math.cos(a) * 0.5, y: u.y + Math.sin(a) * 0.5, z: z0, vx: (Math.cos(a) * d) / T, vy: (Math.sin(a) * d) / T, vz: (GRAVITY * T * T * 0.5 - z0) / T, fuse: FUSE, by: u, side: u.side, target: [u.x + Math.cos(a) * d, u.y + Math.sin(a) * d] });
+    return { x: u.x + Math.cos(a) * 0.5, y: u.y + Math.sin(a) * 0.5, z: z0, vx: (Math.cos(a) * d) / T, vy: (Math.sin(a) * d) / T, vz: (GRAVITY * T * T * 0.5 - z0) / T, fuse: FUSE, by: u, side: u.side, target: [u.x + Math.cos(a) * d, u.y + Math.sin(a) * d] };
+  }
+
+  /** Where a grenade thrown by u towards the target would burst, bounces included: [x, y, z, walls and ruins hit]. */
+  landing(u, target) {
+    const g = this.launch(u, target);
+    let walls = 0;
+    while (g.fuse > 0) for (const at of flyStep(this.solids, g)) if (at[3] === "high") walls += 1; // over low cover is fine
+    return [g.x, g.y, g.z, walls];
+  }
+
+  throwGrenade(u, target) {
+    const g = this.launch(u, target);
+    g.lands = this.landing(u, target).slice(0, 3); // everyone sees the grenade fly: where it will stop is no secret
+    this.grenades.push(g);
     u.grenades -= 1;
     u.throwCool = THROW.cool;
     if (u === this.player) this.stats.grenades += 1;
@@ -490,38 +505,15 @@ export class Shooter {
   moveGrenades() {
     const keep = [];
     for (const g of this.grenades) {
-      g.fuse -= STEP;
-      g.vz -= GRAVITY * STEP;
-      const [qx, qy] = [g.x + g.vx * STEP, g.y + g.vy * STEP];
-      const wall = blockedAt(this.solids, g.x, g.y, g.z, qx, qy, g.z + g.vz * STEP);
-      if (wall) {
-        // bounce back off what it hit
-        let [nx, ny] = wall.wall ? [-(wall.wall.by - wall.wall.ay), wall.wall.bx - wall.wall.ax] : [g.x - wall.round.x, g.y - wall.round.y];
-        const n = Math.hypot(nx, ny) || 1;
-        [nx, ny] = [nx / n, ny / n];
-        const dot = g.vx * nx + g.vy * ny;
-        g.vx = (g.vx - 2 * dot * nx) * 0.4;
-        g.vy = (g.vy - 2 * dot * ny) * 0.4;
-        this.events.push({ type: "bounce", at: [g.x, g.y, g.z] });
-      } else [g.x, g.y] = [qx, qy];
-      g.z += g.vz * STEP;
-      if (g.z <= 0.08) {
-        g.z = 0.08;
-        const hard = Math.abs(g.vz) > 2;
-        if (hard) this.events.push({ type: "bounce", at: [g.x, g.y, 0] });
-        g.vz = hard ? -g.vz * 0.25 : 0;
-        // the ground eats most of its run on landing, then it rolls to a stop
-        const keep = hard ? 0.35 : Math.max(0, 1 - (7 * STEP) / (Math.hypot(g.vx, g.vy) || 1));
-        g.vx *= keep;
-        g.vy *= keep;
-      }
+      for (const at of flyStep(this.solids, g)) this.events.push({ type: "bounce", at: at.slice(0, 3) });
       if (g.fuse <= 0) this.explode([g.x, g.y, g.z], this.game.grenade?.radius ?? 5, this.game.grenade?.damage ?? 130, g.by);
       else keep.push(g);
     }
     this.grenades = keep;
   }
 
-  explode([x, y, z], r, damage, by, pierce = false) {
+  /** A blast at [x, y, z]: what = "grenade" (thrown) or "shell" (a gun's round); a rocket pierces armour. */
+  explode([x, y, z], r, damage, by, pierce = false, what = "grenade") {
     this.events.push({ type: "boom", at: [x, y, z], r });
     for (const o of this.units) {
       if (!o.alive) continue;
@@ -531,7 +523,7 @@ export class Shooter {
       if (block && !block.wall?.low) continue; // walls and ruins take it all
       const shelter = block ? 0.35 : 1; // low cover between: much less
       const friendly = o.side === by?.side ? 0.5 : 1;
-      this.hurt(o, damage * Math.pow(1 - d / r, 0.8) * shelter * friendly * (pierce ? 1 : 1 - (o.def.armor ?? 0) * 0.4), by, { name: pierce ? "rocket" : "grenade" });
+      this.hurt(o, damage * Math.pow(1 - d / r, 0.8) * shelter * friendly * (pierce ? 1 : 1 - (o.def.armor ?? 0) * 0.4), by, { name: pierce ? "rocket" : what });
     }
     hearBlast(this, [x, y], by);
   }
@@ -601,3 +593,35 @@ export class Shooter {
 }
 
 export { LOW };
+
+/** One step of a grenade's flight, in place: falls, bounces off walls and the ground, rolls to a stop. Returns
+ * where it bounced hard enough to be heard: [x, y, z, "high" | "low" | "ground"] (a wall or ruin, low cover, the floor). The same for the real grenade and for the guess before a throw. */
+export function flyStep(solids, g) {
+  const heard = [];
+  g.fuse -= STEP;
+  g.vz -= GRAVITY * STEP;
+  const [qx, qy] = [g.x + g.vx * STEP, g.y + g.vy * STEP];
+  const wall = blockedAt(solids, g.x, g.y, g.z, qx, qy, g.z + g.vz * STEP);
+  if (wall) {
+    // bounce back off what it hit
+    let [nx, ny] = wall.wall ? [-(wall.wall.by - wall.wall.ay), wall.wall.bx - wall.wall.ax] : [g.x - wall.round.x, g.y - wall.round.y];
+    const n = Math.hypot(nx, ny) || 1;
+    [nx, ny] = [nx / n, ny / n];
+    const dot = g.vx * nx + g.vy * ny;
+    g.vx = (g.vx - 2 * dot * nx) * 0.4;
+    g.vy = (g.vy - 2 * dot * ny) * 0.4;
+    heard.push([g.x, g.y, g.z, wall.wall?.low ? "low" : "high"]);
+  } else [g.x, g.y] = [qx, qy];
+  g.z += g.vz * STEP;
+  if (g.z <= 0.08) {
+    g.z = 0.08;
+    const hard = Math.abs(g.vz) > 2;
+    if (hard) heard.push([g.x, g.y, 0, "ground"]);
+    g.vz = hard ? -g.vz * 0.25 : 0;
+    // the ground eats most of its run on landing, then it rolls to a stop
+    const keep = hard ? 0.35 : Math.max(0, 1 - (7 * STEP) / (Math.hypot(g.vx, g.vy) || 1));
+    g.vx *= keep;
+    g.vy *= keep;
+  }
+  return heard;
+}

@@ -244,3 +244,13 @@ def test_a_soldier_may_be_marked_as_inside_a_house():
     game = copy.deepcopy(EXAMPLE)
     game["fights"][0]["groups"][0]["room"] = True
     web_shooter.validate(game)
+
+
+def test_min_wins_is_how_many_of_eight_the_computer_must_win():
+    from factory.pipelines import web_shooter
+
+    base = json.loads((REPO_ROOT / "kits/web/specs/shooter.json").read_text(encoding="utf-8"))
+    web_shooter.validate({**base, "min_wins": 1})  # a hard game: the computer player is weaker than a person
+    for bad in (0, 9, 2.5, "1"):
+        with pytest.raises(web_shooter.ShooterSpecError, match="min_wins"):
+            web_shooter.validate({**base, "min_wins": bad})

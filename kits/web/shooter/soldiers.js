@@ -50,6 +50,10 @@ export function makeSoldiers(scene, troops = { kits: {}, guns: {} }) {
     return { g, hips, chest, legL, legR, gun, fall: 0 };
   }
   return {
+    /** unit id -> troop body, for the gate (planted feet) */
+    get bodies() {
+      return real;
+    },
     /** Where u's bullets leave its gun, in the world: into out; null if u is not drawn yet. */
     muzzle(u, out) {
       const t = real.get(u.id);

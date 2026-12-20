@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { CHROME, serve } from "../core/serve.mjs";
+import { HZ, fastFrames, judgeBodies, watchBodies } from "../core/fastscreen.mjs";
 
 const [project, shots] = process.argv.slice(2, 4).map((p) => resolve(p));
 const quick = process.argv[4] === "quick";
@@ -29,31 +30,39 @@ async function playHeadless() {
     const s = new Shooter(game, seed);
     const cleared = {};
     let low = s.player.hp;
+    const ownBlast = new Set(); // foes hurt by a grenade of their own side: one who half kills himself is no fight
     while (!s.result && s.time < longest(game)) {
-      for (const e of s.step(playerBot(s, { skill }))) if (e.type === "fight" && !e.on) cleared[e.fight.name] = Math.round(s.time);
+      for (const e of s.step(playerBot(s, { skill }))) {
+        if (e.type === "fight" && !e.on) cleared[e.fight.name] = Math.round(s.time);
+        if (e.type === "hit" && e.u.side === "them" && e.weapon?.name === "grenade" && e.by?.side === "them") ownBlast.add(e.u);
+      }
       low = Math.min(low, s.player.hp);
     }
     const where = s.fights.find((f) => f.state !== "clear");
-    return { result: s.result ?? "never ended", seconds: Math.round(s.time), kills: s.stats.kills, lowest_hp: Math.round(low), accuracy: Math.round((s.stats.hits / Math.max(1, s.stats.shots)) * 100), grenades: s.stats.grenades, cleared, stopped_at: s.result === "win" ? null : where?.name ?? "the exit", at: [Math.round(s.player.x), Math.round(s.player.y)] };
+    return { result: s.result ?? "never ended", seconds: Math.round(s.time), kills: s.stats.kills, lowest_hp: Math.round(low), accuracy: Math.round((s.stats.hits / Math.max(1, s.stats.shots)) * 100), grenades: s.stats.grenades, foes: s.units.filter((u) => u.side === "them" && !u.def.vehicle).length, own_blast: ownBlast.size, cleared, stopped_at: s.result === "win" ? null : where?.name ?? "the exit", at: [Math.round(s.player.x), Math.round(s.player.y)] };
   };
   const good = SEEDS.map((seed) => play(0.6, seed));
   const novice = SEEDS.map((seed) => play(0.4, seed));
   const wins = good.filter((r) => r.result === "win").length;
+  const dead = good.reduce((n, r) => n + r.foes, 0);
+  const blown = good.reduce((n, r) => n + r.own_blast, 0);
+  if (blown > dead * 0.05) problems.push(`the enemy hurts itself: ${blown} of ${dead} enemies were hit by their own side's grenades. A soldier throws from inside a room, or into a wall right in front of him: see safeThrow in ai.js`);
   const stuck = good.filter((r) => r.result === "never ended");
   if (stuck.length) problems.push(`the computer player never finished ${stuck.length} of ${SEEDS.length} games, stuck before ${stuck.map((r) => `${r.stopped_at} at ${r.at}`).join("; ")}: an enemy cannot be reached or seen. Move it or the cover around it`);
-  if (wins < 3) {
+  const need = game.min_wins ?? 3; // a hard game asks less of the computer player, who is weaker than a person
+  if (wins < need) {
     const lost = {};
     for (const r of good) if (r.result !== "win") lost[r.stopped_at] = (lost[r.stopped_at] ?? 0) + 1;
-    problems.push(`too hard: the good computer player won ${wins} of ${SEEDS.length}; it died most in ${Object.entries(lost).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} (${n})`).join(", ")}. Give that fight fewer or weaker enemies, more cover for the player, or a supply crate before it`);
+    problems.push(`too hard: the good computer player won ${wins} of ${SEEDS.length} (min_wins ${need}); it died most in ${Object.entries(lost).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} (${n})`).join(", ")}. Give that fight fewer or weaker enemies, more cover for the player, or a supply crate before it`);
   }
   if (novice.every((r) => r.result === "win") && good.every((r) => r.lowest_hp > game.units[game.player.unit ?? "player"].hp * 0.5)) notes.push("too easy: even the beginner wins every game and the good player never drops below half health");
-  if (novice.every((r) => !Object.keys(r.cleared).length)) problems.push(`the first fight (${game.fights[0].name}) is too hard for a beginner: none of ${SEEDS.length} cleared it`);
+  if (need >= 3 && novice.every((r) => !Object.keys(r.cleared).length)) problems.push(`the first fight (${game.fights[0].name}) is too hard for a beginner: none of ${SEEDS.length} cleared it`);
   const per = {};
   for (const f of game.fights) {
     const times = good.map((r) => r.cleared[f.name]).filter((t) => t !== undefined);
     per[f.name] = { cleared: `${times.length} of ${SEEDS.length}`, cleared_by_second: times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null };
   }
-  return { wins: `${wins} of ${SEEDS.length}`, novice_wins: `${novice.filter((r) => r.result === "win").length} of ${SEEDS.length}`, fights: per, good, novice };
+  return { wins: `${wins} of ${SEEDS.length}`, hurt_by_own_grenades: `${blown} of ${dead}`, novice_wins: `${novice.filter((r) => r.result === "win").length} of ${SEEDS.length}`, fights: per, good, novice };
 }
 
 async function playInBrowser(longest) {
@@ -63,8 +72,10 @@ async function playInBrowser(longest) {
   const browser = await chromium.launch({ args: CHROME });
   const out = {};
   const desktop = { viewport: { width: 1600, height: 900 } };
-  const open = async (query) => {
-    const page = await (await browser.newContext(desktop)).newPage();
+  const open = async (query, init = null) => {
+    const ctx = await browser.newContext(desktop);
+    if (init) await ctx.addInitScript(init);
+    const page = await ctx.newPage();
     page.on("console", (m) => m.type() === "error" && problems.push(`console: ${m.text().slice(0, 300)}`));
     page.on("response", (r) => r.status() >= 400 && problems.push(`${r.status()} ${new URL(r.url()).pathname}`));
     const q = new URLSearchParams(query);
@@ -160,6 +171,17 @@ async function playInBrowser(longest) {
     await errors(b);
     await b.close();
     if (out.fps < 45) problems.push(`${out.fps} fps in the first fight; needs 45`);
+
+    // the soldiers on a 180 Hz screen, as the first fight starts: whole bodies, planted feet planted
+    const c = await open("?bot=1", fastFrames);
+    await c.waitForFunction(() => __gf.sim.fights[0].state !== "waiting", null, { timeout: allowed }).catch(() => {});
+    const up = await c.evaluate(() => ({ view: !!window.__gf?.view, errors: window.__gf?.errors ?? ["no __gf"], text: document.body.innerText.slice(0, 200) }));
+    if (up.view) {
+      out.fast_screen = await watchBodies(c, 8000);
+      problems.push(...judgeBodies(out.fast_screen));
+    } else problems.push(`on a ${HZ} Hz screen the game did not start: ${[...up.errors, up.text].join(" | ").slice(0, 400)}`);
+    await shot(c, "fast_screen");
+    await c.close();
   } finally {
     await browser.close();
     server.close();
@@ -210,7 +232,7 @@ for (level = 1; level <= COUNT; level++) {
   const longest = Math.max(...headless.good.map((r) => r.seconds));
   const browser = quick ? {} : await playInBrowser(longest);
   if (COUNT > 1) for (let i = before; i < problems.length; i++) problems[i] = `level ${level} (${game.title}): ${problems[i]}`;
-  results.push({ ...(COUNT > 1 && { level, title: game.title }), wins: headless.wins, novice_wins: headless.novice_wins, fights: headless.fights, games: headless.good.map(({ result, seconds, kills, lowest_hp, accuracy, grenades, stopped_at }) => ({ result, seconds, kills, lowest_hp, accuracy, grenades, ...(stopped_at && { stopped_at }) })), ...browser });
+  results.push({ ...(COUNT > 1 && { level, title: game.title }), wins: headless.wins, novice_wins: headless.novice_wins, hurt_by_own_grenades: headless.hurt_by_own_grenades, fights: headless.fights, games: headless.good.map(({ result, seconds, kills, lowest_hp, accuracy, grenades, stopped_at }) => ({ result, seconds, kills, lowest_hp, accuracy, grenades, ...(stopped_at && { stopped_at }) })), ...browser });
 }
 const played = COUNT > 1 ? { levels: results } : results[0];
 // the operation (war map, a new map each sortie): op/check.mjs

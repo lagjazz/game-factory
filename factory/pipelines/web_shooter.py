@@ -10,7 +10,7 @@ from typing import Any
 
 from factory.pipelines import web_td
 
-GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds", "chars", "levels")
+GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds", "chars", "levels", "min_wins")
 # what a later level may change: its place and its fights; soldiers, guns and sounds are the game's
 LEVEL = ("title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights")
 MAP = ("theme", "size", "cell", "roads", "ruins", "woods", "cover", "flat", "town", "props")
@@ -328,6 +328,9 @@ def validate(game: dict[str, Any]) -> None:
 def _validate_one(game: dict[str, Any]) -> None:
     _need("game.json", game, "kind", "title", "map", "player", "units", "weapons", "fights")
     _only("game.json", game, GAME)
+    wins = game.get("min_wins", 3)
+    if isinstance(wins, bool) or not isinstance(wins, int) or not 1 <= wins <= 8:
+        raise ShooterSpecError("min_wins: how many of 8 games the gate's computer player must win, 1 to 8 (3 if left out; 1 for a hard game)")
     _call(web_td._one_of, "lighting", game.get("lighting", "dusk"), web_td.LIGHTING)
     _check_map(game["map"])
     size = game["map"]["size"]

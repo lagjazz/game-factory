@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blockedAt, coverSpots, crossAt, LOW, makeNav, pushOut, solidsOf, walkable } from "../shooter/map.js";
 import { FUSE, MUZZLE, Shooter, STEP, TORSO } from "../shooter/sim.js";
-import { playerBot } from "../shooter/ai.js";
+import { clearShot, playerBot, safeThrow } from "../shooter/ai.js";
 import example from "../specs/shooter.json";
 
 const W = { rifle: { damage: 20, rate: 10, spread: [0, 0], range: 40, speed: 80, mag: 5, reload: 1, laser: true } };
@@ -96,6 +96,66 @@ describe("shooting", () => {
     expect(ev.some((e) => e.type === "boom")).toBe(true);
     expect(foe.alive).toBe(false);
     expect(s.player.grenades).toBe(1);
+  });
+  it("one can tell before throwing where a grenade will burst: off a wall it comes back", () => {
+    const open = new Shooter(game({ map: { cover: [] } }), 1);
+    const [x, y] = open.landing(open.player, [-2, 0]);
+    expect(Math.hypot(x + 2, y)).toBeLessThan(2.5); // 8 m away, in the open: about there
+    const walled = new Shooter(game({ map: { cover: [[-8.5, -3, -8.5, 3, "high"]] } }), 1);
+    const [wx] = walled.landing(walled.player, [-2, 0]); // a wall 1.5 m ahead
+    expect(wx).toBeLessThan(-8.5); // it bounced back to this side, at the thrower's feet
+  });
+  it("a soldier throws no grenade that would burst on itself or a friend", () => {
+    const g = game({ map: { cover: [[-8.5, -3, -8.5, 3, "high"]] }, fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [-10, 0] }, { unit: "foe", at: [4, 6] }] }] });
+    const s = new Shooter(g, 1);
+    const [inside, other] = s.units.filter((u) => u.side === "them");
+    expect(safeThrow(s, inside, [0, 0])).toBe(false); // into the wall in front of it: back at its own feet
+    expect(safeThrow(s, other, [4, -6])).toBe(true); // open ground, nobody of its own near
+    expect(safeThrow(s, other, [-9, 2])).toBe(false); // its friend stands there
+  });
+  it("a tank holds its big gun while its own men stand by the target", () => {
+    const W2 = { ...W, cannon: { damage: 60, rate: 0.25, spread: [0, 0], range: 40, speed: 45, splash: 3.2, blast: 55 } };
+    const units = { p: { hp: 100, speed: 4, weapon: "rifle" }, foe: { hp: 40, speed: 3, weapon: "rifle" }, tank: { hp: 500, speed: 2, radius: 2, vehicle: true, weapon: "cannon" } };
+    const g = game({ map: { cover: [] }, weapons: W2, units, fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "tank", at: [10, 0] }, { unit: "foe", at: [-8, 2] }] }] });
+    const s = new Shooter(g, 1);
+    const tank = s.units.find((u) => u.def.vehicle);
+    const man = s.units.find((u) => u.side === "them" && !u.def.vehicle);
+    expect(clearShot(s, tank, s.player)).toBe(false); // his man is 2 m from the player: inside the blast
+    man.x = 0;
+    man.y = 8;
+    expect(clearShot(s, tank, s.player)).toBe(true);
+  });
+  it("a shell's blast is a shell, not a grenade", () => {
+    const s = new Shooter(game(), 1);
+    s.explode([s.player.x + 1, s.player.y, 0.5], 3, 50, null);
+    const hit = s.events.find((e) => e.type === "hit");
+    expect(hit.weapon.name).toBe("grenade");
+    s.events.length = 0;
+    s.explode([s.player.x + 1, s.player.y, 0.5], 3, 50, null, false, "shell");
+    expect(s.events.find((e) => e.type === "hit").weapon.name).toBe("shell");
+  });
+  it("a soldier throws nothing that touches a wall, nor where a wall shelters the target", () => {
+    // a long room: the thrower deep inside, the foe just outside its wall. Off the wall the grenade lands near the foe
+    // by distance, far from the thrower: still useless (the wall takes the blast) and it shows where he is
+    const g = game({ map: { cover: [[-2, -6, -2, 6, "high"]] }, fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [-11, 0] }] }] });
+    const s = new Shooter(g, 1);
+    const foe = s.units.find((u) => u.side === "them");
+    const [x, , , walls] = s.landing(foe, [-0.5, 0]);
+    expect(walls).toBeGreaterThan(0);
+    expect(x).toBeLessThan(-2); // came back inside
+    expect(safeThrow(s, foe, [-0.5, 0])).toBe(false);
+    expect(safeThrow(s, foe, [-6, 5])).toBe(true); // inside, in the open: fine
+  });
+  it("soldiers run from a grenade of their own side that comes back at them", () => {
+    const g = game({ map: { cover: [] }, fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [5, 0] }] }] });
+    const s = new Shooter(g, 1);
+    const foe = s.units.find((u) => u.side === "them");
+    Object.assign(foe, { alert: true, aware: 1 });
+    s.throwGrenade(foe, [5.5, 0.5]);
+    s.grenades[0].by = null; // no one to blame: only where it lands matters
+    run(s, {}, FUSE + 0.3);
+    expect(foe.alive).toBe(true);
+    expect(Math.hypot(foe.x - 5.5, foe.y - 0.5)).toBeGreaterThan(4);
   });
   it("a fight starts when its soldiers find you, not when you walk in; it ends when the last one falls", () => {
     const g = game({ map: { cover: [] }, exit: null, fights: [{ name: "f", zone: [-12, -10, -5, 10], groups: [{ unit: "foe", at: [3, 5], face: 0 }] }] });
