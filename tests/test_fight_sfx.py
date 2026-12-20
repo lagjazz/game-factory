@@ -134,3 +134,25 @@ def test_heavier_hits_last_longer_and_sit_lower(tmp_path):
 def test_hits_name_the_takes_they_need(tmp_path):
     with pytest.raises(FileNotFoundError, match="punch_deep"):
         fight_sfx.hits(tmp_path)
+
+
+def test_a_prop_smash_is_a_wooden_thud_then_its_pieces(tmp_path):
+    for k in range(4):
+        _burst(tmp_path / f"wood_hit_{k + 1:02d}.wav", 0.3, 40 + k, tone=1)
+        _burst(tmp_path / f"wood_bits_{k + 1:02d}.wav", 0.6, 50 + k)
+    made = fight_sfx.smashes(tmp_path)
+    assert set(made) == {"prop_smash", "prop_knock"}
+    for name, paths in made.items():
+        assert len(paths) == fight_sfx.VARIANTS
+        for p in paths:
+            x, sr = sf.read(p)
+            assert p.name.startswith(name + "_") and sr == SR
+            assert 0.5 < np.abs(x).max() <= 0.9 and abs(x[-1]) < 0.01
+            assert _hiss_share(x) < 0.05, (p.name, _hiss_share(x))  # wood, not a hiss
+    smash, knock = (sf.read(made[n][0])[0] for n in ("prop_smash", "prop_knock"))
+    assert len(smash) > len(knock)  # the pieces fall after the blow
+
+
+def test_smashes_name_the_takes_they_need(tmp_path):
+    with pytest.raises(FileNotFoundError, match="wood_hit"):
+        fight_sfx.smashes(tmp_path)

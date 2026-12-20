@@ -71,7 +71,7 @@ function typed(input, { crouch = false } = {}) {
 
 /** The hero at the centre facing +x, one still sparring partner (the first thug) `gap` metres ahead. */
 function duel(gap) {
-  const sim = new BrawlSim(game, chars, 11);
+  const sim = new BrawlSim(game, chars, 11, { scenes: false });
   sim.start();
   sim.state = "fight";
   if (sim.level) {
@@ -169,7 +169,7 @@ function combos() {
 }
 
 /** A whole run played by the computer: the record of what happened. */
-function botRun(seed, limit = 60 * 60 * 6) {
+function botRun(seed, limit = 60 * 60 * 10) { // ten minutes: a chapter of six fights, its lines read
   const sim = new BrawlSim(game, chars, seed, { autoplay: true });
   sim.start();
   let lastHit = 0;
@@ -259,7 +259,7 @@ async function hands(open, until, shot) {
   const where = (page) => page.evaluate(() => [window.__gf.sim.player.x, window.__gf.sim.player.y]);
   const calm = (page) => page.evaluate(() => { for (const f of window.__gf.sim.fighters) if (f.team === "enemy") f.memory.next = 1e12; });
   // keyboard
-  const k = await open("?seed=6");
+  const k = await open("?seed=6&noscenes");
   await k.page.waitForTimeout(500);
   await k.page.keyboard.press("Enter");
   if (!(await until(k.page, () => window.__gf.sim.state === "fight", null, 15000))) problems.push("keyboard: Enter on the title did not start the fight");
@@ -280,7 +280,7 @@ async function hands(open, until, shot) {
   if (checks.keys.strikes < 2) problems.push(`keyboard: U and J gave ${checks.keys.strikes} strikes, want 2`);
   await k.ctx.close();
   // Xbox pad
-  const g = await open.call(null, "?seed=6", FAKE_PAD);
+  const g = await open.call(null, "?seed=6&noscenes", FAKE_PAD);
   await g.page.waitForTimeout(500);
   await g.page.evaluate(() => window.__pad.set(0, true));
   await g.page.waitForTimeout(120);
@@ -408,7 +408,7 @@ async function browser() {
     await c.ctx.close();
 
     // a person's run: finish trial 1 by hand and see the boon cards
-    const d = await open("?skip=1&seed=4");
+    const d = await open("?skip=1&seed=4&noscenes");
     await until(d.page, () => window.__gf.sim.state === "fight");
     await toFight(d.page, until);
     await d.page.evaluate(() => {
@@ -428,6 +428,20 @@ async function browser() {
     checks.errors = await d.page.evaluate(() => window.__gf.errors);
     for (const e of checks.errors) problems.push(`gf error: ${e}`);
     await d.ctx.close();
+
+    // a chapter's opening scene: Enter on the title starts it, its letterbox shows, Tab skips it into the walk
+    if (game.level?.scenes?.start) {
+      const e = await open("?seed=7");
+      await e.page.waitForTimeout(500);
+      await e.page.keyboard.press("Enter");
+      const on = await until(e.page, () => window.__gf.sim.state === "scene" && !!document.querySelector(".bw-scene"), null, 15000);
+      if (!on) problems.push("the chapter's opening scene did not show after Enter on the title");
+      await e.page.waitForTimeout(600);
+      await shot(e.page, "10_scene");
+      await e.page.keyboard.press("Tab");
+      if (on && !(await until(e.page, () => window.__gf.sim.state === "fight", null, 5000))) problems.push("Tab did not skip the opening scene");
+      await e.ctx.close();
+    }
 
     await hands(open, until, shot);
 

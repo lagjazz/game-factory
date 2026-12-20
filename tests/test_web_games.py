@@ -502,3 +502,14 @@ def test_a_flying_clip_may_drop_its_own_jump(char, tmp_path):
     for bad in ({**kick, "level": 1}, {k: v for k, v in kick.items() if k != "flying"}):
         with pytest.raises(char_worker.CharSpecError, match="level"):
             char_worker.build_job({**fighter, "clips": {**clips, "jump_k": bad}}, tmp_path)
+
+
+def test_the_heros_air_kicks_have_no_crouch_or_landing():
+    """Jin's jump kicks come from whole jump clips; played in the air their take-off crouch and landing squat read as
+    a hunch, so each is trimmed to its air part and held level (user, 2026-12: the jump kick lands hunched)."""
+    import json
+    from pathlib import Path
+    clips = json.loads((Path(__file__).parent.parent / "kits/web/chars/brawler_jin.json").read_text())["clips"]
+    for name in ("jump_kick", "jump_lkick"):
+        clip = clips[name]
+        assert clip.get("flying") and clip.get("level") and clip.get("trim"), name

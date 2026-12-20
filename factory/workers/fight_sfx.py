@@ -19,7 +19,7 @@ import soundfile as sf
 from scipy.signal import butter, sosfilt
 
 from factory.config import PATHS
-from factory.workers.sfx_library import SR, impact_at, one, read
+from factory.workers.sfx_library import SR, impact_at, one, read, takes_of
 
 # tier: pitch (playback rate of the punch), crack (gain of the crunch), sub thump (Hz from, Hz to, seconds, gain),
 # boom tail gain, seconds kept
@@ -235,7 +235,63 @@ def cuts(lib: Path) -> dict[str, list[Path]]:
     return made
 
 
+# a prop that breaks (kits/web/brawler/breakables.js): a dark wooden thud, the pieces clattering down after it, a
+# low thump under both. Sources cut by wood_takes from the Sonniss GDC bundle: wood_hit_NN ("WOODImpt Wooden Hit,
+# Dark, Heavy Hit", the loudest takes of a long recording), wood_bits_NN ("Board Reset Organic Multiple Pieces Wood").
+WOOD = {"wood_hit": ("Wooden Hit, Dark, Heavy Hit", 4), "wood_bits": ("Board Reset Organic Multiple Pieces Wood", 2)}
+SMASH = {"hit": (0.9, 1.0, 3000), "bits": (1.0, 0.55, 4000, 0.05), "sub": (75, 40, 0.18, 0.5), "keep": 0.9}
+KNOCK = {"hit": (1.05, 1.0, 3000), "sub": (95, 60, 0.07, 0.25), "keep": 0.3}
+
+
+def smash(hit_take: np.ndarray, bits_take: np.ndarray | None, spec: dict) -> np.ndarray:
+    """One prop sound: the wood thud, the pieces (if any) a moment later, a sub thump; peak -1 dBFS, faded out."""
+    out = np.zeros(int(spec["keep"] * SR))
+    rate, gain, hz = spec["hit"]
+    _put(out, _lp(_rate(hit_take, rate), hz), gain)
+    if bits_take is not None and "bits" in spec:
+        rate, gain, hz, late = spec["bits"]
+        bits = np.concatenate([np.zeros(int(late * SR)), _lp(_rate(bits_take, rate), hz)])
+        _put(out, bits, gain)
+    _put(out, _thump(*spec["sub"][:3]), spec["sub"][3])
+    out = _lp(np.tanh(out * 1.3), CEILING + 1000)
+    fade = int(0.05 * SR)
+    out[-fade:] *= np.linspace(1, 0, fade)
+    return out * (10 ** (-1 / 20) / max(1e-9, np.abs(out).max()))
+
+
+def wood_takes(lib: Path) -> dict[str, list[Path]]:
+    """wood_hit_NN.wav and wood_bits_NN.wav in lib: takes of the WOOD recordings, each at most 1 s, peak -1 dBFS."""
+    made: dict[str, list[Path]] = {}
+    for name, (words, count) in WOOD.items():
+        made[name] = []
+        for k, x in enumerate(takes_of([one(words)], count)):
+            x = x[: SR]
+            fade = int(0.03 * SR)
+            x[-fade:] *= np.linspace(1, 0, fade)
+            path = lib / f"{name}_{k + 1:02d}.wav"
+            sf.write(path, (x * (10 ** (-1 / 20) / max(1e-9, np.abs(x).max()))).astype(np.float32), SR, subtype="PCM_16")
+            made[name].append(path)
+    return made
+
+
+def smashes(lib: Path) -> dict[str, list[Path]]:
+    """prop_smash_NN.wav (a crate bursting) and prop_knock_NN.wav (a blow that only shakes it) in lib."""
+    found = {n: sorted(lib.glob(f"{n}_[0-9][0-9].wav")) for n in ("wood_hit", "wood_bits")}
+    missing = [n for n, ps in found.items() if not ps]
+    if missing:
+        raise FileNotFoundError(f"no {', '.join(m + '_NN.wav' for m in missing)} in {lib}: carve them first "
+                                "(python -m factory.workers.fight_sfx, wood_takes)")
+    hits_, bits = ([_load(p) for p in found[n]] for n in ("wood_hit", "wood_bits"))
+    made: dict[str, list[Path]] = {"prop_smash": [], "prop_knock": []}
+    for k in range(VARIANTS):
+        for name, spec, b in (("prop_smash", SMASH, bits[k % len(bits)]), ("prop_knock", KNOCK, None)):
+            path = lib / f"{name}_{k + 1:02d}.wav"
+            sf.write(path, smash(hits_[k % len(hits_)], b, spec).astype(np.float32), SR, subtype="PCM_16")
+            made[name].append(path)
+    return made
+
+
 if __name__ == "__main__":
     lib = Path(sys.argv[1]) if len(sys.argv) > 1 else PATHS.sound_library
-    for name, paths in {**build(lib), **{f"hit_{t}": p for t, p in hits(lib).items()}, **{f"whiff_{t}": p for t, p in whiffs(lib).items()}, **cuts(lib)}.items():
+    for name, paths in {**build(lib), **{f"hit_{t}": p for t, p in hits(lib).items()}, **{f"whiff_{t}": p for t, p in whiffs(lib).items()}, **cuts(lib), **wood_takes(lib), **smashes(lib)}.items():
         print(name, len(paths))

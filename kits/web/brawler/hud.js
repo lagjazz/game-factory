@@ -81,6 +81,26 @@ export class Hud {
     this.q("[data-moves]").onclick = () => this.toggleMoves(false);
   }
 
+  /** A cutscene's line at the bottom between black bars (scenes.js), or none: who speaks, what, how to go on. */
+  line(e) {
+    let el = this.root.querySelector(".bw-scene");
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "bw-scene";
+      el.innerHTML = `<i class="bar top"></i><i class="bar bottom"></i><div class="say"><b></b><p></p><span>Ⓐ / any attack next · View / Tab skip</span></div>`;
+      this.root.append(el);
+    }
+    el.classList.toggle("on", !!e);
+    if (!e) return;
+    el.classList.toggle("narrator", e.who === "narrator");
+    el.querySelector("b").textContent = e.who === "narrator" ? "" : e.name;
+    const text = el.querySelector("p");
+    text.textContent = e.say;
+    text.classList.remove("in");
+    void text.offsetWidth;
+    text.classList.add("in");
+  }
+
   /** The demo's caption: which move, how it is done, how slow. */
   caption(demo, speed) {
     let el = this.root.querySelector(".bw-demo");
@@ -109,6 +129,8 @@ export class Hud {
   /** A sim event that needs a sign on the screen. */
   event(e, sim, view) {
     const p = sim.player;
+    if (e.type === "line") this.line(e);
+    if (e.type === "scene_end") this.line(null);
     if (e.type === "hit" && e.att === p && e.combo >= 2) {
       this.q("[data-hits]").textContent = e.combo;
       this.q("[data-cdmg]").textContent = e.o.comboDamage;

@@ -9,6 +9,7 @@ import { METER_MAX, travelOf, wrap } from "./rules.js";
 import { contactOf } from "./sim.js";
 import { EX, canRush } from "./combo.js";
 import { heroWay } from "./chapter.js";
+import { covers } from "./umbrella.js";
 
 const TOKENS = 2;
 const CIRCLE = 3.6; // metres the waiting enemies keep
@@ -319,6 +320,7 @@ function plan(sim, f, o, d, skill, aggro) {
     if (m.invuln) w *= o.state === "jump" || o.state === "attack" ? 2 : 0.15; // a reversal, not a poke
     if (m.kind === "super") w *= f.meter >= METER_MAX ? 10 : 2; // three bars banked: spend them
     if (m.kind === "throw") w *= o.state === "block" || o.guarding ? 3 : 0.5;
+    if (covers(o, f)) w *= m.kind === "throw" ? 8 : m.kind === "super" ? 1 : 0.5; // an open iron umbrella: throw him
     if (m.guard === "low" && o.guarding && !o.crouch) w *= 2.2;
     if (m.guard === "overhead" && o.crouch) w *= 2.2;
     w *= 1 / (0.4 + startupOf(f, k));
@@ -340,4 +342,4 @@ export function chooseBoon(sim) {
   return (sim.choices.find((b) => !b.heal) ?? sim.choices[0]).id;
 }
 
-export const _test = { engaged, choices, wrap };
+export const _test = { engaged, choices, wrap, plan };

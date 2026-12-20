@@ -126,6 +126,8 @@ gf web-serve $P                # 4. 自己玩
   楼面模块本身 `cast: false`。楼体不能压到街面上，不然会挡住旁边街的楼面。
 - **白天**：`lighting: "noon"`、`rain: 0`、`wet: false`（干地面，没有反光水洼），不挂灯，招牌和窗户不发光。
 - 九龙序章的布局脚本：横版 `/mnt/ai/game-factory-data/arpg/tools/kowloon_side.py PROJECT`（街沿 x，五段：大排档、菜市场、窄巷、拳馆、拳场）；原来的竖向版本 `kowloon_chapter.py`（`DAY = True` 是白天），楼、摊位这些零件横版也用它的。
+- **可打坏的道具** `arena.props[i].break`：`{"hp": 25, "r": 0.45, "h": 0.6, "drop": "bun", "color": "#6b4a2b"}`。`hp` 打掉多少才碎，`r` 多粗、`h` 多高（米），`color` 碎块的颜色，`drop: "bun"` 碎了掉一个包子，主角走上去回四分之一血（满血时不吃）。拳脚碰到它就扣血（拳头比它高出 0.4 米以内都算，胸口高的拳能打碎齐腰的箱子），出拳的人顿 3 帧；被打飞、击倒、硬直中速度超过 4 米/秒的人撞上去，不管剩多少血直接撞碎。没碎的道具挡路，人会被推开。代码在 `brawler/breakables.js`（模拟）和 `brawler/debris.js`（碎块、包子）；画面上被打的道具晃一下，碎时模型隐藏、飞出二十多块碎片，镜头抖一下。声音 `prop_knock`、`prop_smash`（`fight_sfx.wood_takes` 从 Sonniss 的木头撞击和木块散落录音切素材，`fight_sfx.smashes` 叠成：木头闷响、碎块落地、底下一个低频，和出拳声一样压在 4 kHz 以下）。带 `break` 的道具不会被烘进静态模型。九龙序章的布局脚本给街上和街边的木箱、纸箱、塑料凳都加了 `break`，每段街上还放了几堆木箱（`PILES`），有五堆藏着包子。
+- **过场对白** `level.scenes`（`brawler/scenes.js`）：`{"start": [...], "meet:N": [...], "after:N": [...]}`，每句 `{"who": "narrator" 或 fighters 里的键, "say": "话", "as": "显示的名字（可省）"}`。`start` 开场，`meet:N` 第 N 组敌人出来前，`after:N` 第 N 组打完后；每个只放一次。放的时候画面上下加黑边、镜头推近说话的人，人都站着不动；A 键或任何攻击键下一句（每句至少停 0.3 秒，防止连按跳过），View / Tab 整段跳过。电脑玩（`?bot=1`）自动按字数读完。九龙序章的对白在布局脚本 `SCENES` 里。
 
 ## 规则（`kits/web/brawler/`）
 
@@ -168,6 +170,15 @@ gf web-serve $P                # 4. 自己玩
 - 路线要在真实数据上量：临时写一个 vitest 读 `dist/assets/game.json` 和 `chars/*.json`，按"上一下打中就输入下一下"跑，看每一下的连段数是否递增，跑完删掉。这次量过的（kowloon-night，Jin）：2LK▸2LP▸236P 3 连，j.HP▸HP▸236P 3 连，LP▸冲▸HP▸623P 3 连，2HP▸623P 浮空 2 连，EX 214K▸623P 2 连，HP▸EX 236P 2 连，LP LP HP▸236236P 8 连（终结技在内）。
 - AI：电脑（含门禁里的主角机器人）气快满（≥250）才用 EX，早用的话半条半条地花掉，超必杀就放不出来（机器人胜率从 16/16 掉到 13/16）；主角机器人和 `ai.rush: true` 的敌人会在打中后冲刺取消，再接重一档的普通技。
 
+### Boss：铁伞（`kits/web/brawler/umbrella.js` 规则，`ironbrella.js` 画面）
+
+fighters 里给 Boss 加两项：
+
+- `"shield": {"arc": 150, "breaks": 6, "rest": 150}`：一把撑开的铁伞。他站着、走、防的时候伞是开的，正面 `arc` 度以内来的拳脚和气功波全挡住（不掉血、不硬直，只发一声闷响 `knock`）；出招、挨打、倒地时伞收在右手。从背后打、投技能打进去；同一把伞连挨 `breaks` 下（两秒没挨打就重新数）伞被打落 `rest` 帧，这时随便打。电脑（包括 `?bot=1` 的主角）对着开伞的人优先用投技（`ai.js` 权重 ×8）。
+- `"phases": [{"below": 0.5, "hazard": {"every": 150, "warn": 66, "r": 1.4, "damage": 70}}]`：血量低于一半进入第二阶段（镜头推近他一下），之后每 `every` 帧在主角脚边（1 米以内随机）叫下一块招牌：地上先出红圈，`warn` 帧里从中心填满，最后 0.4 秒招牌从 9 米高落下，砸中圈里的所有人（他自己的手下也算）`damage` 伤害并击倒，碎片、震屏、`smash` + `fall` 声，招牌在地上躺两秒再沉下去。招牌是程序画的木框字牌（跌打、押、茶、當）。
+
+九龙序章的拳场最后一关是铁伞老汉（`tie`，人物 `kits/web/chars/brawler_tie.json`），在凯德之后；布局脚本的 `FIGHTERS`、`MOVESETS`、`CHARS` 把他（和 `lotus_runt`）写进 game.json。
+
 ### 敌人：会防、冲刺有预警
 
 - **挨打后会防**：电脑被打中后 90 帧内（`ALERT`）是警觉状态，防御概率按 `skill` 加成（最高 95%），所以连续轻拳压不住有本事的敌人；`skill` 0 的木桩不受影响。
@@ -197,6 +208,10 @@ gf web-serve $P                # 4. 自己玩
 | 火球 | `kiball.js`，贴图 `ki_*` / `ember_*` | 不是着色球体：素材包的能量核心 + 光晕 + 旋涡 + 缠绕气流 + 电弧闪烁 + 两条拖尾（蓝焰 + 彗尾，按屏幕上的飞行方向转），打中或飞完炸开一圈蓝色冲击，出手时掌心先闪一下；起手时（`chargeOf`）气在出招那只手上聚起来，跟着手走、随起手进度变大变亮，球一出手就没了。颜色压成深蓝，只在层层交叠的中心发白（以前叠出来一颗奶白球）；一套着色器、4 颗对象池。格挡、对波、超必杀起手也用这些贴图，不再画发光球和圆环 |
 | 挥拳风声 | `fight_sfx.whiffs`，`sim` 的 `swing` 事件 | 每一下出手（连打每拳一下）在攻击判定开始的那一帧放风声，不是起手就放。声音从录好的风声里切出最响的那一段（轻 ≤0.22 秒、中 ≤0.3 秒、重 ≤0.45 秒）；音调随机 ±6%。风声原料在声音库 `_raw/whoosh_takes/<轻中重>_NN.wav`，用本机 MOSS-SoundEffect（`/mnt/ai/apps/MOSS-SoundEffect`，Apache-2.0）按"快拳划破空气""重拳""武术重踢"生成后挑的（看频谱：只要一个干净的鼓包）。原来用噪声合成，频谱平坦，听着是沙沙声，不要再用 |
 | 打击音效 | `web_brawler.SOUNDS`，`fight_sfx.hits`，`kits/web/specs/brawler_carve.json` | 命中声按份量叠层做成 `hit_<轻中重终>_NN.wav`（`python -m factory.workers.fight_sfx` 一起生成）：轻 = `punch_light`（拳打肉）+ 一点 `punch_deep`；中 = `punch_deep`（`punch_low_deep_impact`）+ `punch_light`；重 = `punch_huge`（`punch_heavy_huge_distorted`）+ `punch_deep` 放慢 + `punch_light`；终结 = `punch_huge` 放慢 + `thud_deep`（`impact_deep_thud_bounce` 低通 900 Hz）+ `punch_deep`；每层都低通，再加一记合成的下滑低频，整体 4 kHz 以上切掉（实测 4 kHz 以上能量 < 0.1%，重心 100–250 Hz）。不要再叠 `punch_crack`（`punch_slap_whack_hit`，34–64% 的能量在 4 kHz 以上）：用户听到的"重拳打中有尖锐的高频沙沙声"就是它，现在只在火球命中时用；`punch_heavy`（`punch_grit_wet_impact`）重心 0.6–1.1 kHz、偏脆，不再用。连击音调只给轻、中拳往上走，最多大三度（原来五声音阶一路升到 2 倍速，低沉的拳声变成了细的沙沙声）。原料都从虚幻包 ProSoundCollection 切：`Punches/` 和 `Miscellaneous/ObjectDeepThud/` 解压到 `/mnt/ai/game-factory-data/sfx_src/prosound`，`gf sfx-carve /mnt/ai/game-factory-data/sfx_src/prosound kits/web/specs/brawler_carve.json`，再跑 `fight_sfx`。格挡 `punch_block`。必杀喊声 `kiai`、火球出手 `ki_fire` 从 Sonniss 包里切。火球命中：`ki_hit`（Magic Spell 包的 `Magic_Explosion_5_*`，`gf sfx-carve /mnt/ai/game-factory-data/sfx_src/magicspell kits/web/specs/brawler_magic_carve.json`）+ `crack`，旧的 `ki_blast` 小声当尾音 |
+| 撞人、撞墙 | `brawler/bump.js` | 被打飞、击倒的人速度超过 4 米/秒撞上别的敌人，对方吃一下 35 伤害的倒地（算打飞他的人打的，计连段），飞的人减速四成；同一次飞行每人只撞一次。撞上墙或楼面再吃 25 伤害，顿 8 帧、反弹三成，镜头抖、扬尘、`heavy` + `fall` 声和手柄震动 |
+| 冲击帧 | `view.js` `IMPACT` | KO 和必杀终结那一下，画面反相成黑白高对比 0.05 秒（CSS 滤镜，不重画） |
+| 空中挨打竖向抖 | `view.js` | 被打的人离地时，镜头推的方向加一份竖向的 |
+| 小喽啰成群 | 关卡 `fighters.<键>.size`（0.8–1.2） | 人物整体缩放；九龙序章的 `lotus_runt` 0.9 倍、150 血、技能 0.2，四五个一起上，撞成一串 |
 | 已有的 | — | 闪白、震屏、FOV 冲击、受击抖动、拳脚拖尾、连击计数、挨打红边、手柄震动 |
 
 ## 招式动作从哪来
@@ -230,7 +245,7 @@ gf web-serve $P                # 4. 自己玩
 | 防御 block / block_hit | `lib:anims/ue_punch/A_block.fbx`（block_hit 取前 0.5 秒） | 双拳双前臂并拢挡在脸前；原来的 `KB_Block_Loop` 是两手抱头侧身。按住防御键（L / RB）立刻举起防御；只按住背向对手时，敌人出手才举（`sim.js` 的 `guardButton`）。iClone 包的 block 动作骨架转过来是倒的，不能用 |
 | j.LP / j.HP 跳拳 | `fighting_animset_pro/KB_JumpPunch.fbx` | 空中收腿出拳；j.HP 用同一段，档位更重 |
 | j.LK 跳踩 | `fighting_animset_pro/KB_Jump_Loop2Kick.fbx` | 空中先收腿再往斜下踩出去。UE 的 `attacks_Jump_*` 是从站着起跳的整段，不能当空中招 |
-| j.HK 坠鸥（跳踢） | `flying_kick.fbx` | 大幅飞踢；这段是左脚，不写 `limb` 让烘焙自己找 |
+| j.HK 坠鸥（跳踢） | `flying_kick.fbx`，`flying`、`level`、`trim: [0.28, 0.62]`，`limb: lfoot` | 大幅飞踢。整段里起跳前先深蹲（胯降到 0.48 米）、落地又蹲成一团，放在空中看着是驼背缩成一团；只留起跳到收腿那一段，胯保持一个高度，上下由游戏自己的跳跃负责 |
 | 2HP 蹲下勾拳 | `lib:anims/fighting_animset_pro/KB_crouch_p_Uppercut_R.fbx`，`limb: rfist`，`timing: heavy` | 蹲着起身打上勾拳。原来的 `KB_crouch_m_Uppercut_R` 收招时背对镜头、胳膊甩到脑后 |
 | 2LK 蹲踢 | `lib:anims/kimodo_fight/k_low_kick.fbx`，`limb: rfoot`，`windup` 0.3，`recover` 0.4 | 蹲下、身子立着、两手护脸，右膝收起再贴地弹出（`keyed_moves.py low_kick`）。原来的 KB `crouch_p_LowKick_L` 弯腰驼背、两手垂到地上 |
 | 2HK 扫堂腿 | `lib:anims/kimodo_fight/k_sweep.fbx`，`limb: rfoot`，`timing: sweep` | 左腿深蹲、右腿伸直贴地，绕着左脚转一圈再站起来。`tools/kimodo/held_sweep.py` 按一个定格姿势转出来，转的时候根骨跟着挪，支撑脚不滑。`timing` 用整段动作，站起来那段一定在。不要用：KB `crouch_m_LowKickRound` 收招两腿劈开摊在地上；Mixamo `leg_sweep` 是站着往后扫；Kimodo 文字生成的"扫堂腿"都是站着踢 |
@@ -333,6 +348,7 @@ Mixamo 的动作头尾有很长的站姿，烘焙自动按出拳的快慢切掉�
    - 画面插值（`brawler/tween.js`）：模拟每秒 60 步，屏幕可能 180 Hz。每个角色画在上一步和这一步之间（`f.was` 到当前位置，按时钟进到下一步的比例），镜头也跟插值后的位置。不插值时，跑动的主角每三帧跳一次，镜头却在平滑跟随，看上去像重影。一步内移动超过 1.5 米（复活点、传送）就直接画在新位置。
    - 动作走样先查源动作：逐骨比较源 FBX 和主角每一帧肢段（上臂、小臂、大腿、小腿、脚）的世界方向，重定向本身误差为 0°；走样来自两处。一是选的源动作不对：`KB_Superpunch` 是张开双臂的飞扑，`KB_m_HighKickRound_R_1` 踢完整个身子转到背对镜头。重拳改用 `ue_punch/A_rightcross`（手臂完全伸直再收回），重腿改用 `KB_m_RoundhouseKickRight`（腿水平踢出，不转身）。二是 `elbows: "down"`：它绕肩到腕的连线转上臂，在重拳上把手臂扭离原动作 70°，所以重拳不再用它。换动作前先在 Blender 里渲染每 1/8 段的联系表，看源动作本身对不对。
    - 必杀技也换了源动作：鹤升（飞龙拳）用 `ue_martial/attacks_Jump_UpperCut01`（真正跳起的上勾拳）；旋风轮用 mixamo `hurricane_kick`（空中旋转、两腿伸直），`speed: 0.75` 放慢，出招的是左脚（`limb: "lfoot"`）；潮掌用 mixamo `fireball`（双掌推出）。原来的 kimodo 生成动作里，旋风轮的支撑腿像坐椅子一样弯成 90°。旋风轮的脚一直以同样速度绕身体转，找招点的程序只看到一整段，所以加了 `"blows": "front"`：脚每转到身前一次算一下（`strikes.front_blows`），三下各自能打中。源动作在离地很近的高度转，`"lift": 0.45` 把整段抬高 0.45 米（只用于 `flying` 的动作）。
+   - 肩、胯扭转骨（`twists.py`，`limb_twists`、`turn_back`）：Mixamo 骨架的上臂和大腿各只有一根骨头，动作让手臂内旋（勾拳）或大腿外旋（回旋踢）时，肩膀、胯部的皮跟着远端一起转，像拧毛巾。烘焙时给每条上臂加 `LeftUpperArmTwist`、每条大腿加 `LeftThighTwist`（挂在上臂、大腿根上），关节处的皮全归它、到肘和膝归零（平滑过渡），每帧把肢体绕自身轴的转动反转一半给它：关节处的皮只转一半。
    - 脚背不绷直（`feet.py`，`relax_feet`）：动作捕捉的演员穿袜子，脚一离地就像跳舞一样绷脚尖，套在穿鞋的模型上像脚折断了。每只离地的脚（脚踝高过 0.16 米开始，0.30 米以上全量），脚踝最多离开站立姿势 25°，脚趾 15°，沿原动作弯的方向截断，所以抬脚时不会突然一跳。只用于徒手格斗角色（`hold: "fist"`）。
    - 大拇指（`fist.py`）：拳头的大拇指第一节先横过来（`THUMB_MIX` 0.3：只有三成往掌心弯，七成横过手掌）、弯 50°，压在食指和中指外面；原来只往掌心弯 15°，大拇指从拳头下面岔出去。
    - 蹲下上勾拳（`low_upper`）的源动作本身没问题，畸形来自 `elbows: "down"`，它把出拳的手臂甩到侧面，已去掉。空中轻踢（`jump_lkick`）改用 `ue_martial/Inplace_Jump_atk1`（空中侧踢，腿伸直）：这是一整个原地跳，`"trim": [0.27, 0.73]` 只留空中那段，`"level": true` 让髋部保持同一高度——游戏自己会让身体沿跳跃弧线走，不然跳的高度会叠两次（只用于 `flying` 的动作）。原来的 `KB_Jump_Loop2Kick` 两腿交叉缠在一起。

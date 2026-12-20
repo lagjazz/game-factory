@@ -354,7 +354,13 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         puff([e.f.x, e.f.y, 0], 6, 0.6, [0.35, 0.9, 0.5, 0.6]);
         rings.spawn(new THREE.Vector3(e.f.x, 0.05, -e.f.y), 0.25, 1.5, 0.3, [0.6, 2.2, 1.0], true, null, 0.08);
         glow.emit(new THREE.Vector3(e.f.x, 1.0, -e.f.y), new THREE.Vector3(), 0.22, 0.35, 1.2, [0.6, 2.0, 1.0, 1]);
-      } else if (e.type === "dash") puff([e.f.x, e.f.y, 0], 3, 0.45);
+      } else if (e.type === "wall") {
+        // a body slammed into a wall: dust off the wall, a white jolt where it hit
+        puff([e.f.x, e.f.y, 0.6], 10, 0.9);
+        hitfx?.dust(new THREE.Vector3(e.f.x, 0.8, -e.f.y));
+        burst(e.at, e.dir, "heavy", PALETTE.plain, 1.1);
+      } else if (e.type === "smash") puff([e.b.x, e.b.y, 0.2], 8, 0.7);
+      else if (e.type === "dash") puff([e.f.x, e.f.y, 0], 3, 0.45);
       else if (e.type === "dizzy") rings.spawn(new THREE.Vector3(e.f.x, 2.0, -e.f.y), 0.2, 0.6, 0.6, [2.2, 2.0, 0.6], true, null, 0.12);
       void sim;
     },

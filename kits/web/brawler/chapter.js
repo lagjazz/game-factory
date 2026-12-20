@@ -4,6 +4,7 @@
 // and the foes follow. Pure; sim.js calls these with itself. sim.wave is the group ahead (the one being fought, during
 // a fight); sim.phase "explore" | "encounter".
 import { clampWalk, routeTarget, postsOf } from "./level.js";
+import { beginScene } from "./scenes.js";
 
 const CLEAR_WAIT = 60; // frames after the last foe falls before the walk goes on
 const BOSS_INTRO = 90; // frames the world holds while a boss's name comes up
@@ -56,8 +57,12 @@ export function startEncounter(sim, i) {
   if (sim.posted !== i) postGroup(sim);
   for (const f of groupOf(sim, i)) f.memory.asleep = false;
   sim.phase = "encounter";
-  if (enc.boss) ((sim.state = "intro"), (sim.stateT = BOSS_INTRO));
-  sim.events.push({ type: "wave", wave: i, name: enc.name, boss: enc.boss ? sim.game.fighters[enc.boss] : null, encounter: true, frame: sim.frame });
+  // the group's scene first (its words), then its name comes up
+  const comes = () => {
+    if (enc.boss) ((sim.state = "intro"), (sim.stateT = BOSS_INTRO));
+    sim.events.push({ type: "wave", wave: i, name: enc.name, boss: enc.boss ? sim.game.fighters[enc.boss] : null, encounter: true, frame: sim.frame });
+  };
+  if (!beginScene(sim, `meet:${i}`, comes)) comes();
 }
 
 /** The chapter's turn of play, once a frame while fighting (the hero still standing). */
@@ -80,16 +85,20 @@ export function chapterFlow(sim) {
   sim.fighters = sim.fighters.filter((f) => f.team === "player");
   p.hp = Math.min(p.hpMax, p.hp + Math.round(p.hpMax * (sim.level.recover ?? 0.15)));
   sim.events.push({ type: "cleared", wave: sim.wave, name: enc.name, frame: sim.frame });
+  const done = sim.wave;
   sim.wave++;
-  if (sim.wave >= sim.level.encounters.length) {
-    sim.state = "won";
-    sim.setState(p, "win", "win");
-    sim.events.push({ type: "won", frame: sim.frame });
-  } else if (enc.boon) {
-    sim.state = "boon";
-    sim.choices = sim.offer();
-    sim.events.push({ type: "boons", choices: sim.choices, frame: sim.frame });
-  }
+  const next = () => {
+    if (sim.wave >= sim.level.encounters.length) {
+      sim.state = "won";
+      sim.setState(p, "win", "win");
+      sim.events.push({ type: "won", frame: sim.frame });
+    } else if (enc.boon) {
+      sim.state = "boon";
+      sim.choices = sim.offer();
+      sim.events.push({ type: "boons", choices: sim.choices, frame: sim.frame });
+    }
+  };
+  if (!beginScene(sim, `after:${done}`, next)) next();
 }
 
 /** The computer hero between fights: on along the route to the next encounter, running. */

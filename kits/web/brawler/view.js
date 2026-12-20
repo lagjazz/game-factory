@@ -14,6 +14,8 @@ import { buildStreet } from "./street.js";
 import { drawnAt } from "./tween.js";
 import { groundOf } from "./level.js";
 import { chunkKey } from "./lamps.js";
+import { makeBuns, makeDebris } from "./debris.js";
+import { makeIronbrella } from "./ironbrella.js";
 
 const CHUNK = 56; // metres a side of a chapter's prop squares, counted from the ground's south-west corner
 
@@ -237,7 +239,7 @@ function cutOut(map) {
 }
 
 /** Props from the arena list, one instanced mesh per part, so six lamps are one draw call each part. */
-async function propsOf(arena, scene, look) {
+async function propsOf(arena, scene, look, breaks = new Map()) {
   // one batch per model and look: a sign that glows pink and the same sign glowing cyan are two batches; in a chapter
   // also one per square of ground, so the squares out of view are skipped
   const byGlb = new Map();
@@ -249,6 +251,7 @@ async function propsOf(arena, scene, look) {
     byGlb.get(key).push(p);
   }
   const reach = arena.radius ?? Math.hypot(...(arena.yard ?? [20, 20])) / 2;
+  const index = new Map(arena.props.map((p, i) => [p, i]));
   await Promise.all([...byGlb].map(async ([key, rows]) => {
     const file = key.split("|")[0];
     const { glow, glow_power: power, cast } = rows[0];
@@ -271,7 +274,14 @@ async function propsOf(arena, scene, look) {
           new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(p.yaw ?? 0)),
           new THREE.Vector3().setScalar(p.scale ?? 1));
         mesh.setMatrixAt(i, m.copy(at).multiply(o.matrixWorld));
+        // a prop that breaks: every part of it, to shake and to hide (breakables.js)
+        if (p.break) {
+          const k = index.get(p);
+          if (!breaks.has(k)) breaks.set(k, { parts: [], color: p.break.color ?? 0x8a6a45, at: p.at });
+          breaks.get(k).parts.push({ mesh, i, m: m.clone() });
+        }
       });
+      if (rows.some((p) => p.break)) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       const far = !arena.chapter && rows.every((p) => Math.hypot(p.at[0], p.at[1]) > reach + 20);
       mesh.castShadow = cast !== false && !far && !(mat.alphaTest > 0);
       mesh.receiveShadow = true;
@@ -395,7 +405,19 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     clouds = cloudsOf(arena, scene);
   }
   say("Props");
-  await Promise.all([propsOf(arena, scene, look), staticOf(arena, scene, look)]);
+  const breaks = new Map(); // prop index -> its instances (propsOf)
+  await Promise.all([propsOf(arena, scene, look, breaks), staticOf(arena, scene, look)]);
+  const debris = makeDebris(scene);
+  const buns = makeBuns(scene);
+  const brella = makeIronbrella(scene, debris); // the iron-umbrella boss's umbrella and falling signs
+  const shaking = new Map(); // prop index -> seconds left
+  const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
+  const showProp = (k, matrix) => {
+    for (const part of breaks.get(k)?.parts ?? []) {
+      part.mesh.setMatrixAt(part.i, matrix ? matrix(part) : part.m);
+      part.mesh.instanceMatrix.needsUpdate = true;
+    }
+  };
   say("Fighters");
   const files = {};
   await Promise.all(Object.values(chars).map(async (c) => (files[c.name] = await gltf.loadAsync(`./assets/chars/${c.glb}`))));
@@ -428,6 +450,9 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   let distance = cam.distance;
   let pitch = THREE.MathUtils.degToRad(cam.pitch);
   let trauma = 0;
+  const IMPACT = 0.05; // seconds of an impact frame: three at 60 Hz
+  let impactUntil = -1;
+  let impactOn = false;
   // the camera is knocked along the blow and springs back: the blow's way reads on screen, not just a rattle
   const kick = new THREE.Vector3();
   const kickVel = new THREE.Vector3();
@@ -466,6 +491,16 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     },
     event(ev, s) {
       vfx.event(ev, s);
+      if (ev.type === "prop_hit") {
+        shaking.set(ev.b.prop, 0.3);
+        debris.burst(ev.at, ev.dir ?? 0, breaks.get(ev.b.prop)?.color, 3, 0.6);
+      }
+      if (ev.type === "smash") {
+        shaking.delete(ev.b.prop);
+        showProp(ev.b.prop, () => HIDDEN);
+        debris.burst([ev.b.x, ev.b.y, ev.b.h], ev.dir ?? 0, breaks.get(ev.b.prop)?.color, 22, 1);
+        if (!reduced) trauma = Math.min(1, trauma + 0.35);
+      }
       if (ev.type === "hit" && !reduced) {
         // the struck body squashes along the blow and springs back (the spec's 弹性挤压形变)
         const amount = { light: 0.05, medium: 0.08, heavy: 0.12, crit_finisher: 0.16 }[ev.tier] ?? 0.05;
@@ -479,13 +514,34 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
           fovKick += t.fov * (ev.type === "block" ? 0.3 : 1);
           const push = (KICK[ev.tier] ?? KICK.light) * scale * (ev.counter || ev.punish ? 1.3 : 1);
           kickVel.add(new THREE.Vector3(Math.cos(ev.dir ?? 0), 0, -Math.sin(ev.dir ?? 0)).multiplyScalar(push * 26));
+          // a body struck in the air: the picture jolts up and down, as the blow juggles it (the juice spec)
+          if (ev.type === "hit" && (ev.o.z > 0.3 || ev.o.state === "launched")) kickVel.y += push * 34;
         }
         if (ev.ko && ev.o.def.boss) close = { f: ev.o, until: time + 1.6, d: 7 };
       }
       if (ev.type === "super") close = { f: ev.f, until: time + 0.75, d: 6.5 };
+      // a cutscene: the camera leans in on whoever speaks, and stays out for the narrator
+      if (ev.type === "line") close = ev.f ? { f: ev.f, until: Infinity, d: 6.2 } : null;
+      if (ev.type === "scene_end") close = null;
+      if (ev.type === "hazard_warn") brella.warn(ev);
+      if (ev.type === "hazard_fall") {
+        brella.land(ev);
+        if (!reduced) trauma = Math.min(1, trauma + 0.5);
+      }
+      if (ev.type === "phase" && ev.f.def.boss) close = { f: ev.f, until: time + 1.2, d: 6.5 };
       if (ev.type === "ko" && !reduced) trauma = Math.min(1, trauma + 0.6);
+      if (ev.type === "wall" && !reduced) {
+        trauma = Math.min(1, trauma + 0.45);
+        kickVel.add(new THREE.Vector3(Math.cos(ev.dir), 0, -Math.sin(ev.dir)).multiplyScalar(-3));
+      }
+      // the impact frame: a finisher or a KO blow flips the picture to its negative for a moment (anime, SF6)
+      if (ev.type === "hit" && !reduced && (ev.ko || ev.tier === "crit_finisher")) impactUntil = time + IMPACT;
     },
     reset(s) {
+      for (const k of breaks.keys()) showProp(k); // a new fight: every crate whole again
+      shaking.clear();
+      debris.reset();
+      brella.reset();
       for (const b of bodies.values()) b.remove();
       bodies = new Map();
       vfx.reset();
@@ -494,6 +550,23 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     draw(dt, tween = 1) {
       time += dt;
       const s = current;
+      debris.update(dt);
+      buns.draw(s.items ?? [], time);
+      for (const [k, left] of shaking) {
+        const t = left - dt;
+        if (t <= 0) {
+          shaking.delete(k);
+          showProp(k);
+          continue;
+        }
+        shaking.set(k, t);
+        // a struck crate jolts and settles: a small tilt about its foot, dying away
+        const tilt = Math.sin(t * 60) * 0.08 * (t / 0.3);
+        const at = breaks.get(k).at;
+        const pivot = new THREE.Matrix4().makeTranslation(at[0], at[2] ?? 0, -at[1]);
+        const turn = pivot.clone().multiply(new THREE.Matrix4().makeRotationZ(tilt)).multiply(pivot.clone().invert());
+        showProp(k, (part) => turn.clone().multiply(part.m));
+      }
       for (const f of s.fighters) {
         let b = bodies.get(f.id);
         if (!b) bodies.set(f.id, (b = trimShadows(makeBody(files[f.char.name], f, scene))));
@@ -517,6 +590,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         b.remove();
         bodies.delete(id);
       }
+      brella.draw(dt, s, bodies, s.frame);
       vfx.update(dt, s);
       clouds(time, focus);
       this.aim(dt, s, tween);
@@ -569,6 +643,11 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       pitch += (wantPitch - pitch) * k;
       // from the south, looking north at the temple
       camera.position.set(focus.x, focus.y + Math.sin(pitch) * distance, focus.z + Math.cos(pitch) * distance);
+      const impact = time < impactUntil;
+      if (impact !== impactOn) {
+        impactOn = impact;
+        renderer.domElement.style.filter = impact ? "invert(1) contrast(1.6) saturate(0)" : "";
+      }
       // trauma shake: squared, so small knocks barely move it and big ones rattle
       trauma = Math.max(0, trauma - dt * 1.6);
       const amp = trauma * trauma;

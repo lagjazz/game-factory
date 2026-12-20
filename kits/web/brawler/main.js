@@ -21,6 +21,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   const bot = query.has("bot");
   let demo = null; // ?demo=1: set once the fight starts
   let speed = 1; // index into SPEEDS
+  const scenes = !query.has("noscenes"); // the gate's hands test the controls, not the story
   const reduced = query.has("reduced") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   let seed = Number(query.get("seed") ?? 1);
   loading.say("Fighters' moves");
@@ -30,7 +31,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     if (!r.ok) throw new Error(`chars/${n}.json: ${r.status}`);
     return [n, await r.json()];
   })));
-  let sim = new BrawlSim(game, chars, seed, { autoplay: bot });
+  let sim = new BrawlSim(game, chars, seed, { autoplay: bot, scenes });
   const stage = document.getElementById("stage");
   const view = await createView(stage, game, chars, sim, loading.say, { reduced });
   const hud = new Hud(document.getElementById("hud"), game);
@@ -82,7 +83,24 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       if (e.shot) say("blast", 0.5, e.at, 0.05);
       if (e.ko && e.o.team === "enemy" && (e.o.def.boss || sim.foes(p).length === 0)) slow = reduced ? 0 : 1.2;
     }
-    if (e.type === "block") say("block", 0.75, e.at);
+    if (e.type === "block") {
+      say(e.shield ? "knock" : "block", e.shield ? 0.95 : 0.75, e.at, 0.05, e.shield ? 0.75 : 1); // a blow on the iron umbrella: a low dull clang
+      if (e.broke) say("heavy", 0.8, e.at, 0.05, 0.7);
+    }
+    if (e.type === "hazard_warn") say("warn", 0.6, [e.at[0], e.at[1], 3], 0.1);
+    if (e.type === "hazard_fall") {
+      say("smash", 1, e.at, 0.05, 0.85);
+      say("fall", 0.8, e.at, 0.05);
+      if (!bot && Math.hypot(p.x - e.at[0], p.y - e.at[1]) < 4) rumble(0.5, 160);
+    }
+    if (e.type === "smash") say("smash", 0.9, e.at, 0.05);
+    if (e.type === "wall") {
+      say("heavy", 0.9, e.at, 0.05, 0.8);
+      say("fall", 0.7, e.at, 0.05);
+      if (!bot && (e.f === p || e.f.sentBy === p)) rumble(0.6, 140);
+    }
+    if (e.type === "prop_hit") say("knock", 0.7, e.at, 0.05);
+    if (e.type === "eat") say("click", 0.6, null, 0.2, 0.7);
     if (e.type === "warn") say("warn", 0.9, [e.f.x, e.f.y, 1.6], 0.2); // a foe about to rush shouts first
     if (e.type === "startup") {
       if ((e.move.kind === "special" || e.move.kind === "follow") && Math.random() < 0.6) say("shout", 0.6, [e.f.x, e.f.y, 1.6], 0.4);
@@ -129,7 +147,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       supers: s.supers, throws: s.throws, used: { ...s.used }, boons: [...sim.taken] });
     await new Promise((r) => setTimeout(r, bot ? 600 : 2200));
     if (bot) {
-      sim = gf.sim = new BrawlSim(game, chars, ++seed, { autoplay: true });
+      sim = gf.sim = new BrawlSim(game, chars, ++seed, { autoplay: true, scenes });
       view.reset(sim);
       sim.start();
       return;
@@ -137,7 +155,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     const lines = `Trials cleared ${s.cleared} / ${fightsOf(game).length} · Longest combo ${s.maxCombo} · Supers ${s.supers} · Throws ${s.throws}`;
     if (result === "won") {
       await hud.screen(`<h2>Trial complete</h2><p class="stats">${lines}<br>Boons: ${sim.taken.map((id) => game.boons.find((b) => b.id === id)?.name).join(" · ") || "none"}</p><p class="go">Click or Ⓐ to fight again</p>`);
-      sim = gf.sim = new BrawlSim(game, chars, ++seed, { autoplay: false });
+      sim = gf.sim = new BrawlSim(game, chars, ++seed, { autoplay: false, scenes });
       view.reset(sim);
       sim.start();
     } else {

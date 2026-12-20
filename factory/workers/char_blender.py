@@ -19,6 +19,7 @@ import torso as torsos  # noqa: E402  (plain numpy, tested in tests/test_torso.p
 import timing  # noqa: E402  (plain Python, tested in tests/test_timing.py)
 import fist as fists  # noqa: E402  (plain numpy, tested in tests/test_fist.py)
 import feet  # noqa: E402  (plain numpy, tested in tests/test_feet.py)
+import twists  # noqa: E402  (plain numpy, tested in tests/test_twists.py)
 OUT = JOB["out"]
 FPS = 30
 IN_PLACE = {"idle", "walk", "run", "jump"}
@@ -56,6 +57,7 @@ def load_character():
             m.vertex_groups.get(bone_named(arm, "Hips")).add(loose, 1.0, "REPLACE")
     hand_tails(arm)
     forearm_twists(arm, meshes)
+    limb_twists(arm, meshes)
     solid_skins(meshes)
     faces = sum(len(m.data.polygons) for m in meshes)
     for m in meshes:
@@ -174,6 +176,56 @@ def forearm_twists(arm, meshes):
                     gt.add([v.index], w * t[v.index], "REPLACE")
     for pb in arm.pose.bones:
         pb.rotation_mode = "QUATERNION"
+
+
+def limb_twists(arm, meshes):
+    """A twist bone at the root of each upper arm and thigh (twists.py) that owns the skin at the shoulder or hip and
+    none at the elbow or knee; turn_back keys it to undo half the limb's roll. A rig that has them already is left."""
+    if any("twist" in key(b.name) and ("upperarm" in key(b.name) or "thigh" in key(b.name)) for b in arm.data.bones):
+        return
+    found = []
+    for side in ("Left", "Right"):
+        for limb, (after, name) in twists.LIMBS.items():
+            try:
+                found.append((bone_named(arm, side + limb), bone_named(arm, side + after), side + name))
+            except StopIteration:
+                continue
+    if not found:
+        return
+    bpy.context.view_layer.objects.active = arm
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm.data.edit_bones
+    spans = {}
+    for limb, after, name in found:
+        f, end = eb[limb], eb[after].head
+        t = eb.new(name)
+        t.head, t.tail, t.roll, t.parent, t.use_deform = f.head.copy(), f.head.lerp(f.tail, 0.5), f.roll, f, True
+        spans[limb] = (t.name, arm.matrix_world @ f.head, arm.matrix_world @ end)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for m in meshes:
+        co = np.array([tuple(m.matrix_world @ v.co) for v in m.data.vertices])
+        for limb, (tw, a, b) in spans.items():
+            g = m.vertex_groups.get(limb)
+            if g is None:
+                continue
+            a, b = np.array(a), np.array(b)
+            t = (co - a) @ (b - a) / max(float((b - a) @ (b - a)), 1e-9)
+            gt = m.vertex_groups.get(tw) or m.vertex_groups.new(name=tw)
+            for v in m.data.vertices:
+                w = next((x.weight for x in v.groups if x.group == g.index), 0.0)
+                if w > 0:
+                    s = twists.share(t[v.index])
+                    g.add([v.index], w * (1 - s), "REPLACE")
+                    gt.add([v.index], w * s, "REPLACE")
+    for pb in arm.pose.bones:
+        pb.rotation_mode = "QUATERNION"
+
+
+def turn_back(arm, poses):
+    """Each upper-arm and thigh twist bone keyed to turn back half its limb's roll (twists.counter)."""
+    pairs = [(b.parent.name, b.name) for b in arm.data.bones
+             if b.parent and "twist" in key(b.name) and ("upperarm" in key(b.name) or "thigh" in key(b.name))]
+    return [(o, {**q, **{tw: Quaternion(twists.counter(tuple(q[limb]))) for limb, tw in pairs if limb in q}}) for o, q in poses]
 
 
 def key(name):
@@ -599,7 +651,8 @@ def fist_pose(arm):
     out = {}
     for side in ("Left", "Right"):
         try:
-            hand, mid, thumb = (arm.data.bones[bone_named(arm, side + n)] for n in ("Hand", "HandMiddle1", "HandThumb1"))
+            # a list, not a generator: a StopIteration inside a generator turns into a RuntimeError (a rig without fingers)
+            hand, mid, thumb = [arm.data.bones[bone_named(arm, side + n)] for n in ("Hand", "HandMiddle1", "HandThumb1")]
         except StopIteration:
             continue
         normal = fists.palm_normal(hand.head_local, mid.head_local, thumb.head_local, side == "Right")
@@ -753,6 +806,7 @@ def process(arm, meshes):
                 sub = torso_turn(arm, sub, win, spec["torso"].get("twist", 0), spec["torso"].get("lean", 0))
             if fist:  # after the blows are found: a foot off the floor keeps the shape of its shoe
                 sub = relax_feet(arm, sub)
+            sub = turn_back(arm, sub)  # last of the turns: the skin at shoulders and hips takes half each limb's roll
             if spec.get("timing") and fist and win and not isinstance(win[0], list):
                 sub, win = retime(arm, sub, win, spec, speed)
                 rate = 1.0  # the timing is in real frames: no further speed-up

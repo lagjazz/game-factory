@@ -51,6 +51,8 @@ SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what
     "warn": "war_shout",  # a foe about to rush shouts before it goes (ai.js RUSH_WARN)
     "pain": "war_pain",
     "click": "ui_click",
+    "smash": "prop_smash",  # a crate bursting (fight_sfx.smashes): a dark wooden thud, then its pieces
+    "knock": "prop_knock",  # a blow that only shakes it
 }
 HIT_FX: dict[str, str] = {  # anime hit sparks (kits/web/brawler/hitfx.js), white on alpha, tinted at run time
     # the main sparks, coloured as drawn (Eric VFX Studio): flipbooks of a gold blow, a blue one (blocks), a star
@@ -265,6 +267,12 @@ def _check_fighters(game: dict[str, Any]) -> None:
         for key in FIGHTER_NUMBERS:
             if not _positive(f.get(key)):
                 raise BrawlerSpecError(f"fighters.{name}.{key} must be above 0")
+        if "size" in f and not (_num(f["size"]) and 0.8 <= f["size"] <= 1.2):
+            raise BrawlerSpecError(f"fighters.{name}.size must be a number from 0.8 to 1.2 (the model's height times it)")
+        if "shield" in f:
+            _check_ranges(f"fighters.{name}.shield", f["shield"], SHIELD_KEYS)
+        if "phases" in f:
+            _check_phases(f"fighters.{name}.phases", f["phases"])
         if "palette" in f and f["palette"] not in PALETTES:
             raise BrawlerSpecError(f"fighters.{name}.palette must be one of {', '.join(PALETTES)}")
         _check_combos(name, f.get("combos", []), sets.get(f["moves"], {}))
@@ -355,6 +363,24 @@ def _check_arena(arena: Any, chapter: bool = False) -> None:
             raise BrawlerSpecError(f"arena.props[{i}] needs model and at [x, y, z]")
         if "glow" in p and not HEX.match(str(p["glow"])):
             raise BrawlerSpecError(f"arena.props[{i}].glow must be a colour like #ff2bd6 (it lights the model's own colours)")
+        if "break" in p:
+            _check_break(f"arena.props[{i}].break", p["break"])
+
+
+BREAK_KEYS = {"hp": (1, 1000), "r": (0.1, 2.0), "h": (0.1, 3.0)}
+
+
+def _check_break(where: str, b: Any) -> None:
+    """A prop the fighters can smash (kits/web/brawler/breakables.js)."""
+    if not isinstance(b, dict) or set(b) - {*BREAK_KEYS, "drop", "color"}:
+        raise BrawlerSpecError(f"{where}: an object of hp, r (metres round), h (metres high), drop (\"bun\") and color")
+    for k, (lo, hi) in BREAK_KEYS.items():
+        if k in b and not (_num(b[k]) and lo <= b[k] <= hi):
+            raise BrawlerSpecError(f"{where}.{k} must be a number from {lo} to {hi}")
+    if b.get("drop") not in (None, "bun"):
+        raise BrawlerSpecError(f"{where}.drop may only be \"bun\" (a bun that heals the hero)")
+    if "color" in b and not HEX.match(str(b["color"])):
+        raise BrawlerSpecError(f"{where}.color must be a colour like #8a6a45 (its splinters)")
 
 
 def _check_waves(game: dict[str, Any]) -> None:
@@ -438,6 +464,62 @@ def _check_level(game: dict[str, Any]) -> None:
     recover = level.get("recover", 0.15)
     if not _num(recover) or not 0 <= recover <= 1:
         raise BrawlerSpecError("level.recover (share of health back after a fight) must be 0 to 1")
+    if "scenes" in level:
+        _check_scenes(game, level["scenes"], len(encs))
+
+
+SHIELD_KEYS = {"arc": (30, 270), "breaks": (1, 20), "rest": (10, 600)}  # kits/web/brawler/umbrella.js
+HAZARD_KEYS = {"every": (30, 1200), "warn": (15, 300), "r": (0.3, 3), "damage": (1, 500)}
+
+
+def _check_ranges(where: str, value: Any, keys: dict[str, tuple[float, float]]) -> None:
+    """An object of exactly these keys, each a number in its range."""
+    if not isinstance(value, dict) or set(value) != set(keys):
+        raise BrawlerSpecError(f"{where} is an object of {', '.join(keys)}")
+    for k, (lo, hi) in keys.items():
+        if not (_num(value[k]) and lo <= value[k] <= hi):
+            raise BrawlerSpecError(f"{where}.{k} must be a number from {lo} to {hi}")
+
+
+def _check_phases(where: str, phases: Any) -> None:
+    """[{below, hazard?}], highest share first: a boss's later phases as his health runs down."""
+    if not isinstance(phases, list) or not phases:
+        raise BrawlerSpecError(f"{where} lists the phases: [{{below, hazard}}], highest share of health first")
+    last = 1.0
+    for i, p in enumerate(phases):
+        if not isinstance(p, dict) or set(p) - {"below", "hazard"} or not (_num(p.get("below")) and 0 < p["below"] < last):
+            raise BrawlerSpecError(f"{where}[{i}]: below (a share of health under 1, falling phase by phase) and hazard")
+        last = p["below"]
+        if "hazard" in p:
+            _check_ranges(f"{where}[{i}].hazard", p["hazard"], HAZARD_KEYS)
+
+
+SCENE_AT = re.compile(r"^(start|(meet|after):(\d+))$")
+
+
+def _check_scenes(game: dict[str, Any], scenes: Any, groups: int) -> None:
+    """Cutscenes (kits/web/brawler/scenes.js): {moment: [{who, say, as?}]}."""
+    if not isinstance(scenes, dict):
+        raise BrawlerSpecError("level.scenes is an object: moment (start, meet:N, after:N) -> lines")
+    for at, lines in scenes.items():
+        m = SCENE_AT.match(at)
+        if not m or (m.group(3) is not None and int(m.group(3)) >= groups):
+            raise BrawlerSpecError(f"level.scenes.{at}: a moment is start, meet:N or after:N with N a group (0 to {groups - 1})")
+        if not isinstance(lines, list) or not lines:
+            raise BrawlerSpecError(f"level.scenes.{at} must list one line or more")
+        for i, line in enumerate(lines):
+            where = f"level.scenes.{at}[{i}]"
+            if not isinstance(line, dict):
+                raise BrawlerSpecError(f"{where}: an object of who, say and as (the name shown)")
+            extra = sorted(set(line) - {"who", "say", "as"})
+            if extra:
+                raise BrawlerSpecError(f"{where}: unknown {', '.join(extra)} (a line has who, say and as)")
+            if "as" in line and (not isinstance(line["as"], str) or not line["as"].strip()):
+                raise BrawlerSpecError(f"{where}.as: the name shown, not empty")
+            if line.get("who") != "narrator" and line.get("who") not in game["fighters"]:
+                raise BrawlerSpecError(f"{where}.who {line.get('who')!r}: \"narrator\" or a fighter")
+            if not isinstance(line.get("say"), str) or not line["say"].strip():
+                raise BrawlerSpecError(f"{where}.say: the words, not empty")
 
 
 def validate(game: dict[str, Any]) -> None:
@@ -524,7 +606,7 @@ def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]
         src = _source(p["model"], project)
         if not src.is_file():
             raise BrawlerSpecError(f"arena.props[{i}].model: no such file {p['model']}")
-        if p.get("cast") is False and "glow" not in p and "level" not in game:  # a chapter keeps copies (view.js chunks)
+        if p.get("cast") is False and "glow" not in p and "break" not in p and "level" not in game:  # a chapter keeps copies (view.js chunks)
             still.append({"model": src, "at": p["at"], "yaw": p.get("yaw", 0), "scale": p.get("scale", 1.0)})
             continue
         dst, stamp = out / src.name, out / f".{src.stem}.from"
@@ -533,7 +615,7 @@ def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]
             _web_glb(src, dst)
             stamp.write_text(want, encoding="utf-8")
         row = {"glb": dst.name, "at": p["at"], "yaw": p.get("yaw", 0), "scale": p.get("scale", 1.0)}
-        props.append({**row, **{k: p[k] for k in ("glow", "glow_power", "cast") if k in p}})
+        props.append({**row, **{k: p[k] for k in ("glow", "glow_power", "cast", "break") if k in p}})
     static = None
     if still:
         dst, stamp = out / "arena_static.glb", out / ".arena_static.from"

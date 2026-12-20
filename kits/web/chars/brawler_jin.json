@@ -154,7 +154,11 @@
     },
     "jump_kick": {
       "fbx": "lib:anims/mixamo_fight/flying_kick.fbx",
-      "attack": true
+      "attack": true,
+      "flying": true,
+      "level": true,
+      "trim": [0.28, 0.62],
+      "limb": "lfoot"
     },
     "jump_punch": {
       "fbx": "lib:anims/fighting_animset_pro/KB_JumpPunch.fbx",

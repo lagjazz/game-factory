@@ -11,6 +11,10 @@ import {
 import { decide, started } from "./ai.js";
 import { chapterFlow, enterSection } from "./chapter.js";
 import { walkOf } from "./level.js";
+import { beginScene, sceneStep } from "./scenes.js";
+import { BUMP, WALL, flying, splat, struckBy } from "./bump.js";
+import { breakablesOf, bumpInto, damage, dropOf, eat, pushOut, struck, underFoot } from "./breakables.js";
+import { SIGN, covers, falls, hazardFor, phaseOf, soak, tick } from "./umbrella.js";
 import { COUNTER_STUN, EX, JUMP_IN, PUNISH_STUN, RUSH, THEN_AFTER, canRush, exOf, lateEx, startRush } from "./combo.js";
 
 const RECOVER = 0.35; // share of health back between trials (game.json "recover")
@@ -72,6 +76,9 @@ export class BrawlSim {
     this.radius = reachOfArena(this.shape);
     this.state = "title";
     this.wave = 0;
+    this.props = breakablesOf(game.arena);
+    this.hazards = []; // signs a boss called down, not yet landed (umbrella.js) // crates and stools that break (breakables.js)
+    this.items = []; // what broken props left: buns
   }
 
   // ---------- flow ----------
@@ -81,6 +88,7 @@ export class BrawlSim {
     this.player = this.spawn(this.game.player, "player", px, py);
     this.player.meter = this.mods.start_meter;
     this.beginWave(0);
+    if (this.level) beginScene(this, "start");
   }
 
   beginWave(i) {
@@ -138,7 +146,7 @@ export class BrawlSim {
     const moves = this.game.movesets[def.moves];
     const f = {
       id: this.nextId++, key, def, char, team, name: def.name, moves, list: ordered(moves),
-      height: char.height, scale: 1, x, y, z: 0, vx: 0, vy: 0, vz: 0, px: 0, py: 0, yaw: Math.atan2(-y, -x),
+      height: char.height * (def.size ?? 1), scale: def.size ?? 1, x, y, z: 0, vx: 0, vy: 0, vz: 0, px: 0, py: 0, yaw: Math.atan2(-y, -x),
       hp: def.hp, hpMax: def.hp, meter: 0, stun: 0, stunIdle: 0, state: "idle", st: 0, clip: "idle", t: 0,
       move: null, moveKey: null, mt: 0, row: null, hitDone: [], connected: false, blocked: false, lastContact: 0,
       hitstop: 0, stunFrames: 0, juggle: 0, comboHits: 0, comboDamage: 0, onGround: true, crouch: false, guarding: false,
@@ -311,6 +319,13 @@ export class BrawlSim {
       this.freeze--;
       return;
     }
+    if (this.state === "scene") {
+      // a cutscene: everyone stands and breathes, nobody acts (scenes.js)
+      sceneStep(this, controls, !!this.opts.autoplay);
+      for (const f of this.fighters) if (f.hitstop <= 0) this.update(f, {});
+      this.separate();
+      return;
+    }
     if (this.state === "intro" && --this.stateT <= 0) this.state = "fight";
     const fighting = this.state === "fight";
     const human = !this.opts.autoplay;
@@ -328,8 +343,10 @@ export class BrawlSim {
     if (fighting) {
       for (const f of this.fighters) if (f.state === "attack" && f.hitstop === 0) this.strike(f);
       this.moveShots();
+      this.bosses();
     }
     this.separate();
+    this.propsAndItems();
     this.flow();
   }
 
@@ -631,10 +648,102 @@ export class BrawlSim {
         if (o.state === "knockdown" || (o.state === "launched" && o.juggle >= JUGGLES)) continue;
         if (!this.touches(p, o, move.strike_r ?? STRIKE_R[blow.limb] ?? 0.18)) continue;
         f.hitDone[i].add(o.id);
-        if (this.blocks(o, f, move)) this.block(f, o, move, p);
+        const guard = this.blocks(o, f, move);
+        if (guard) this.block(f, o, move, p, false, guard === "shield");
         else this.hit(f, o, move, p, i);
       }
+      for (const b of struck(this.props, p, move.strike_r ?? STRIKE_R[blow.limb] ?? 0.18)) {
+        if (f.hitDone[i].has(`prop${b.prop}`)) continue;
+        f.hitDone[i].add(`prop${b.prop}`);
+        f.hitstop = Math.max(f.hitstop, 3); // the fist meets wood
+        this.breakProp(b, move.damage ?? 10, p, f.yaw, move.tier);
+      }
     });
+  }
+
+  /** Umbrellas come back up; a boss crossing into a phase says so; signs he calls down are warned, then land. */
+  bosses() {
+    for (const f of this.fighters) {
+      if (f.def.shield) tick(f);
+      if (!f.def.phases || f.state === "ko") continue;
+      const k = phaseOf(f);
+      if (k > (f.phase ?? 0)) {
+        f.phase = k;
+        this.events.push({ type: "phase", f, phase: k, frame: this.frame });
+      }
+      const h = hazardFor(f, this.player?.state === "ko" ? null : this.player, this.frame, this.rand);
+      if (h) {
+        f.lastHazard = this.frame;
+        this.hazards.push(h);
+        this.events.push({ type: "hazard_warn", at: h.at, r: h.r, fall: h.fall, f, frame: this.frame });
+      }
+    }
+    if (!this.hazards.length) return;
+    const due = this.hazards.filter((h) => h.fall <= this.frame);
+    this.hazards = this.hazards.filter((h) => h.fall > this.frame);
+    for (const h of due) {
+      const at = [h.at[0], h.at[1], 0.5];
+      this.events.push({ type: "hazard_fall", at, r: h.r, f: h.by, frame: this.frame });
+      for (const o of falls(h, this.fighters)) {
+        if (this.untouchable(o)) continue;
+        this.hit(h.by, o, { ...SIGN, damage: h.damage }, [o.x, o.y, o.z + 1.2], 0, true);
+      }
+      for (const b of struck(this.props, [h.at[0], h.at[1], 0.3], h.r)) this.breakProp(b, b.hp, at, 0, "heavy");
+    }
+  }
+
+  /** A prop takes a blow: it shakes, or bursts and leaves what it held. */
+  breakProp(b, amount, at, dir, tier = "heavy") {
+    const broke = damage(b, amount);
+    this.events.push({ type: broke ? "smash" : "prop_hit", b, at, dir, tier, frame: this.frame });
+    const item = broke ? dropOf(b) : null;
+    if (item) this.items.push(item);
+  }
+
+  /** A flying body slammed into the edge of the ground: it bounces back off it, hurt and stopped hard. */
+  wallHit(f, was) {
+    f.walled = true;
+    const dmg = Math.max(1, Math.round(WALL.damage * (f === this.player ? 1 - this.mods.armor : 1)));
+    f.hp = Math.max(0, f.hp - dmg);
+    const nx = f.x - was[0];
+    const ny = f.y - was[1];
+    const n = Math.hypot(nx, ny) || 1;
+    for (const [a, b] of [["vx", "vy"], ["px", "py"]]) {
+      const dot = (f[a] * nx + f[b] * ny) / n;
+      if (dot < 0) ((f[a] = (f[a] - 2 * dot * nx / n) * WALL.bounce), (f[b] = (f[b] - 2 * dot * ny / n) * WALL.bounce));
+    }
+    f.hitstop = Math.max(f.hitstop, WALL.stop);
+    f.flash = 0.12;
+    const at = [f.x, f.y, f.z + 1];
+    this.events.push({ type: "wall", f, at, dir: Math.atan2(-ny, -nx), damage: dmg, frame: this.frame });
+    if (f.hp <= 0 && f.state !== "ko") this.ko(f.sentBy, f, BUMP, at, Math.atan2(ny, nx));
+  }
+
+  /** Bodies stay out of unbroken props, a body knocked flying smashes them, the hero eats what lies at his feet. */
+  propsAndItems() {
+    for (const f of this.fighters) {
+      if (!f.sentBy || !flying(f)) continue;
+      for (const o of struckBy(f, this.fighters, BODY_R)) {
+        (f.bowled ??= new Set()).add(o.id);
+        this.hit(f.sentBy, o, BUMP, [o.x, o.y, o.z + 1], 0, true);
+        f.px *= 0.6;
+        f.py *= 0.6;
+        f.vx *= 0.6;
+        f.vy *= 0.6;
+      }
+    }
+    if (!this.props.length && !this.items.length) return;
+    for (const f of this.fighters) {
+      for (const b of bumpInto(this.props, f, BODY_R)) this.breakProp(b, b.hp, [f.x, f.y, Math.min(f.z + 0.5, b.h)], Math.atan2(f.vy + f.py, f.vx + f.px));
+      if (f.state !== "ko") pushOut(this.props, f, BODY_R);
+    }
+    const p = this.player;
+    const item = p && p.state !== "ko" ? underFoot(this.items, p) : null;
+    if (item && p.hp < p.hpMax) {
+      eat(p, item);
+      this.items = this.items.filter((it) => it !== item);
+      this.events.push({ type: "eat", f: p, item, frame: this.frame });
+    }
   }
 
   /** Does a fist or foot at p (radius r) touch o's body? Sideways there is some leniency; above the head there is
@@ -648,7 +757,8 @@ export class BrawlSim {
     return Math.hypot(p[0] - o.x, p[1] - o.y) <= r + HURT_R + LENIENCY;
   }
 
-  blocks(o, att, move) {
+  blocks(o, att, move, from = att) {
+    if (move.kind !== "throw" && move.guard !== "unblockable" && covers(o, from)) return "shield"; // the iron umbrella (umbrella.js)
     if (move.guard === "unblockable" || !o.guarding || !o.onGround) return false;
     if (!(FREE.has(o.state) || o.state === "blockstun")) return false;
     if (Math.abs(wrap(Math.atan2(att.y - o.y, att.x - o.x) - o.yaw)) > 1.75) return false; // from behind
@@ -657,9 +767,10 @@ export class BrawlSim {
     return true;
   }
 
-  block(att, o, move, at, shot = false) {
+  block(att, o, move, at, shot = false, shield = false) {
     const tier = TIERS[move.tier];
-    const chip = Math.round(move.damage * (move.chip ?? 0));
+    const chip = shield ? 0 : Math.round(move.damage * (move.chip ?? 0));
+    const broke = shield && soak(o);
     const armorKeeps = o === this.player && this.mods.armor > 0;
     o.hp = Math.max(armorKeeps ? 1 : 0, o.hp - chip);
     o.state = "blockstun";
@@ -679,7 +790,8 @@ export class BrawlSim {
     o.hitstop = Math.max(2, tier.stop - 2);
     o.meter = Math.min(METER_MAX, o.meter + 6);
     this.stats.blocks++;
-    this.events.push({ type: "block", att, o, tier: move.tier, at, dir, chip, frame: this.frame });
+    if (shield) o.stunFrames = Math.ceil(o.stunFrames / 2); // the umbrella takes it: he hardly gives ground
+    this.events.push({ type: "block", att, o, tier: move.tier, at, dir, chip, shield, broke, frame: this.frame });
     if (o.hp <= 0) this.ko(att, o, move, at, dir);
   }
 
@@ -725,11 +837,14 @@ export class BrawlSim {
     const jumpIn = !shot && !!att.air && o.onGround && o.z < 0.1;
     if (jumpIn) att.jumpHitAt = this.frame;
     o.landedBy = att.id;
+    o.sentBy = att; // a body this blow sends flying is this fighter's weapon (bump.js)
+    o.bowled = null;
+    o.walled = false;
     this.stats.hits += att === this.player ? 1 : 0;
     if (att === this.player) this.stats.maxCombo = Math.max(this.stats.maxCombo, o.comboHits);
     const limb = att.row?.hits?.[blowIndex]?.limb ?? "";
     this.events.push({ type: "hit", att, o, tier: move.tier, damage: dmg, at, dir, counter, punish, target: !!target, combo: o.comboHits, key: att.moveKey,
-      limb, shot, rushed, ex: !!move.isEx, ko: o.hp <= 0, frame: this.frame });
+      limb, shot, rushed, ex: !!move.isEx, ko: o.hp <= 0, bump: !!move.bump, frame: this.frame });
     if (o.hp <= 0) return this.ko(att, o, move, at, dir);
     // a blow with more to come keeps the foe close: another in the move, or the move's follow-up (a super's finisher)
     const more = !shot && att.row && (blowIndex < att.row.hits.length - 1 || (!!move.then && att.moves[move.then]));
@@ -862,7 +977,8 @@ export class BrawlSim {
         if (toCapsule([p.x, p.y, p.z], o.x, o.y, o.z, o.z + this.headAt(o)) > p.size + HURT_R) continue;
         const shot = { ...p.move, damage: p.damage ?? p.move.projectile.damage };
         const at = [p.x, p.y, p.z];
-        if (this.blocks(o, p.owner, shot)) this.block(p.owner, o, shot, at, true);
+        const guard = this.blocks(o, p.owner, shot, { x: p.x - p.vx, y: p.y - p.vy });
+        if (guard) this.block(p.owner, o, shot, at, true, guard === "shield");
         else this.hit(p.owner, o, shot, at, 0, true);
         gone.add(p);
         break;
@@ -895,7 +1011,9 @@ export class BrawlSim {
       }
     }
     for (const f of this.fighters) {
+      const was = [f.x, f.y];
       [f.x, f.y] = clampInto(this.shape, f.x, f.y, 0.4);
+      if (f.sentBy && splat(f, was, [f.x, f.y])) this.wallHit(f, was);
       if (f.state === "ko" && f.z > 0) {
         f.vz -= GRAVITY * STEP;
         f.z = Math.max(0, f.z + f.vz * STEP);

@@ -512,3 +512,98 @@ def test_the_special_button_picks_a_move_by_its_assist():
     g["movesets"]["hero"]["wheel"] = _move("gale_wheel", "214K", "special", assist="5")
     with pytest.raises(wb.BrawlerSpecError, match="same assist"):
         wb.validate(g)
+
+
+def test_a_prop_that_breaks_stays_a_copy_and_keeps_its_break(tmp_path, monkeypatch):
+    """"break" (kits/web/brawler/breakables.js): a crate the fighters can smash is never baked into the still model."""
+    src = tmp_path / "crate.glb"
+    src.write_bytes(b"GLB")
+    monkeypatch.setattr(wb, "_web_glb", lambda a, b: b.write_bytes(a.read_bytes()))
+    monkeypatch.setattr(wb, "_floor_maps", lambda fid: {"maps": {k: str(src) for k in ("diff", "nor", "arm")}, "size_m": 2.0})
+    monkeypatch.setattr(wb, "_texture", lambda s, out, size: "t.webp")
+    monkeypatch.setattr(wb, "_sky", lambda lighting, out: {"hdr": "sky.hdr", "background": "sky.webp"})
+    monkeypatch.setattr(wb, "bake_static", lambda rows, dst: dst.write_bytes(b"BAKED"))
+    g = _street()
+    crate = {"hp": 20, "r": 0.45, "h": 0.9, "drop": "bun", "color": "#8a6a45"}
+    g["arena"]["props"] = [{"model": str(src), "at": [1, 1, 0], "cast": False, "break": crate}]
+    wb.validate(g)
+    arena = wb.pack_arena(g, tmp_path, tmp_path / "out")
+    assert arena["props"][0]["break"] == crate and not arena.get("static")
+
+
+@pytest.mark.parametrize("bad", [{"hp": 0}, {"hp": "x"}, {"r": 5}, {"h": 0}, {"drop": "gold"}, {"color": "brown"}, {"size": 1}, "yes"])
+def test_a_break_entry_is_checked(bad):
+    g = _street()
+    g["arena"]["props"] = [{"model": "crate.glb", "at": [1, 1, 0], "break": bad}]
+    with pytest.raises(wb.BrawlerSpecError, match="break"):
+        wb.validate(g)
+
+
+@pytest.mark.parametrize("size,ok", [(0.9, True), (1.1, True), (0.5, False), (1.5, False), ("big", False)])
+def test_a_fighter_may_be_a_little_smaller_or_bigger(size, ok):
+    """"size": a weak thug a head shorter than the enforcers (kits/web/brawler/sim.js spawn: reach and head scale too)."""
+    g = _game()
+    g["fighters"][next(k for k in g["fighters"] if k != g["player"])]["size"] = size
+    if ok:
+        wb.validate(g)
+    else:
+        with pytest.raises(wb.BrawlerSpecError, match="size"):
+            wb.validate(g)
+
+
+def _scened(scenes):
+    g = _game()
+    del g["waves"]
+    g["level"] = {**_level(), "scenes": scenes}
+    return g
+
+
+def test_a_chapter_may_have_scenes():
+    """level.scenes (kits/web/brawler/scenes.js): lines at the start, as a group comes, after it falls."""
+    hero = _game()["player"]
+    wb.validate(_scened({"start": [{"who": "narrator", "say": "Dawn."}, {"who": hero, "as": "金", "say": "Go."}],
+                         "meet:0": [{"who": hero, "say": "You."}], "after:1": [{"who": "narrator", "say": "End."}]}))
+
+
+@pytest.mark.parametrize("scenes,words", [
+    ({"later": [{"who": "narrator", "say": "x"}]}, "later"),
+    ({"meet:9": [{"who": "narrator", "say": "x"}]}, "meet:9"),
+    ({"start": []}, "start"),
+    ({"start": [{"who": "nobody", "say": "x"}]}, "nobody"),
+    ({"start": [{"who": "narrator", "say": ""}]}, "say"),
+    ({"start": [{"who": "narrator", "say": "x", "voice": 1}]}, "voice"),
+    ([], "scenes"),
+])
+def test_scenes_are_checked(scenes, words):
+    with pytest.raises(wb.BrawlerSpecError, match=words):
+        wb.validate(_scened(scenes))
+
+
+def _foe(g):
+    return g["fighters"][next(k for k in g["fighters"] if k != g["player"])]
+
+
+def test_a_boss_may_hold_an_iron_umbrella_and_have_phases():
+    """"shield" and "phases" (kits/web/brawler/umbrella.js): the iron-umbrella old man of the prologue."""
+    g = _game()
+    _foe(g)["shield"] = {"arc": 140, "breaks": 6, "rest": 120}
+    _foe(g)["phases"] = [{"below": 0.5, "hazard": {"every": 150, "warn": 60, "r": 1.3, "damage": 60}}]
+    wb.validate(g)
+
+
+@pytest.mark.parametrize("key,value,words", [
+    ("shield", {"arc": 400, "breaks": 6, "rest": 120}, "shield.arc"),
+    ("shield", {"arc": 140, "breaks": 0, "rest": 120}, "shield.breaks"),
+    ("shield", {"arc": 140, "breaks": 6, "rest": 120, "spin": 1}, "shield"),
+    ("shield", 1, "shield"),
+    ("phases", [{"below": 1.5}], "phases"),
+    ("phases", [{"below": 0.5, "hazard": {"every": 5, "warn": 60, "r": 1.3, "damage": 60}}], "every"),
+    ("phases", [{"below": 0.5, "hazard": {"every": 150, "warn": 60, "r": 1.3}}], "damage"),
+    ("phases", [{"below": 0.3}, {"below": 0.6}], "phases"),
+    ("phases", {}, "phases"),
+])
+def test_umbrella_and_phases_are_checked(key, value, words):
+    g = _game()
+    _foe(g)[key] = value
+    with pytest.raises(wb.BrawlerSpecError, match=words):
+        wb.validate(g)
