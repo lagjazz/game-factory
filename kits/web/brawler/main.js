@@ -1,6 +1,7 @@
 // Runs a brawler: a top-down fighting trial (kits/web/brawler). Started by core/main.js.
 // ?bot=1 the computer plays the hero (the gate) · ?seed=N the dice · ?reduced=1 no shake or punch, fewer sparks
-// ?wave=N start at trial N · ?skip=1 no title screen · ?demo=1 every move and combo of the hero, slowed (demo.js). Do not edit: change game.json instead.
+// ?wave=N start at trial N · ?skip=1 no title screen · ?demo=1 every move and combo of the hero, slowed (demo.js)
+// ?hero=KEY play that one of game.heroes (heroes.js); the title screen offers the choice too. Do not edit: change game.json instead.
 import { Sound } from "../core/audio.js";
 import { fightsOf } from "./level.js";
 import { BrawlSim } from "./sim.js";
@@ -11,6 +12,7 @@ import { Hud } from "./hud.js";
 import { listen } from "./input.js";
 import { A, LB, LEFT, RB, RIGHT, rumble, watcher } from "./pad.js";
 import { Demo } from "./demo.js";
+import { withHero } from "./heroes.js";
 
 const SPEEDS = [0.05, 0.1, 0.25, 0.5, 1];
 
@@ -24,6 +26,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   const scenes = !query.has("noscenes"); // the gate's hands test the controls, not the story
   const reduced = query.has("reduced") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   let seed = Number(query.get("seed") ?? 1);
+  game = withHero(game, query.get("hero") ?? game.player); // a new game object: the one passed in stays as it was
   loading.say("Fighters' moves");
   const names = [...new Set(Object.values(game.fighters).map((f) => f.char))];
   const chars = Object.fromEntries(await Promise.all(names.map(async (n) => {
@@ -203,8 +206,15 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   await view.warm();
   Object.assign(gf, { sim, view, hud, clock: 0, ready: true });
   loading.done();
-  if (!bot && !query.has("skip") && !query.has("demo")) await hud.title();
-  else hud.root.classList.remove("bw-pre");
+  if (!bot && !query.has("skip") && !query.has("demo")) {
+    const chosen = await hud.title(game.player);
+    if (chosen !== game.player) {
+      game = withHero(game, chosen);
+      hud.setHero(game);
+      sim = gf.sim = new BrawlSim(game, chars, seed, { autoplay: bot, scenes });
+      view.reset(sim);
+    }
+  } else hud.root.classList.remove("bw-pre");
   sound.unlock().catch((e) => gf.errors.push(`sound: ${e}`));
   sim.start();
   const wave = Number(query.get("wave") ?? 1) - 1;

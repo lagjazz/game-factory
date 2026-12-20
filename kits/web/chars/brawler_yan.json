@@ -1,0 +1,162 @@
+{
+  "name": "brawler_yan",
+  "model": "lib:chars/mx_akai.glb",
+  "height": 1.68,
+  "faces": 40000,
+  "hold": "fist",
+  "clips": {
+    "crouch": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_Idle.fbx",
+      "loop": true
+    },
+    "jump": "lib:anims/fighting_animset_pro/KB_Jump_Realistic.fbx",
+    "dodge": "lib:anims/fighting_animset_pro/KB_Dodge_L.fbx",
+    "block": {
+      "fbx": "lib:anims/ue_punch/A_block.fbx",
+      "loop": true
+    },
+    "block_low": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_Block_Loop.fbx",
+      "loop": true
+    },
+    "block_hit": {
+      "fbx": "lib:anims/ue_punch/A_block.fbx",
+      "trim": [
+        0,
+        0.5
+      ]
+    },
+    "hurt": "lib:anims/fighting_animset_pro/KB_Hit_p_HighFront_Weak.fbx",
+    "hurt_mid": "lib:anims/fighting_animset_pro/KB_Hit_m_MidFront_Med.fbx",
+    "hurt_heavy": "lib:anims/fighting_animset_pro/KB_Hit_m_HighFront_Stagger.fbx",
+    "hurt_left": "lib:anims/fighting_animset_pro/KB_Hit_m_HighLeft_Med.fbx",
+    "hurt_right": "lib:anims/fighting_animset_pro/KB_Hit_m_HighRight_Med.fbx",
+    "hurt_low": "lib:anims/fighting_animset_pro/KB_crouch_Hit_p_MidFront_Weak.fbx",
+    "knockdown": "lib:anims/fighting_animset_pro/KB_MidKO.fbx",
+    "launched": "lib:anims/fighting_animset_pro/KB_UpperKO_Flip.fbx",
+    "getup": "lib:anims/fighting_animset_pro/KB_GetUpBack.fbx",
+    "dizzy": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Idle_7.fbx",
+      "loop": true
+    },
+    "death": "lib:anims/fighting_animset_pro/KB_KO_Head.fbx",
+    "jump_punch": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_JumpPunch.fbx",
+      "attack": true
+    },
+    "idle": "lib:anims/mixamo_fight/fighting_idle.fbx",
+    "walk": "lib:anims/ue_punch/A_walk_forward.fbx",
+    "walk_back": "lib:anims/ue_punch/A_walk_back.fbx",
+    "run": "lib:anims/ue_martial/Run_Front.fbx",
+    "win": "lib:anims/mixamo_fight/taunt.fbx",
+    "jab": {
+      "elbows": "down",
+      "fbx": "lib:anims/ue_punch/A_jab_02.fbx",
+      "attack": true,
+      "timing": "light"
+    },
+    "side_kick": {
+      "fbx": "lib:anims/mixamo_fight/side_kick.fbx",
+      "attack": true,
+      "timing": "light"
+    },
+    "low_jab": {
+      "elbows": "down",
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_Jab_R.fbx",
+      "attack": true,
+      "timing": "light"
+    },
+    "low_kick": {
+      "fbx": "lib:anims/ue_martial/attacks_Lower_kick1.fbx",
+      "attack": true,
+      "limb": "rfoot",
+      "timing": "light"
+    },
+    "sweep": {
+      "fbx": "lib:anims/ue_martial/attacks_Lower_kick2.fbx",
+      "attack": true,
+      "limb": "rfoot"
+    },
+    "jump_kick": {
+      "fbx": "lib:anims/mixamo_fight/flying_kick.fbx",
+      "attack": true,
+      "flying": true,
+      "level": true,
+      "trim": [
+        0.28,
+        0.62
+      ],
+      "limb": "lfoot"
+    },
+    "jump_lkick": {
+      "fbx": "lib:anims/ue_martial/Inplace_Jump_atk3.fbx",
+      "attack": true,
+      "flying": true,
+      "level": true,
+      "trim": [
+        0.27,
+        0.73
+      ]
+    },
+    "rising_feather": {
+      "fbx": "lib:anims/mixamo_fight/spin_flip_kick.fbx",
+      "attack": true,
+      "flying": true
+    },
+    "scissor_wind": {
+      "fbx": "lib:anims/ue_martial/attacks_combo1.fbx",
+      "attack": true,
+      "flying": true,
+      "limb": "lfoot"
+    },
+    "feathers": {
+      "fbx": "lib:anims/mixamo_fight/combo_punch.fbx",
+      "attack": true,
+      "hits": 3,
+      "windup": 0.15,
+      "recover": 0.25
+    },
+    "feathers_end": {
+      "fbx": "lib:anims/mixamo_fight/roundhouse_kick.fbx",
+      "attack": true
+    },
+    "throw": {
+      "hands": "open",
+      "fbx": "lib:anims/kimodo_fight/k_toss.fbx",
+      "attack": true,
+      "limb": "rfist",
+      "windup": 0.6,
+      "recover": 0.6,
+      "speed": 1.2
+    },
+    "mma_kick": {
+      "fbx": "lib:anims/mixamo_fight/mma_kick.fbx",
+      "attack": true,
+      "timing": "heavy"
+    },
+    "palm": {
+      "fbx": "lib:anims/ue_punch/A_rightcross.fbx",
+      "attack": true,
+      "elbows": "down",
+      "timing": "heavy",
+      "limb": "rfist"
+    },
+    "low_upper": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_Uppercut_R.fbx",
+      "attack": true,
+      "limb": "rfist",
+      "timing": "heavy"
+    },
+    "swallow_dive": {
+      "fbx": "lib:anims/mixamo_fight/flying_kick.fbx",
+      "attack": true,
+      "flying": true,
+      "level": true,
+      "trim": [
+        0.22,
+        0.7
+      ],
+      "limb": "lfoot"
+    }
+  }
+}

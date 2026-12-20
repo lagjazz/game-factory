@@ -41,4 +41,8 @@ describe("a ball's look", () => {
     expect(shotPalette("crimson")).toBe("molten");
     expect(shotPalette(undefined)).toBe("tide");
   });
+  it("Yan's feather dart is a jade ball that throws jade sparks", () => {
+    expect(lookOf("jade")).toBe("jade");
+    expect(shotPalette("jade")).toBe("jade");
+  });
 });

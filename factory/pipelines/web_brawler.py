@@ -155,7 +155,7 @@ def _check_assist(where: str, mv: dict[str, Any]) -> None:
         raise BrawlerSpecError(f"{where}: \"2\" (crouching) is for the super, and a super takes \"2\"")
 
 
-SHOT_LOOKS = ("tide", "crimson", "ember")  # kiball.js: blue ki, red ki, a fire comet
+SHOT_LOOKS = ("tide", "crimson", "ember", "jade")  # kiball.js: blue ki, red ki, a fire comet, jade wind
 SHOT_NUMBERS = ("speed", "range", "damage", "size")
 
 
@@ -230,7 +230,7 @@ def _check_moveset(name: str, moves: Any) -> None:
             raise BrawlerSpecError(f"movesets.{name}.{key} is a follow-up that no move leads to (\"then\": \"{key}\")")
 
 
-PALETTES = ("tide", "molten", "ember", "plain")  # the colour of a fighter's sparks and trails (brawler/vfx.js)
+PALETTES = ("tide", "molten", "ember", "plain", "jade")  # the colour of a fighter's sparks and trails (brawler/vfx.js)
 
 
 def _check_combos(name: str, combos: Any, moves: dict[str, Any]) -> None:
@@ -273,16 +273,37 @@ def _check_fighters(game: dict[str, Any]) -> None:
             _check_ranges(f"fighters.{name}.shield", f["shield"], SHIELD_KEYS)
         if "phases" in f:
             _check_phases(f"fighters.{name}.phases", f["phases"])
+        if "call" in f and (not isinstance(f["call"], str) or not f["call"].strip()):
+            raise BrawlerSpecError(f"fighters.{name}.call: the short name the cutscenes show, not empty")
         if "palette" in f and f["palette"] not in PALETTES:
             raise BrawlerSpecError(f"fighters.{name}.palette must be one of {', '.join(PALETTES)}")
         _check_combos(name, f.get("combos", []), sets.get(f["moves"], {}))
         _check_routes(name, f.get("routes", []))
     if game.get("player") not in game["fighters"]:
         raise BrawlerSpecError(f"player {game.get('player')!r} is not in fighters")
-    kinds = {mv["kind"] for mv in sets[game["fighters"][game["player"]]["moves"]].values()}
-    for need in ("special", "super"):
-        if need not in kinds:
-            raise BrawlerSpecError(f"the player's moves need at least one {need}")
+    for hero in heroes_of(game):
+        kinds = {mv["kind"] for mv in sets[game["fighters"][hero]["moves"]].values()}
+        for need in ("special", "super"):
+            if need not in kinds:
+                raise BrawlerSpecError(f"the hero {hero}'s moves need at least one {need}")
+
+
+def heroes_of(game: dict[str, Any]) -> list[str]:
+    """The fighters the player may choose on the title screen (kits/web/brawler/heroes.js): "heroes", the default
+    hero ("player") among them; without it, the player alone."""
+    if "heroes" not in game:
+        return [game["player"]]
+    heroes = game["heroes"]
+    if not isinstance(heroes, list) or not heroes or not all(isinstance(h, str) for h in heroes):
+        raise BrawlerSpecError("heroes is a list of the fighters a player may choose, the player among them")
+    for h in heroes:
+        if h not in game["fighters"]:
+            raise BrawlerSpecError(f"heroes: {h!r} is not in fighters")
+        if heroes.count(h) > 1:
+            raise BrawlerSpecError(f"heroes: {h!r} is there twice")
+    if game["player"] not in heroes:
+        raise BrawlerSpecError(f"heroes must hold the player {game['player']!r} (the hero chosen by default)")
+    return heroes
 
 
 HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -511,9 +532,19 @@ def _check_scenes(game: dict[str, Any], scenes: Any, groups: int) -> None:
             where = f"level.scenes.{at}[{i}]"
             if not isinstance(line, dict):
                 raise BrawlerSpecError(f"{where}: an object of who, say and as (the name shown)")
-            extra = sorted(set(line) - {"who", "say", "as"})
+            extra = sorted(set(line) - {"who", "say", "as", "by"})
             if extra:
-                raise BrawlerSpecError(f"{where}: unknown {', '.join(extra)} (a line has who, say and as)")
+                raise BrawlerSpecError(f"{where}: unknown {', '.join(extra)} (a line has who, say, as and by)")
+            if "by" in line:
+                by = line["by"]
+                if not isinstance(by, dict):
+                    raise BrawlerSpecError(f"{where}.by: hero -> what the line says when that hero plays")
+                heroes = heroes_of(game)
+                for hero, words in by.items():
+                    if hero not in heroes:
+                        raise BrawlerSpecError(f"{where}.by.{hero}: not one of the heroes {heroes}")
+                    if not isinstance(words, str) or not words.strip():
+                        raise BrawlerSpecError(f"{where}.by.{hero}: the words, not empty")
             if "as" in line and (not isinstance(line["as"], str) or not line["as"].strip()):
                 raise BrawlerSpecError(f"{where}.as: the name shown, not empty")
             if line.get("who") != "narrator" and line.get("who") not in game["fighters"]:

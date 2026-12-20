@@ -855,10 +855,10 @@ export class BrawlSim {
   }
 
   /** Frames a blow of a move with a follow-up ("then") holds the foe beyond its tier: the follow-up's own start-up,
-   *  so the hero's super finisher is guaranteed as in fighting games, not a link that drops. Only the hero's: with the
-   *  bosses' finishers guaranteed too the gate's bot won 36 runs of 40 instead of 39 (a harder game is a choice). */
+   *  so a super finisher is guaranteed as in fighting games, not a link that drops. The bosses' too (user, 2026-12):
+   *  their supers land whole, a harder game by choice (the gate's bot won 36 runs of 40 instead of 39). */
   followHold(att, move, shot) {
-    const next = !shot && att.team === "player" && move.then && att.moves[move.then];
+    const next = !shot && move.then && att.moves[move.then];
     if (!next) return 0;
     const row = att.char.clips[next.clip];
     return Math.ceil((row?.hits?.[0]?.window[0] ?? 0.2) * 60 * 1.1);

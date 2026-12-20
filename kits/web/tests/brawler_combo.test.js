@@ -189,10 +189,15 @@ describe("jump-ins and super follow-ups", () => {
     expect(fin.combo).toBe(hits.length + 1);
   });
 
-  it("a foe's super holds the hero no longer than its tier (the hold is the hero's)", () => {
+  it("a foe's super holds the hero for its finisher too, so a boss's super finisher is guaranteed (user, 2026-12)", () => {
     const { sim, p, d } = duel(0.9);
+    d.moves = { ...d.moves, rush: MOVES.rush, finish: MOVES.finish };
     sim.hit(d, p, MOVES.rush, [p.x, p.y, 1], 0);
-    expect(p.stunFrames).toBe(TIERS.heavy.stun);
+    expect(p.stunFrames).toBeGreaterThan(TIERS.heavy.stun);
+    const shot = duel(0.9);
+    shot.d.moves = d.moves;
+    shot.sim.hit(shot.d, shot.p, MOVES.rush, [shot.p.x, shot.p.y, 1], 0, true);
+    expect(shot.p.stunFrames).toBe(TIERS.heavy.stun);
     sim.hit(p, d, MOVES.rush, [d.x, d.y, 1], 0);
     expect(d.stunFrames).toBeGreaterThan(TIERS.heavy.stun);
   });

@@ -6,6 +6,7 @@
 // a line (not in its first LINE_MIN frames: a held button skips nothing unread), View skips the scene, the computer
 // reads each line for its length. Each scene plays once a chapter: a retry does not read it again. Pure; sim.js calls
 // these with itself.
+import { heroesOf } from "./heroes.js";
 
 export const LINE_MIN = 18; // frames a line stays before a button moves it on
 const READ = { base: 70, per: 4 }; // the computer's reading time: frames, plus some for each character of the line
@@ -28,10 +29,15 @@ export function beginScene(sim, key, then = null) {
   return true;
 }
 
+// A hero's line (any of game.heroes) is spoken by whoever plays: by the hero it was written for under its "as", by
+// another under that one's "call". "by" gives a line other words when that hero plays (a thug's 小子 to her is 丫头).
 function say(sim) {
   const line = sim.scene.lines[sim.scene.i];
-  const f = line.who === "narrator" ? null : nearest(sim, line.who);
-  sim.events.push({ type: "line", who: line.who, say: line.say, name: line.as ?? f?.def.name ?? "", f, i: sim.scene.i,
+  const p = sim.player;
+  const hero = heroesOf(sim.game).includes(line.who);
+  const f = line.who === "narrator" ? null : hero ? p : nearest(sim, line.who);
+  const name = hero && line.who !== p.key ? p.def.call ?? p.def.name : line.as ?? f?.def.name ?? "";
+  sim.events.push({ type: "line", who: hero ? p.key : line.who, say: line.by?.[p.key] ?? line.say, name, f, i: sim.scene.i,
     of: sim.scene.lines.length, frame: sim.frame });
 }
 

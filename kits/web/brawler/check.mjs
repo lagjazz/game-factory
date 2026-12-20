@@ -13,11 +13,15 @@ import { InputLog, ordered, wanted } from "./inputs.js";
 import { chooseBoon, reachOf } from "./ai.js";
 import { TIERS } from "./rules.js";
 import { fightsOf } from "./level.js";
+import { heroesOf, withHero } from "./heroes.js";
 
 const [project, shots] = process.argv.slice(2, 4).map((p) => resolve(p));
 mkdirSync(shots, { recursive: true });
 const dist = join(project, "dist/assets");
-const game = JSON.parse(readFileSync(join(dist, "game.json"), "utf-8"));
+const base = JSON.parse(readFileSync(join(dist, "game.json"), "utf-8"));
+const heroes = heroesOf(base);
+// the headless checks run once for each hero the title screen offers (heroes.js), the browser's with the default one
+let game = base;
 const chars = {};
 for (const f of Object.values(game.fighters)) chars[f.char] ??= JSON.parse(readFileSync(join(dist, "chars", `${f.char}.json`), "utf-8"));
 const problems = [];
@@ -26,8 +30,13 @@ const ARENA_DRAWS = 200;
 // a chapter's street runs on past the screen: two stretches of instanced props are in view at once
 const CHAPTER_DRAWS = 260;
 const DRAWS = game.level ? CHAPTER_DRAWS : ARENA_DRAWS;
-const hero = game.fighters[game.player];
-const moves = game.movesets[hero.moves];
+let hero = game.fighters[game.player];
+let moves = game.movesets[hero.moves];
+function useHero(key) {
+  game = withHero(base, key);
+  hero = game.fighters[key];
+  moves = game.movesets[hero.moves];
+}
 
 // ---------- 1. headless ----------
 
@@ -443,6 +452,24 @@ async function browser() {
       await e.ctx.close();
     }
 
+    // more than one hero: → on the title picks the next, Enter starts the fight with that one playing
+    if (heroes.length > 1) {
+      const h = await open("?noscenes&seed=4");
+      await h.page.waitForTimeout(500);
+      await h.page.keyboard.press("ArrowRight");
+      const second = heroes[1];
+      const picked = await until(h.page, (k) => document.getElementById("hud").dataset.hero === k, second, 3000);
+      if (!picked) problems.push(`→ on the title did not pick the next hero (${second})`);
+      await shot(h.page, "11_choose_hero");
+      await h.page.keyboard.press("Enter");
+      const plays = await until(h.page, (k) => window.__gf.sim.state === "fight" && window.__gf.sim.player.key === k, second, 15000);
+      if (!plays) problems.push(`choosing ${second} on the title did not start the fight with ${second}`);
+      checks.choose_hero = { second, picked, plays };
+      await h.page.waitForTimeout(1500);
+      await shot(h.page, "11_second_hero");
+      await h.ctx.close();
+    }
+
     await hands(open, until, shot);
 
     const r = await open("?bot=1&seed=5&reduced=1");
@@ -456,7 +483,18 @@ async function browser() {
 }
 
 try {
-  headless();
+  const each = {};
+  for (const key of heroes) {
+    useHero(key);
+    const before = problems.length;
+    headless();
+    if (heroes.length > 1) {
+      problems.splice(before, Infinity, ...problems.slice(before).map((p) => `${hero.name}: ${p}`));
+      each[key] = { inputs: checks.inputs, combos: checks.combos, bot: checks.bot, wins: checks.wins };
+    }
+  }
+  if (heroes.length > 1) checks.heroes = each;
+  useHero(base.player);
   if (!process.argv.includes("quick")) await browser();
 } catch (e) {
   problems.push(`check crashed: ${e.stack ?? e}`);

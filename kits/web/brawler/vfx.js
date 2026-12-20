@@ -13,13 +13,14 @@ const MAX_RINGS = 24;
 const RIBBON = 18; // points in a limb's ribbon
 const v3 = (p) => new THREE.Vector3(p[0], p[2], -p[1]); // sim (x, y, z up) -> three
 
-/** Colours by who strikes: the hero's tide, the Foundry's molten iron, the Scythe's embers, the thugs' plain sparks. */
+/** Colours by who strikes: the hero's tide, the Foundry's molten iron, the Scythe's embers, the thugs' plain sparks, Yan's jade wind. */
 /** The spark palette of a ball's look: the red ki throws molten sparks. */
-export const shotPalette = (look) => ({ ember: "ember", crimson: "molten" })[look] ?? "tide";
+export const shotPalette = (look) => ({ ember: "ember", crimson: "molten", jade: "jade" })[look] ?? "tide";
 export const PALETTE = {
   tide: { core: [1.6, 2.4, 3.2], hot: [0.6, 1.9, 3.4], cool: [0.05, 0.35, 1.2], ribbon: 0x6fd8ff },
   molten: { core: [3.2, 2.2, 1.2], hot: [3.0, 1.1, 0.25], cool: [0.9, 0.12, 0.02], ribbon: 0xff7a2a },
   ember: { core: [3.0, 1.6, 1.3], hot: [3.2, 0.7, 0.35], cool: [0.8, 0.05, 0.15], ribbon: 0xff3d4f },
+  jade: { core: [1.6, 3.2, 2.2], hot: [0.5, 2.8, 1.4], cool: [0.03, 0.8, 0.35], ribbon: 0x7dffb0 },
   plain: { core: [3.0, 2.6, 2.0], hot: [3.0, 1.9, 0.7], cool: [1.2, 0.3, 0.05], ribbon: 0xfff0d0 },
 };
 

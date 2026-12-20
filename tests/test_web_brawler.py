@@ -607,3 +607,66 @@ def test_umbrella_and_phases_are_checked(key, value, words):
     _foe(g)[key] = value
     with pytest.raises(wb.BrawlerSpecError, match=words):
         wb.validate(g)
+
+
+def _two_heroes() -> dict:
+    """A second playable hero (user, 2026-12: a woman fighter to choose, with her own moves)."""
+    g = _game()
+    g["fighters"]["yan"] = {"char": "hero", "name": "Yan", "hp": 1000, "walk": 2.6, "run": 5.8, "moves": "yan", "call": "燕"}
+    g["movesets"]["yan"] = copy.deepcopy(g["movesets"]["hero"])
+    g["heroes"] = ["jin", "yan"]
+    return g
+
+
+def test_a_game_may_offer_heroes_to_choose():
+    wb.validate(_two_heroes())
+
+
+@pytest.mark.parametrize("heroes,words", [
+    ([], "heroes"),
+    ("jin", "heroes"),
+    (["jin", "nobody"], "nobody"),
+    (["yan"], "player"),
+    (["jin", "jin"], "twice"),
+])
+def test_heroes_are_checked(heroes, words):
+    g = _two_heroes()
+    g["heroes"] = heroes
+    with pytest.raises(wb.BrawlerSpecError, match=words):
+        wb.validate(g)
+
+
+def test_every_hero_needs_a_special_and_a_super():
+    g = _two_heroes()
+    g["movesets"]["yan"] = {"jab": _move("jab", "LP")}
+    with pytest.raises(wb.BrawlerSpecError, match="yan"):
+        wb.validate(g)
+
+
+def test_a_fighters_call_is_a_short_name():
+    g = _two_heroes()
+    g["fighters"]["yan"]["call"] = " "
+    with pytest.raises(wb.BrawlerSpecError, match="call"):
+        wb.validate(g)
+
+
+def _two_hero_scenes(line: dict) -> dict:
+    g = _two_heroes()
+    del g["waves"]
+    g["level"] = {**_level(), "scenes": {"start": [line]}}
+    return g
+
+
+def test_a_scene_line_may_have_words_for_another_hero():
+    """by: what the line says when that hero plays (the thugs call a woman 丫头, not 小子)."""
+    wb.validate(_two_hero_scenes({"who": "thug", "say": "小子，交钱。", "by": {"yan": "丫头，交钱。"}}))
+
+
+@pytest.mark.parametrize("by,words", [
+    ({"thug": "x"}, "thug"),
+    ({"yan": ""}, "by.yan"),
+    ("x", "by"),
+])
+def test_scene_by_is_checked(by, words):
+    with pytest.raises(wb.BrawlerSpecError, match=words):
+        wb.validate(_two_hero_scenes({"who": "thug", "say": "x", "by": by}))

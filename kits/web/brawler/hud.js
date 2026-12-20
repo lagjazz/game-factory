@@ -7,6 +7,7 @@ import { METER_MAX } from "./rules.js";
 import { fightsOf } from "./level.js";
 import { ChapterMap } from "./map.js";
 import { ARROW, easy, notation } from "./notation.js";
+import { heroesOf, nextHero } from "./heroes.js";
 
 export { easy, notation };
 
@@ -20,7 +21,7 @@ export class Hud {
     const p = game.fighters[game.player];
     root.innerHTML = `
       <div class="bw-me">
-        <div class="bw-name"><b>${esc(p.name)}</b><span>${esc(p.title ?? "")}</span></div>
+        <div class="bw-name" data-myname><b>${esc(p.name)}</b><span>${esc(p.title ?? "")}</span></div>
         <div class="bw-hp"><i class="trail" data-trail></i><i class="fill" data-hp></i></div>
         <div class="bw-stun"><i data-stun></i></div>
       </div>
@@ -48,6 +49,14 @@ export class Hud {
     this.map = game.level ? new ChapterMap(root, game.level) : null;
     this.moves();
     root.classList.add("bw-pre"); // nothing over the title but the title
+  }
+
+  /** Another hero chosen on the title screen: the game with it as the player (heroes.js withHero); its name and moves. */
+  setHero(game) {
+    this.game = game;
+    const p = game.fighters[game.player];
+    this.q("[data-myname]").innerHTML = `<b>${esc(p.name)}</b><span>${esc(p.title ?? "")}</span>`;
+    this.moves();
   }
 
   /** The move list, from game.json: names, the stick and button, what it does. */
@@ -400,16 +409,26 @@ export class Hud {
     });
   }
 
-  title() {
+  /** The title screen; with more than one hero (game.heroes) a choice of them: ← → (A D, the d-pad or the stick) or a
+   *  click on a hero changes it, Enter / Ⓐ / a click elsewhere begins. Resolves with the hero chosen. */
+  title(first = this.game.player) {
     const g = this.game;
-    const p = g.fighters[g.player];
-    const list = g.movesets[p.moves];
-    const star = Object.values(list).filter((m) => m.kind === "special" || m.kind === "super")
-      .map((m) => `<li><b>${esc(m.name)}</b><code>${esc(notation(m.input))}</code></li>`).join("");
+    const heroes = heroesOf(g);
+    let pick = heroes.includes(first) ? first : g.player;
     const [en, cn] = g.title.split(/\s+(?=[\u3400-\u9fff])/);
-    return this.screen(`<div class="title-card">
+    const card = (key) => {
+      const p = g.fighters[key];
+      const star = Object.values(g.movesets[p.moves]).filter((m) => m.kind === "special" || m.kind === "super")
+        .map((m) => `<li><b>${esc(m.name)}</b><code>${esc(notation(m.input))}</code></li>`).join("");
+      return `<h3>${esc(p.name)}${p.title ? ` <em>${esc(p.title)}</em>` : ""} — signature moves</h3><ul class="star">${star}</ul>`;
+    };
+    const choice = heroes.length < 2 ? "" : `<div class="heroes" data-nogo>${heroes.map((k) =>
+      `<button type="button" data-hero="${esc(k)}" class="${k === pick ? "on" : ""}">${esc(g.fighters[k].name)}</button>`).join("")}
+      <span class="hint">← → choose your fighter</span></div>`;
+    const shown = this.screen(`<div class="title-card">
       <h1>${esc(en)}<em>${esc(cn ?? "")}</em></h1>
       <p class="sub">${esc(g.subtitle ?? "")}</p>
+      ${choice}
       <div class="cols">
         <div><h3>Controls</h3><ul class="keys">
           <li><kbd>W A S D</kbd> move — the stick turns with your target: → is toward the foe</li>
@@ -421,8 +440,38 @@ export class Hud {
           <li>left stick / d-pad move · <kbd>X</kbd> <kbd>Y</kbd> light / heavy punch · <kbd>A</kbd> <kbd>B</kbd> light / heavy kick</li>
           <li><kbd>LB</kbd> jump · <kbd>RB</kbd> guard · <kbd>LT</kbd> crouch · <kbd>RT</kbd> run · <kbd>View</kbd> next target</li>
           <li><kbd>Menu</kbd> pause · <kbd>R3</kbd> move list · any button while down: quick rise</li></ul></div>
-        <div><h3>${esc(p.name)} — signature moves</h3><ul class="star">${star}</ul></div>
+        <div data-signature>${card(pick)}</div>
       </div>
-      <p class="go">Click, press Enter or Ⓐ to begin the trial</p></div>`, "title").then(() => this.root.classList.remove("bw-pre"));
+      <p class="go">Click, press Enter or Ⓐ to begin the trial</p></div>`, "title");
+    const root = this.q("[data-screen]");
+    const show = (key) => {
+      pick = key;
+      root.querySelector("[data-signature]").innerHTML = card(key);
+      for (const b of root.querySelectorAll("[data-hero]")) b.classList.toggle("on", b.dataset.hero === key);
+      this.root.dataset.hero = key;
+    };
+    const step = (dir) => show(nextHero(g, pick, dir));
+    const keys = (e) => {
+      if (["ArrowLeft", "KeyA"].includes(e.code)) step(-1);
+      if (["ArrowRight", "KeyD"].includes(e.code)) step(1);
+    };
+    const click = (e) => {
+      const b = e.target.closest?.("[data-hero]");
+      if (b) show(b.dataset.hero);
+    };
+    if (heroes.length > 1) {
+      addEventListener("keydown", keys);
+      root.addEventListener("click", click);
+    }
+    const stop = heroes.length > 1 ? this.padLoop((fresh) => (fresh.has(LEFT) ? step(-1) : fresh.has(RIGHT) && step(1))) : () => {};
+    this.root.dataset.hero = pick;
+    return shown.then(() => {
+      removeEventListener("keydown", keys);
+      root.removeEventListener("click", click);
+      stop();
+      this.root.classList.remove("bw-pre");
+      return pick;
+    });
   }
+
 }

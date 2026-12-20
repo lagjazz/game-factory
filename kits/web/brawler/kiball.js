@@ -27,6 +27,15 @@ const LOOKS = {
     ["ki_crackle", 2, 2, 3.4, [1.25, 0.4, 0.18], 0, 0, "flick"],
     ["ki_core", 1, 1, 1.2, [1.05, 0.6, 0.42], 0, 0, "core"],
   ],
+  // Yan's feather dart: the blue ki's sprites in jade, a cutting wind
+  jade: [
+    ["ki_core", 1, 1, 4.2, [0.02, 0.3, 0.12], 0, 0, "halo"],
+    ["ki_flame", 2, 2, 3.4, [0.08, 0.85, 0.35], 0, 18, "lick"],
+    ["ki_swirl", 1, 1, 3.0, [0.04, 0.6, 0.25], 14, 0, "spin"],
+    ["ki_wisp", 2, 2, 2.8, [0.1, 0.8, 0.4], -10, 16, "spin"],
+    ["ki_crackle", 2, 2, 3.0, [0.4, 1.2, 0.6], 0, 0, "flick"],
+    ["ki_core", 1, 1, 1.1, [0.6, 1.05, 0.75], 0, 0, "core"],
+  ],
   ember: [
     ["ember_core", 1, 1, 3.8, [0.55, 0.3, 0.12], 0, 0, "halo"],
     ["ember_core", 1, 1, 2.0, [1.4, 1.0, 0.6], 0, 0, "core"],
@@ -43,13 +52,17 @@ const TAILS = {
     ["ki_plume", 1, 1, 8, 4.2, [1.0, 0.12, 0.04], 0, 0.12, "+y"],
     ["ki_tail", 1, 1, 7, 2.0, [0.95, 0.22, 0.1], 0, 0.18, "+x"],
   ],
+  jade: [
+    ["ki_plume", 1, 1, 8, 3.6, [0.1, 0.9, 0.4], 0, 0.12, "+y"],
+    ["ki_tail", 1, 1, 7, 1.7, [0.2, 0.85, 0.45], 0, 0.18, "+x"],
+  ],
   ember: [["ember_tail", 2, 4, 8, 2.6, [1.3, 0.9, 0.55], 18, 0.85, "-x"]],
 };
 // the wake: wisps that peel off the ball and stream back, curling and fading, so the ball flows instead of sliding
 // [colour, spawned a second, life (s)]
-const WAKE = { tide: [[0.08, 0.3, 1.0], 90, 0.3], crimson: [[1.0, 0.1, 0.03], 90, 0.3], ember: [[1.2, 0.5, 0.15], 70, 0.28] };
+const WAKE = { tide: [[0.08, 0.3, 1.0], 90, 0.3], crimson: [[1.0, 0.1, 0.03], 90, 0.3], ember: [[1.2, 0.5, 0.15], 70, 0.28], jade: [[0.1, 0.9, 0.35], 90, 0.3] };
 const WAKE_POOL = 72;
-const BURST = { tide: [0.9, 1.25, 1.6], crimson: [1.7, 0.75, 0.4], ember: [1.5, 0.8, 0.35] };
+const BURST = { tide: [0.9, 1.25, 1.6], crimson: [1.7, 0.75, 0.4], ember: [1.5, 0.8, 0.35], jade: [0.6, 1.6, 0.9] };
 /** A look the balls know, else the blue ki. */
 export const lookOf = (look) => (look in LOOKS ? look : "tide");
 const BALLS = 4;
@@ -67,6 +80,12 @@ const CHARGE = {
     ["ki_wisp", 2, 2, 0.6, [1.0, 0.25, 0.06], 9],
     ["ki_crackle", 2, 2, 0.55, [1.3, 0.6, 0.3], 0],
     ["ki_core", 1, 1, 0.22, [1.1, 0.75, 0.5], 0],
+  ],
+  jade: [
+    ["ki_core", 1, 1, 0.8, [0.03, 0.4, 0.15], 0],
+    ["ki_wisp", 2, 2, 0.55, [0.1, 0.9, 0.4], 11],
+    ["ki_crackle", 2, 2, 0.5, [0.45, 1.3, 0.7], 0],
+    ["ki_core", 1, 1, 0.2, [0.65, 1.1, 0.8], 0],
   ],
   ember: [
     ["ember_core", 1, 1, 0.9, [0.6, 0.28, 0.08], 0],
@@ -96,7 +115,7 @@ const FRAG = `uniform sampler2D uMap; uniform vec3 uColor; uniform float uAlpha;
     vec3 c = mix(t.rgb, vec3(max(t.r, max(t.g, t.b))), uMono);
     gl_FragColor = vec4(uColor * c * a, a); }`;
 // looks painted with the blue ki's sprites in another colour
-const MONO = new Set(["crimson"]);
+const MONO = new Set(["crimson", "jade"]);
 const mono = (m, look) => (m.material.uniforms.uMono.value = MONO.has(look) ? 1 : 0);
 
 function quad(geo, map) {
@@ -330,7 +349,7 @@ export function makeKiBalls(scene, camera, maps) {
     /** For the warm-up: a ball of each look and a blast, shown so every texture is on the card. */
     stand() {
       const shots = [{ id: -11, look: "tide", x: 0, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }, { id: -12, look: "ember", x: 1, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 },
-        { id: -13, look: "crimson", x: 2, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }];
+        { id: -13, look: "crimson", x: 2, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }, { id: -14, look: "jade", x: 3, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }];
       this.track(shots, 0.016);
       this.burst(shots[0]);
       this.charge([{ at: [0, 0, 1], k: 1, look: "tide" }, { at: [1, 0, 1], k: 1, look: "ember" }], 0.016);

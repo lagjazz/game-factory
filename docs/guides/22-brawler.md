@@ -31,9 +31,10 @@ gf web-serve $P                # 4. 自己玩
 | 键 | 说明 |
 |---|---|
 | `chars` | 人物名 → `kits/web/chars/*.json`（`gf web-char` 的格式，`"hold": "fist"`，攻击动作带 `"attack": true` 和 `limb`） |
-| `fighters` | 每个格斗者：`char` `name` `title` `hp` `walk` `run` `stun`（气绝槽）`moves`（招式表名）；电脑控制的加 `ai: {skill, aggro}`（0..1）；`boss: true`；`tint` 染色；`palette` 火花和拖尾的颜色：`tide` 潮蓝 / `molten` 铁水 / `ember` 余烬 / `plain` |
+| `fighters` | 每个格斗者：`char` `name` `title` `hp` `walk` `run` `stun`（气绝槽）`moves`（招式表名）；电脑控制的加 `ai: {skill, aggro}`（0..1）；`boss: true`；`tint` 染色；`palette` 火花和拖尾的颜色：`tide` 潮蓝 / `molten` 铁水 / `ember` 余烬 / `jade` 翠风 / `plain`；`call` 对白里的短名（如 `燕`），换主角时替代对白的 `as` |
 | `movesets` | 招式表名 → 招式（见下） |
 | `player` | 主角是哪个 fighter；他的招式里至少要有一个 `special` 和一个 `super` |
+| `heroes` | 可选：可选的主角列表（含 `player`，不重复，每个都要有 `special` 和 `super`）。标题画面左右键 / 摇杆选人，`?hero=KEY` 直接指定。现有两位：金（jin，潮蓝气功）和燕翎（yan，Swiftwing，`brawler_yan`：Mixamo Akai 去掉箭袋；236P 羽镖（翠绿飞行道具，`look: jade`）/ 236K 燕投 / 623K 羽升 / 214K 剪风 / 236236K 千羽，脚法型，血 1100 比金少、走跑更快）。新主角的门槛和金一样：电脑替她打要赢一半；动作的 `limb` 认错（扫腿认成手）或判定太低会让她够不着，打不过就先看每招的出招/命中次数 |
 | `recover` | 过一关回多少血（0..1，默认 0.35） |
 | `arena` | `style`（`terrace` 默认，圆台；`street` 街巷，见下）、`lighting`（`golden` `noon` `overcast` `moonlit` `neon`）、`radius`（格斗石台半径，米，≥4）、`floor` / `ground`（Poly Haven 贴图 id：石台、石柱顶）、`cliff`（崖深）、`clouds`（第一张是云海，其余是飘过的云团）、`props`（`model` `at [x, y, z]` `yaw`（度）`scale`） |
 | `waves` | 一关一行：`name`，`enemies: [{fighter, count}]` 和/或 `boss` |
@@ -127,7 +128,7 @@ gf web-serve $P                # 4. 自己玩
 - **白天**：`lighting: "noon"`、`rain: 0`、`wet: false`（干地面，没有反光水洼），不挂灯，招牌和窗户不发光。
 - 九龙序章的布局脚本：横版 `/mnt/ai/game-factory-data/arpg/tools/kowloon_side.py PROJECT`（街沿 x，五段：大排档、菜市场、窄巷、拳馆、拳场）；原来的竖向版本 `kowloon_chapter.py`（`DAY = True` 是白天），楼、摊位这些零件横版也用它的。
 - **可打坏的道具** `arena.props[i].break`：`{"hp": 25, "r": 0.45, "h": 0.6, "drop": "bun", "color": "#6b4a2b"}`。`hp` 打掉多少才碎，`r` 多粗、`h` 多高（米），`color` 碎块的颜色，`drop: "bun"` 碎了掉一个包子，主角走上去回四分之一血（满血时不吃）。拳脚碰到它就扣血（拳头比它高出 0.4 米以内都算，胸口高的拳能打碎齐腰的箱子），出拳的人顿 3 帧；被打飞、击倒、硬直中速度超过 4 米/秒的人撞上去，不管剩多少血直接撞碎。没碎的道具挡路，人会被推开。代码在 `brawler/breakables.js`（模拟）和 `brawler/debris.js`（碎块、包子）；画面上被打的道具晃一下，碎时模型隐藏、飞出二十多块碎片，镜头抖一下。声音 `prop_knock`、`prop_smash`（`fight_sfx.wood_takes` 从 Sonniss 的木头撞击和木块散落录音切素材，`fight_sfx.smashes` 叠成：木头闷响、碎块落地、底下一个低频，和出拳声一样压在 4 kHz 以下）。带 `break` 的道具不会被烘进静态模型。九龙序章的布局脚本给街上和街边的木箱、纸箱、塑料凳都加了 `break`，每段街上还放了几堆木箱（`PILES`），有五堆藏着包子。
-- **过场对白** `level.scenes`（`brawler/scenes.js`）：`{"start": [...], "meet:N": [...], "after:N": [...]}`，每句 `{"who": "narrator" 或 fighters 里的键, "say": "话", "as": "显示的名字（可省）"}`。`start` 开场，`meet:N` 第 N 组敌人出来前，`after:N` 第 N 组打完后；每个只放一次。放的时候画面上下加黑边、镜头推近说话的人，人都站着不动；A 键或任何攻击键下一句（每句至少停 0.3 秒，防止连按跳过），View / Tab 整段跳过。电脑玩（`?bot=1`）自动按字数读完。九龙序章的对白在布局脚本 `SCENES` 里。
+- **过场对白** `level.scenes`（`brawler/scenes.js`）：`{"start": [...], "meet:N": [...], "after:N": [...]}`，每句 `{"who": "narrator" 或 fighters 里的键, "say": "话", "as": "显示的名字（可省）", "by": {"主角键": "换这个主角时说的话"}}`。主角的台词（`who` 是任何一个 heroes 里的键）由当前主角说，名字用他的 `call`。`start` 开场，`meet:N` 第 N 组敌人出来前，`after:N` 第 N 组打完后；每个只放一次。放的时候画面上下加黑边、镜头推近说话的人，人都站着不动；A 键或任何攻击键下一句（每句至少停 0.3 秒，防止连按跳过），View / Tab 整段跳过。电脑玩（`?bot=1`）自动按字数读完。九龙序章的对白在布局脚本 `SCENES` 里。
 
 ## 规则（`kits/web/brawler/`）
 
@@ -160,7 +161,7 @@ gf web-serve $P                # 4. 自己玩
 | 冲刺取消 | SF6 Drive Rush | 可取消的普通技打中或被防时，朝对手方向连推两下（66） | 花 50 气，向前冲 18 帧，3 帧后就能出招；冲刺里出的普通技起手快（同 `LINK_WIND`），命中多 4 帧硬直、被防多 4 帧防御硬直（`RUSH.stun`）；冲刺开始时还在硬直里的对手，硬直再延长 5 帧，所以 LP ▸ 冲 ▸ HP ▸ 623P 连得上。绿色烟尘 + "RUSH" 字 |
 | 反击 / 惩罚反击 | Counter / Punish Counter | 打在对手出招起手 / 挥空后的收招 | 硬直多 2 / 4 帧（`COUNTER_STUN` `PUNISH_STUN`），原来的伤害、顿帧加成照旧。这些多出来的硬直（反击、冲刺、跳入）只加在敌人身上：主角一个人打一群，敌人不该因此连得更长 |
 | 跳入 | 深跳攻击 | 跳起来在下落时出空中技打中站着的人 | 对手硬直多 10 帧（`JUMP_IN.stun`），落地 24 帧内出的普通技起手快，所以 j.HP ▸ HP ▸ 236P 连得上 |
-| 超必杀终结技必中 | 超必杀全段确定 | 自动 | 带 `then` 的招，最后一下打出 0.1 秒后就接终结技（不等动作播完）；每一下都不把人打远，硬直加上终结技的起手帧，所以 LP LP HP ▸ 236236P 是完整 8 连。硬直加长只给主角：Boss 的超必杀也这样必中的话，门禁机器人 40 局只赢 36 局（原来 39 局），等于悄悄把 Boss 调难了 |
+| 超必杀终结技必中 | 超必杀全段确定 | 自动 | 带 `then` 的招，最后一下打出 0.1 秒后就接终结技（不等动作播完）；每一下都不把人打远，硬直加上终结技的起手帧，所以 LP LP HP ▸ 236236P 是完整 8 连。Boss 的超必杀也一样必中（用户 2026-12 定的）：门禁机器人 40 局赢 36 局（原来只给主角时 39 局），Boss 难一点是有意的；飞行道具打中不算 |
 | 轻脚连打 | 蹲轻脚 ▸ 蹲轻拳 | 2LK ▸ 2LP | Jin 的 LK、2LK 也能 `cancel` 成普通技 |
 
 几个容易出错的地方：

@@ -7,7 +7,8 @@
     "brawler_bram": "kits/web/chars/brawler_bram.json",
     "brawler_kade": "kits/web/chars/brawler_kade.json",
     "brawler_thug_b": "kits/web/chars/brawler_thug_b.json",
-    "brawler_thug_k": "kits/web/chars/brawler_thug_k.json"
+    "brawler_thug_k": "kits/web/chars/brawler_thug_k.json",
+    "brawler_yan": "kits/web/chars/brawler_yan.json"
   },
   "fighters": {
     "jin": {
@@ -107,6 +108,40 @@
       },
       "boss": true,
       "palette": "ember"
+    },
+    "yan": {
+      "char": "brawler_yan",
+      "name": "Yan Ling",
+      "title": "Swiftwing",
+      "call": "燕",
+      "hp": 1100,
+      "walk": 2.7,
+      "run": 6.0,
+      "stun": 120,
+      "moves": "yan",
+      "palette": "jade",
+      "routes": [
+        {
+          "how": "2LK ▸ 2LP ▸ 214K",
+          "note": "Low confirm"
+        },
+        {
+          "how": "236P ▸ walk in ▸ 2HK",
+          "note": "Dart and sweep"
+        },
+        {
+          "how": "j.HK ▸ HP ▸ 236K",
+          "note": "Jump-in"
+        },
+        {
+          "how": "2HP ▸ 623K",
+          "note": "Launch and juggle"
+        },
+        {
+          "how": "LP ▸ LK ▸ HP ▸ 236236K",
+          "note": "Chain into super"
+        }
+      ]
     }
   },
   "movesets": {
@@ -784,6 +819,265 @@
         "guard": "unblockable",
         "on_hit": "knockdown"
       }
+    },
+    "yan": {
+      "jab": {
+        "clip": "jab",
+        "input": "LP",
+        "kind": "normal",
+        "damage": 28,
+        "tier": "light",
+        "guard": "high",
+        "on_hit": "stun",
+        "cancel": [
+          "normal",
+          "special",
+          "super"
+        ],
+        "name": "Sparrow Jab"
+      },
+      "cross": {
+        "clip": "palm",
+        "input": "HP",
+        "kind": "normal",
+        "damage": 70,
+        "tier": "medium",
+        "guard": "high",
+        "on_hit": "stun",
+        "cancel": [
+          "special",
+          "super"
+        ],
+        "name": "Kestrel Cross"
+      },
+      "side_kick": {
+        "clip": "side_kick",
+        "input": "LK",
+        "kind": "normal",
+        "damage": 42,
+        "tier": "light",
+        "guard": "mid",
+        "on_hit": "stun",
+        "cancel": [
+          "normal",
+          "special",
+          "super"
+        ],
+        "name": "Reed Kick"
+      },
+      "crescent": {
+        "clip": "mma_kick",
+        "input": "HK",
+        "kind": "normal",
+        "damage": 90,
+        "tier": "heavy",
+        "guard": "high",
+        "on_hit": "spin",
+        "push": 1.4,
+        "name": "Crescent Arc"
+      },
+      "low_jab": {
+        "clip": "low_jab",
+        "input": "2LP",
+        "kind": "normal",
+        "damage": 24,
+        "tier": "light",
+        "guard": "mid",
+        "on_hit": "stun",
+        "cancel": [
+          "normal",
+          "special",
+          "super"
+        ],
+        "name": "Grass Jab"
+      },
+      "low_upper": {
+        "clip": "low_upper",
+        "input": "2HP",
+        "kind": "normal",
+        "damage": 80,
+        "tier": "medium",
+        "guard": "mid",
+        "on_hit": "launch",
+        "cancel": [
+          "special",
+          "super"
+        ],
+        "name": "Updraft"
+      },
+      "low_kick": {
+        "clip": "low_kick",
+        "input": "2LK",
+        "kind": "normal",
+        "damage": 28,
+        "tier": "light",
+        "guard": "low",
+        "on_hit": "stun",
+        "cancel": [
+          "normal",
+          "special",
+          "super"
+        ],
+        "name": "Pecking Kick"
+      },
+      "sweep": {
+        "clip": "sweep",
+        "input": "2HK",
+        "kind": "normal",
+        "damage": 85,
+        "tier": "heavy",
+        "guard": "low",
+        "on_hit": "knockdown",
+        "name": "Willow Sweep"
+      },
+      "jump_kick": {
+        "clip": "jump_kick",
+        "input": "j.HK",
+        "kind": "normal",
+        "damage": 78,
+        "tier": "medium",
+        "guard": "overhead",
+        "on_hit": "stun",
+        "name": "Diving Swallow"
+      },
+      "feather_dart": {
+        "clip": "palm",
+        "input": "236P",
+        "kind": "special",
+        "damage": 65,
+        "tier": "medium",
+        "guard": "mid",
+        "on_hit": "stun",
+        "meter_gain": 12,
+        "chip": 0.25,
+        "projectile": {
+          "speed": 11,
+          "range": 13,
+          "damage": 65,
+          "size": 0.32,
+          "look": "jade"
+        },
+        "name": "Feather Dart 羽镖",
+        "ex": {
+          "damage": 85,
+          "projectile": {
+            "speed": 15,
+            "damage": 85,
+            "size": 0.4
+          }
+        },
+        "assist": "5"
+      },
+      "swallow_dive": {
+        "clip": "swallow_dive",
+        "input": "236K",
+        "kind": "special",
+        "damage": 95,
+        "tier": "medium",
+        "guard": "mid",
+        "on_hit": "knockdown",
+        "travel": 3.6,
+        "chip": 0.25,
+        "meter_gain": 12,
+        "name": "Swallow Dive 燕投",
+        "ex": {
+          "damage": 115,
+          "travel": 4.4,
+          "on_hit": "launch",
+          "cancel": [
+            "special",
+            "super"
+          ]
+        }
+      },
+      "rising_feather": {
+        "clip": "rising_feather",
+        "input": "623K",
+        "kind": "special",
+        "damage": 115,
+        "tier": "heavy",
+        "guard": "mid",
+        "on_hit": "launch",
+        "invuln": [
+          0,
+          0.3
+        ],
+        "rise": 1.6,
+        "chip": 0.25,
+        "strike_r": 0.34,
+        "travel": 0.6,
+        "name": "Rising Feather 羽升",
+        "ex": {
+          "damage": 145,
+          "invuln": [
+            0,
+            0.5
+          ],
+          "rise": 2.0
+        },
+        "assist": "6"
+      },
+      "scissor_wind": {
+        "clip": "scissor_wind",
+        "input": "214K",
+        "kind": "special",
+        "damage": 105,
+        "tier": "heavy",
+        "guard": "high",
+        "on_hit": "knockdown",
+        "travel": 2.8,
+        "chip": 0.25,
+        "name": "Scissor Wind 剪风",
+        "ex": {
+          "damage": 120,
+          "on_hit": "launch",
+          "travel": 3.4,
+          "cancel": [
+            "special",
+            "super"
+          ]
+        },
+        "assist": "4"
+      },
+      "feathers": {
+        "clip": "feathers",
+        "input": "236236K",
+        "kind": "super",
+        "damage": 45,
+        "tier": "heavy",
+        "guard": "mid",
+        "on_hit": "stun",
+        "meter": 100,
+        "invuln": [
+          0,
+          0.35
+        ],
+        "travel": 1.8,
+        "then": "feathers_end",
+        "chip": 0.3,
+        "name": "Thousand Feathers 千羽",
+        "assist": "2"
+      },
+      "feathers_end": {
+        "clip": "feathers_end",
+        "kind": "follow",
+        "damage": 210,
+        "tier": "crit_finisher",
+        "guard": "mid",
+        "on_hit": "launch",
+        "travel": 0.8,
+        "name": "Thousand Feathers — Last Plume"
+      },
+      "wing_toss": {
+        "clip": "throw",
+        "input": "LP+LK",
+        "kind": "throw",
+        "damage": 120,
+        "tier": "heavy",
+        "guard": "unblockable",
+        "on_hit": "knockdown",
+        "name": "Wing Toss"
+      }
     }
   },
   "player": "jin",
@@ -1102,5 +1396,9 @@
       "text": "Dashes go 30% further and are invulnerable",
       "dash": 0.3
     }
+  ],
+  "heroes": [
+    "jin",
+    "yan"
   ]
 }
