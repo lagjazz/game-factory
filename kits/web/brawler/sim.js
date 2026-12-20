@@ -305,6 +305,7 @@ export class BrawlSim {
   step(controls = {}) {
     this.frame++;
     if (this.state === "title" || this.state === "boon") return;
+    for (const f of this.fighters) f.was = [f.x, f.y, f.z]; // where the view draws from until the next step
     if (this.freeze > 0) {
       this.freeze--;
       return;

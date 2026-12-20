@@ -329,5 +329,7 @@ Mixamo 的动作头尾有很长的站姿，烘焙自动按出拳的快慢切掉�
 1. 模型：写实的人形（`lib:chars/`），`gf web-char` 规格里 `"hold": "fist"`。主角 Jin 现在用 Mixamo 的 Brute（`lib:chars/mx_brute.glb`）：原来的 `brawler_hero_g` 左肩上有个凹坑（蒙皮问题）。Mixamo 角色转成 glb：`blender -b -P tools/anim/mixamo_char_glb.py -- 角色.fbx 输出.glb BattleAxe,Icosphere`（导入 FBX、删掉动画和名字以这些开头的网格，比如 Brute 背上的斧头，再导出）。烘焙对 Mixamo 骨架自动做两件事（`char_blender.py`）：
    - `hand_tails`：手骨的尾巴放到中指根。glTF 不存骨骼尾巴，导入器猜的手骨有几米长，拳头被算在 4 米外，一下都打不中。
    - `forearm_twists`：没有小臂扭转骨时，给每条小臂加一根 `LeftLowerArmTwist`，小臂皮肤从肘到腕按距离分给它，再按手转的一半转它。不然整条小臂的转动全压在手腕上（倒地动作 171°），手腕的皮像拧毛巾，烘焙会报错。
+   - `solid_skins`：皮肤、衣服、鞋画成实心（OPAQUE），头发、睫毛、胡子用镂空（MASK），什么都不半透明混合。Mixamo 的 FBX 把每张贴图的 alpha 都接到了材质上，导出的 glTF 里身体是 BLEND，混合的表面挡不住后面的东西，胳膊和腿就透过身体露出来。`tests/test_solid_skins.py` 检查最近一次烘焙。
+   - 画面插值（`brawler/tween.js`）：模拟每秒 60 步，屏幕可能 180 Hz。每个角色画在上一步和这一步之间（`f.was` 到当前位置，按时钟进到下一步的比例），镜头也跟插值后的位置。不插值时，跑动的主角每三帧跳一次，镜头却在平滑跟随，看上去像重影。一步内移动超过 1.5 米（复活点、传送）就直接画在新位置。
 2. 动作：`lib:anims/fighting_animset_pro/`（235 个原地动作，60 帧），每个攻击动作写 `"attack": true`，`limb`（`rfist` `lfist` `rfoot` …）指明哪只手脚在打；烘焙会量出每一击的时间窗。看 16 的"徒手格斗"。
 3. `fighters` 加一行，`movesets` 加一张招式表，`waves` 里用上；`gf web-check`。

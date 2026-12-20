@@ -55,6 +55,7 @@ def load_character():
             m.vertex_groups.get(bone_named(arm, "Hips")).add(loose, 1.0, "REPLACE")
     hand_tails(arm)
     forearm_twists(arm, meshes)
+    solid_skins(meshes)
     faces = sum(len(m.data.polygons) for m in meshes)
     for m in meshes:
         if faces > JOB["faces"]:
@@ -81,6 +82,30 @@ def load_character():
     bpy.context.view_layer.update()
     arm.animation_data_create()
     return arm, meshes
+
+
+CUTOUT = ("hair", "lash", "moustache", "mustache", "beard", "brow", "fur")  # cards that really need see-through bits
+
+
+def solid_skins(meshes):
+    """Skin and clothes drawn solid; hair, lashes and beards cut out (glTF MASK), never blended. An FBX character
+    (Mixamo) comes in with every texture's alpha wired to the shader, so the glTF had skin, trousers and boots as
+    BLEND: blended surfaces do not hide what is behind them, and a leg or an arm showed through the body."""
+    for mat in {s.material for m in meshes for s in m.material_slots if s.material and s.material.use_nodes}:
+        tree = mat.node_tree
+        bsdf = next((n for n in tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+        if bsdf is None or not bsdf.inputs["Alpha"].links:
+            continue
+        link = bsdf.inputs["Alpha"].links[0]
+        src = link.from_socket
+        tree.links.remove(link)
+        if any(w in mat.name.lower() for w in CUTOUT):
+            cut = tree.nodes.new("ShaderNodeMath")  # the glTF exporter writes Round on alpha as MASK, cutoff 0.5
+            cut.operation = "ROUND"
+            tree.links.new(src, cut.inputs[0])
+            tree.links.new(cut.outputs[0], bsdf.inputs["Alpha"])
+        else:
+            bsdf.inputs["Alpha"].default_value = 1.0
 
 
 def hand_tails(arm):

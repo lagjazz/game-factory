@@ -169,7 +169,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       }
     }
     mods?.frame?.(dt, sim);
-    view.draw(dt);
+    view.draw(dt, owed / STEP);
     gf.draws = view.renderer.info.render.calls;
     if (sim.player) hud.update(sim, view, dt);
   });

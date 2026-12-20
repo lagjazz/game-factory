@@ -11,6 +11,7 @@ import { makeVfx } from "./vfx.js";
 import { makeHitFx } from "./hitfx.js";
 import { TIERS } from "./rules.js";
 import { buildStreet } from "./street.js";
+import { drawnAt } from "./tween.js";
 import { groundOf } from "./level.js";
 import { chunkKey } from "./lamps.js";
 
@@ -490,7 +491,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       vfx.reset();
       current = s;
     },
-    draw(dt) {
+    draw(dt, tween = 1) {
       time += dt;
       const s = current;
       for (const f of s.fighters) {
@@ -498,7 +499,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         if (!b) bodies.set(f.id, (b = trimShadows(makeBody(files[f.char.name], f, scene))));
         // the struck body shivers in its hitstop, the striker holds still
         const shiver = f.hitstop > 0 && ["hitstun", "blockstun", "launched", "knockdown", "ko", "dizzy"].includes(f.state) && !reduced ? 0.035 : 0;
-        b.group.position.set(f.x + (Math.random() - 0.5) * shiver, f.z, -f.y + (Math.random() - 0.5) * shiver);
+        const [fx, fy, fz] = drawnAt(f, tween); // between the last two sim steps: no 60 Hz judder at 180 Hz
+        b.group.position.set(fx + (Math.random() - 0.5) * shiver, fz, -fy + (Math.random() - 0.5) * shiver);
         b.draw(dt);
         b.base ??= b.group.scale.x;
         const sq = squash.get(f.id);
@@ -517,12 +519,12 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       }
       vfx.update(dt, s);
       clouds(time, focus);
-      this.aim(dt, s);
+      this.aim(dt, s, tween);
       renderer.info.reset();
       composer.render(dt);
     },
     /** Frame the player and the foes near them; lean in for a super; shake and punch with the blows. */
-    aim(dt, s) {
+    aim(dt, s, tween = 1) {
       const p = s.player;
       if (!p) {
         // the title: a slow turn around the terrace, the temple and the cloud sea
@@ -541,15 +543,16 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         renderer.info.reset();
         return;
       }
-      let cx = p.x;
-      let cy = p.y;
+      const [px, py] = drawnAt(p, tween);
+      let cx = px;
+      let cy = py;
       let spread = 0;
       const near = s.fighters.filter((f) => f.team !== p.team && f.state !== "ko" && Math.hypot(f.x - p.x, f.y - p.y) < 9);
       if (near.length) {
         const mx = near.reduce((a, f) => a + f.x, 0) / near.length;
         const my = near.reduce((a, f) => a + f.y, 0) / near.length;
-        cx = p.x * 0.6 + mx * 0.4;
-        cy = p.y * 0.6 + my * 0.4;
+        cx = px * 0.6 + mx * 0.4;
+        cy = py * 0.6 + my * 0.4;
         spread = Math.max(...near.map((f) => Math.hypot(f.x - p.x, f.y - p.y)));
       }
       let wantD = cam.distance + Math.max(0, spread - 3) * 0.7;
