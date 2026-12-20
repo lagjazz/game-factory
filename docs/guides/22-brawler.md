@@ -34,7 +34,7 @@ gf web-serve $P                # 4. 自己玩
 | `fighters` | 每个格斗者：`char` `name` `title` `hp` `walk` `run` `stun`（气绝槽）`moves`（招式表名）；电脑控制的加 `ai: {skill, aggro}`（0..1）；`boss: true`；`tint` 染色；`palette` 火花和拖尾的颜色：`tide` 潮蓝 / `molten` 铁水 / `ember` 余烬 / `jade` 翠风 / `plain`；`call` 对白里的短名（如 `燕`），换主角时替代对白的 `as` |
 | `movesets` | 招式表名 → 招式（见下） |
 | `player` | 主角是哪个 fighter；他的招式里至少要有一个 `special` 和一个 `super` |
-| `heroes` | 可选：可选的主角列表（含 `player`，不重复，每个都要有 `special` 和 `super`）。标题画面左右键 / 摇杆选人，`?hero=KEY` 直接指定。现有两位：金（jin，潮蓝气功）和燕翎（yan，Swiftwing，`brawler_yan`：Mixamo Akai 去掉箭袋；236P 羽镖（翠绿飞行道具，`look: jade`）/ 236K 燕投 / 623K 羽升 / 214K 剪风 / 236236K 千羽，脚法型，血 1100 比金少、走跑更快）。新主角的门槛和金一样：电脑替她打要赢一半；动作的 `limb` 认错（扫腿认成手）或判定太低会让她够不着，打不过就先看每招的出招/命中次数 |
+| `heroes` | 可选：可选的主角列表（含 `player`，不重复，每个都要有 `special` 和 `super`）。标题画面左右键 / 摇杆选人，`?hero=KEY` 直接指定。现有两位：金（jin，潮蓝气功）和燕翎（yan，Swiftwing，`brawler_yan`：虚幻包 Warrior Rose，`gf ue-export --meshes` + `gf unity-model` + `gf ue-mixamo`（HumanIK 骨架），去掉背上两把刀；236P 羽镖（翠绿飞行道具，`look: jade`）/ 236K 燕投 / 623K 羽升 / 214K 剪风 / 236236K 千羽，脚法型，血 1250、走跑比金快、单招伤害比金低）。新主角的门槛和金一样：电脑替她打要赢一半；动作的 `limb` 认错（扫腿认成手）或判定太低会让她够不着，打不过就先看每招的出招/命中次数 |
 | `recover` | 过一关回多少血（0..1，默认 0.35） |
 | `arena` | `style`（`terrace` 默认，圆台；`street` 街巷，见下）、`lighting`（`golden` `noon` `overcast` `moonlit` `neon`）、`radius`（格斗石台半径，米，≥4）、`floor` / `ground`（Poly Haven 贴图 id：石台、石柱顶）、`cliff`（崖深）、`clouds`（第一张是云海，其余是飘过的云团）、`props`（`model` `at [x, y, z]` `yaw`（度）`scale`） |
 | `waves` | 一关一行：`name`，`enemies: [{fighter, count}]` 和/或 `boss` |

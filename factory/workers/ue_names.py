@@ -78,8 +78,29 @@ def soma_to_mixamo(names: list[str]) -> dict[str, str]:
     return out
 
 
+# Autodesk HumanIK (MotionBuilder, many sold characters): Mixamo's own names behind a character prefix, "Character1_Hips"
+_HIK = re.compile(r"(?:.*[_:])?(Hips|Spine[12]?|Neck|Head|(?:Left|Right)(?:Shoulder|Arm|ForeArm|Hand|UpLeg|Leg|Foot|ToeBase)"
+                  r"|(?:Left|Right)Hand(?:Thumb|Index|Middle|Ring|Pinky)[123])")
+
+
+def _is_humanik(names: list[str]) -> bool:
+    return any(re.fullmatch(r"(?:.*[_:])?Hips", n) for n in names) and any(n.endswith("LeftUpLeg") for n in names)
+
+
+def humanik_to_mixamo(names: list[str]) -> dict[str, str]:
+    """{bone name as given: Mixamo name} for a HumanIK skeleton; the fourth finger joints are ends and keep theirs."""
+    out: dict[str, str] = {}
+    for original in names:
+        m = _HIK.fullmatch(re.sub(r"\.\d+$", "", original))
+        if m:
+            out[original] = m.group(1)
+    return out
+
+
 def to_mixamo(names: list[str]) -> dict[str, str]:
-    """Mixamo names for an Unreal Mannequin or a Kimodo SOMA skeleton, whichever this is."""
+    """Mixamo names for an Unreal Mannequin, a Kimodo SOMA or a HumanIK skeleton, whichever this is."""
     if _is_soma({_bare(n) for n in names}):
         return soma_to_mixamo(names)
+    if _is_humanik(names):
+        return humanik_to_mixamo(names)
     return ue_to_mixamo(names)

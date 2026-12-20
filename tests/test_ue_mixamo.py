@@ -153,3 +153,23 @@ def test_bvh_clips_are_found_too(tmp_path):
     (tmp_path / "punch_00.bvh").write_text("HIERARCHY")
     (tmp_path / "punch_00.npz").write_bytes(b"x")
     assert [p.name for p in clip_files(tmp_path)] == ["punch_00.bvh"]
+
+
+# Autodesk HumanIK (MotionBuilder's "Character1_" prefix): Mixamo's own names behind a character prefix
+HIK = ("Character1_Hips Character1_Spine Character1_Spine1 Character1_Spine2 Character1_Neck Character1_Head "
+       "Character1_LeftShoulder Character1_LeftArm Character1_LeftForeArm Character1_LeftHand Character1_LeftHandThumb1 "
+       "Character1_LeftHandIndex4 Character1_RightShoulder Character1_RightArm Character1_RightForeArm Character1_RightHand "
+       "Character1_LeftUpLeg Character1_LeftLeg Character1_LeftFoot Character1_LeftToeBase Character1_RightUpLeg "
+       "Character1_RightLeg Character1_RightFoot Character1_RightToeBase Hair3 left_katana neutral_bone").split()
+
+
+def test_humanik_bones_get_mixamo_names():
+    from factory.workers.ue_names import to_mixamo
+
+    m = to_mixamo(HIK)
+    assert m["Character1_Hips"] == "Hips" and m["Character1_Spine2"] == "Spine2" and m["Character1_Head"] == "Head"
+    assert m["Character1_LeftUpLeg"] == "LeftUpLeg" and m["Character1_RightToeBase"] == "RightToeBase"
+    assert m["Character1_LeftHandThumb1"] == "LeftHandThumb1" and m["Character1_RightForeArm"] == "RightForeArm"
+    # the hair, the props and the finger ends keep their names
+    for b in ("Hair3", "left_katana", "neutral_bone", "Character1_LeftHandIndex4"):
+        assert b not in m

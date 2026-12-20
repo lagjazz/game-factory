@@ -1,7 +1,7 @@
 {
   "name": "brawler_yan",
-  "model": "lib:chars/mx_akai.glb",
-  "height": 1.68,
+  "model": "lib:chars/ue_warrior_rose.glb",
+  "height": 1.7,
   "faces": 40000,
   "hold": "fist",
   "clips": {
@@ -51,7 +51,7 @@
     "win": "lib:anims/mixamo_fight/taunt.fbx",
     "jab": {
       "elbows": "down",
-      "fbx": "lib:anims/ue_punch/A_jab_02.fbx",
+      "fbx": "lib:anims/ue_punch/A_jab_01.fbx",
       "attack": true,
       "timing": "light"
     },

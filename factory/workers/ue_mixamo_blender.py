@@ -12,7 +12,7 @@ from mathutils import Matrix
 ARGS = sys.argv[sys.argv.index("--") + 1 :]
 JOB = json.loads(ARGS[0])
 sys.path.insert(0, ARGS[1])
-from ue_names import ue_to_mixamo
+from ue_names import to_mixamo
 from ue_rest import aim, t_pose
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -42,7 +42,7 @@ bpy.ops.object.select_all(action="SELECT")
 bpy.context.view_layer.objects.active = arm
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
-names = ue_to_mixamo([b.name for b in arm.data.bones])
+names = to_mixamo([b.name for b in arm.data.bones])
 for old, new in names.items():
     arm.data.bones[old].name = new  # vertex groups are renamed with their bones
 

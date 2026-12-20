@@ -213,6 +213,7 @@ gf web-check PROJECT --quick
 - Rigify（Blender）：`gf rigify-mixamo`（下面第 2 步）；
 - 虚幻 Mannequin（UE4/UE5，很多 Unity、Fab 包也用它，骨骼叫 pelvis、spine_01、upperarm_l……）：
   `gf ue-mixamo 原.glb 新.glb`——改骨骼名，A 姿势改成 T 姿势，骨骼朝向改成 Mixamo 的样子。
+  也认 HumanIK 骨架（`Character1_Hips` 这类，MotionBuilder 导出的很多商城角色），去掉前缀就是 Mixamo 的名字。
   动作也一样：虚幻骨架的动作 FBX 先 `gf ue-anim`，包里只有 .uasset 先 `gf ue-export`（见 19）。
   不做这步，动作会躺倒或胳膊下垂。看 `gf look`：两臂水平，身上没有撕裂。
 
