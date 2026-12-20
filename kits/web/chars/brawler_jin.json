@@ -58,8 +58,7 @@
       "timing": "light"
     },
     "hook": {
-      "elbows": "down",
-      "fbx": "lib:anims/fighting_animset_pro/KB_Superpunch.fbx",
+      "fbx": "lib:anims/ue_punch/A_rightcross.fbx",
       "attack": true,
       "limb": "rfist",
       "timing": {
@@ -76,7 +75,7 @@
       "timing": "medium"
     },
     "roundhouse": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_m_HighKickRound_R_1.fbx",
+      "fbx": "lib:anims/fighting_animset_pro/KB_m_RoundhouseKickRight.fbx",
       "limb": "rfoot",
       "attack": true,
       "timing": "heavy"
@@ -139,7 +138,7 @@
       "recover": 0.25
     },
     "tide_final": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_Superpunch.fbx",
+      "fbx": "lib:anims/ue_punch/A_rightcross.fbx",
       "attack": true,
       "limb": "rfist"
     },
