@@ -136,6 +136,21 @@ def _check_move(where: str, mv: Any) -> None:
         _check_shot(f"{where}.projectile", shot)
     if "ex" in mv:
         _check_ex(f"{where}.ex", mv)
+    if "assist" in mv:
+        _check_assist(f"{where}.assist", mv)
+
+
+ASSISTS = ("5", "6", "4", "2")  # the stick with the special button (inputs.js assisted): alone, toward, away, crouching
+
+
+def _check_assist(where: str, mv: dict[str, Any]) -> None:
+    a = mv["assist"]
+    if a not in ASSISTS:
+        raise BrawlerSpecError(f"{where} is the stick with the special button: one of {', '.join(ASSISTS)}")
+    if mv["kind"] not in ("special", "super"):
+        raise BrawlerSpecError(f"{where}: only a special or a super comes out of the special button")
+    if (a == "2") != (mv["kind"] == "super"):
+        raise BrawlerSpecError(f"{where}: \"2\" (crouching) is for the super, and a super takes \"2\"")
 
 
 SHOT_LOOKS = ("tide", "crimson", "ember")  # kiball.js: blue ki, red ki, a fire comet
@@ -201,6 +216,12 @@ def _check_moveset(name: str, moves: Any) -> None:
         if mv["input"] in seen:
             raise BrawlerSpecError(f"movesets.{name}: {seen[mv['input']]} and {key} have the same input {mv['input']}")
         seen[mv["input"]] = key
+    helped: dict[str, str] = {}
+    for key, mv in moves.items():
+        if "assist" in mv:
+            if mv["assist"] in helped:
+                raise BrawlerSpecError(f"movesets.{name}: {helped[mv['assist']]} and {key} have the same assist {mv['assist']}")
+            helped[mv["assist"]] = key
     led = {mv.get("then") for mv in moves.values()}
     for key, mv in moves.items():
         if mv["kind"] == "follow" and key not in led:

@@ -150,6 +150,8 @@ export function ordered(moves) {
  * A press within the buffer still counts, so a button hit during recovery fires when the fighter can act.
  */
 export function wanted(log, list, ctx) {
+  const easy = assisted(log, list, ctx);
+  if (easy) return easy;
   // a motion drawn the way the fighter faces first; only then one found by turning it (a 214 still in the window
   // must not turn a 623 into a 236)
   return pass(log, list, ctx, true) ?? pass(log, list, ctx, false);
@@ -183,4 +185,23 @@ function pass(log, list, ctx, faced) {
     return { key, move, at, dir, button, ex: both && (ctx.meter ?? 0) >= EX.cost };
   }
   return null;
+}
+
+const SIDE = { 6: "6", 9: "6", 3: "6", 4: "4", 1: "4", 7: "4" }; // the stick at the SP press: toward, away, else "5"
+
+/**
+ * The special button (SP, as SF6's modern controls): a move's "assist" names the stick that picks it with SP: "5"
+ * alone, "6" toward the foe, "4" away from it, "2" crouching (a super: only with its meter, else the "5" move).
+ * Returns what wanted() returns, or null when SP was not pressed or nothing fits.
+ */
+function assisted(log, list, ctx) {
+  const at = log.pressedAt("SP");
+  if (at < 0) return null;
+  const side = SIDE[log.frames[at].d] ?? "5";
+  const fits = (want) => list.find(({ key, move, input }) => move.assist === want && input.air === !!ctx.air
+    && !(move.kind === "super" && (ctx.meter ?? 0) < (move.meter ?? 100)) && (!ctx.allowed || ctx.allowed(move, key)));
+  const hit = (ctx.crouch && fits("2")) || fits(side) || fits("5");
+  if (!hit) return null;
+  const kick = hit.input.button.includes("K");
+  return { key: hit.key, move: hit.move, at, dir: null, button: kick ? "HK" : "HP", ex: false };
 }

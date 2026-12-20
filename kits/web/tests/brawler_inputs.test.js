@@ -118,12 +118,13 @@ describe("the pad's left stick", async () => {
     expect(padMove([0.95, 0], none).run).toBe(true);
     expect(padMove([0.7, -0.7], none).run).toBe(true); // diagonals too
   });
-  it("does not run while guarding, runs with RT at any tilt, and the d-pad walks", () => {
+  it("does not run while guarding, RT (the special button) does not run, and the d-pad walks", () => {
     const rb = []; rb[5] = true;
     const rt = []; rt[7] = true;
     const right = []; right[15] = true;
     expect(padMove([1, 0], rb).run).toBe(false);
-    expect(padMove([0.4, 0], rt).run).toBe(true);
+    expect(padMove([0.4, 0], rt).run).toBe(false);
+    expect(padMove([1, 0], rt).run).toBe(true);
     expect(padMove([0, 0], right)).toMatchObject({ x: 1, run: false });
   });
 });
@@ -164,5 +165,42 @@ describe("motions on a top-down stick, drawn toward any foe", () => {
 
   it("a straight push and a punch is a punch, not a special", () => {
     expect(wanted(drawn([2, 2, 2], ["LP"]), LIST, { meter: 0 })?.key).toBe("jab");
+  });
+});
+
+describe("the special button (SP): a special without the motion, as SF6's modern controls", () => {
+  const ASSISTED = ordered({
+    ...MOVES,
+    palm: { input: "236P", kind: "special", assist: "5" },
+    crane: { input: "623P", kind: "special", assist: "6" },
+    wheel: { input: "214K", kind: "special", assist: "4" },
+    super: { input: "236236P", kind: "super", meter: 100, assist: "2" },
+  });
+  const sp = (log, ctx = {}) => wanted(log, ASSISTED, { meter: 0, ...ctx });
+
+  it("alone, toward the foe and away from it are three specials", () => {
+    expect(sp(play([5], ["SP"]))?.key).toBe("palm");
+    expect(sp(play([6], ["SP"]))?.key).toBe("crane");
+    expect(sp(play([9], ["SP"]))?.key).toBe("crane");
+    expect(sp(play([4], ["SP"]))?.key).toBe("wheel");
+    expect(sp(play([1], ["SP"]))?.key).toBe("wheel");
+  });
+
+  it("crouching with a full bar is the super; without the bar it is the plain special", () => {
+    expect(sp(play([5], ["SP"]), { crouch: true, meter: 100 })?.key).toBe("super");
+    expect(sp(play([5], ["SP"]), { crouch: true, meter: 40 })?.key).toBe("palm");
+  });
+
+  it("a button that names its strength: kick specials come out as a kick, others as a punch", () => {
+    expect(sp(play([4], ["SP"]))?.button).toBe("HK");
+    expect(sp(play([5], ["SP"]))?.button).toBe("HP");
+  });
+
+  it("a move list with no assists ignores the button", () => {
+    expect(pick(play([6], ["SP"]))).toBe(null);
+  });
+
+  it("the drawn motions still work beside it", () => {
+    expect(sp(play([6, 2, 3], ["LP"]))?.key).toBe("crane");
   });
 });

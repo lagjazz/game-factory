@@ -1,6 +1,6 @@
 // Runs a brawler: a top-down fighting trial (kits/web/brawler). Started by core/main.js.
 // ?bot=1 the computer plays the hero (the gate) · ?seed=N the dice · ?reduced=1 no shake or punch, fewer sparks
-// ?wave=N start at trial N · ?skip=1 no title screen. Do not edit: change game.json instead.
+// ?wave=N start at trial N · ?skip=1 no title screen · ?demo=1 every move and combo of the hero, slowed (demo.js). Do not edit: change game.json instead.
 import { Sound } from "../core/audio.js";
 import { fightsOf } from "./level.js";
 import { BrawlSim } from "./sim.js";
@@ -9,13 +9,18 @@ import { PUNISH, STEP, TIERS } from "./rules.js";
 import { createView } from "./view.js";
 import { Hud } from "./hud.js";
 import { listen } from "./input.js";
-import { rumble } from "./pad.js";
+import { A, LB, LEFT, RB, RIGHT, rumble, watcher } from "./pad.js";
+import { Demo } from "./demo.js";
+
+const SPEEDS = [0.05, 0.1, 0.25, 0.5, 1];
 
 const query = new URLSearchParams(location.search);
 const HIT_SOUND = { light: "light", medium: "medium", heavy: "heavy", crit_finisher: "crit" };
 
 export async function run(game, gf, loading = { say() {}, done() {} }) {
   const bot = query.has("bot");
+  let demo = null; // ?demo=1: set once the fight starts
+  let speed = 1; // index into SPEEDS
   const reduced = query.has("reduced") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   let seed = Number(query.get("seed") ?? 1);
   loading.say("Fighters' moves");
@@ -146,7 +151,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   view.onFrame((dt) => {
     gf.frames += 1;
     gf.clock += dt;
-    const scale = slow > 0 ? 0.3 : 1;
+    const scale = demo ? SPEEDS[speed] : slow > 0 ? 0.3 : 1;
     slow = Math.max(0, slow - dt);
     if (paused) input.poll(); // the pad's Menu button resumes
     if (!paused && sim.state !== "title") {
@@ -154,7 +159,8 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       let controls = bot || owed < STEP ? {} : input.read(); // read the hands only when a step will use them
       while (owed >= STEP) {
         owed -= STEP;
-        sim.step(controls);
+        if (demo && !demo.entry) demo.go(0); // the demo plays round again
+        sim.step(demo ? demo.controls() : controls);
         for (const e of sim.drain()) handle(e);
         controls = { ...controls, pressed: [], jump: false, lock: false }; // one-time presses act once
       }
@@ -172,16 +178,28 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     view.draw(dt, owed / STEP);
     gf.draws = view.renderer.info.render.calls;
     if (sim.player) hud.update(sim, view, dt);
+    if (demo) hud.caption(demo, SPEEDS[speed]);
   });
 
   loading.say("Warming up");
   await view.warm();
   Object.assign(gf, { sim, view, hud, clock: 0, ready: true });
   loading.done();
-  if (!bot && !query.has("skip")) await hud.title();
+  if (!bot && !query.has("skip") && !query.has("demo")) await hud.title();
   else hud.root.classList.remove("bw-pre");
   sound.unlock().catch((e) => gf.errors.push(`sound: ${e}`));
   sim.start();
   const wave = Number(query.get("wave") ?? 1) - 1;
   if (wave > 0 && wave < fightsOf(game).length) sim.beginWave(wave);
+  if (query.has("demo")) {
+    demo = gf.demo = new Demo(sim, game);
+    const act = { slower: () => (speed = Math.max(0, speed - 1)), faster: () => (speed = Math.min(SPEEDS.length - 1, speed + 1)),
+      next: () => demo.go(demo.index + 1), back: () => demo.go(demo.index - 1), again: () => demo.go(demo.index) };
+    const KEY = { BracketLeft: "slower", BracketRight: "faster", KeyN: "next", KeyB: "back", KeyR: "again" };
+    addEventListener("keydown", (e) => act[KEY[e.code]]?.());
+    // the pad: LB / RB slower / faster, right / left (d-pad or stick) next / back, A again; Menu pauses as ever
+    const PAD = { [LB]: "slower", [RB]: "faster", [RIGHT]: "next", [LEFT]: "back", [A]: "again" };
+    const fresh = watcher();
+    setInterval(() => { for (const b of fresh()) act[PAD[b]]?.(); }, 30);
+  }
 }

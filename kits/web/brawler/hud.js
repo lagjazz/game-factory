@@ -6,19 +6,11 @@ import { A, LEFT, MENU, RIGHT, watcher } from "./pad.js";
 import { METER_MAX } from "./rules.js";
 import { fightsOf } from "./level.js";
 import { ChapterMap } from "./map.js";
+import { ARROW, easy, notation } from "./notation.js";
 
-const ARROW = { 1: "↙", 2: "↓", 3: "↘", 4: "←", 5: "", 6: "→", 7: "↖", 8: "↑", 9: "↗" };
+export { easy, notation };
+
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-
-/** "236P" as the stick and button a person presses. */
-export function notation(input) {
-  if (!input) return "(follows)";
-  const m = /^(j\.)?(?:\[([46])\])?([1-9]*)(.+)$/.exec(input);
-  if (!m) return input;
-  const [, air, charge, motion, button] = m;
-  const stick = charge ? `[${ARROW[charge]}]${ARROW[6]}` : motion === "2" ? "crouch +" : [...motion].map((d) => ARROW[d]).join("");
-  return `${air ? "jump · " : ""}${stick} ${button.replace("P", "P").replace("+", " + ")}`.trim();
-}
 
 export class Hud {
   constructor(root, game) {
@@ -46,7 +38,7 @@ export class Hud {
       <div class="bw-boons" data-boons hidden></div>
       <div class="bw-moves" data-moves hidden></div>
       <div class="bw-screen" data-screen hidden></div>
-      <div class="bw-hint">U I punch · J K kick · Space jump · C crouch · L guard · Shift run · M / Esc moves</div>`;
+      <div class="bw-hint">U I punch · J K kick · O special · Space jump · C crouch · L guard · Shift run · M / Esc moves</div>`;
     this.q = (s) => root.querySelector(s);
     this.trail = 1;
     this.btrail = 1;
@@ -65,7 +57,7 @@ export class Hud {
     const group = (kind, title) => {
       const rows = Object.values(list).filter((m) => m.kind === kind);
       if (!rows.length) return "";
-      return `<h3>${title}</h3>${rows.map((m) => `<div class="row"><b>${esc(m.name)}</b><code>${esc(notation(m.input))}</code>
+      return `<h3>${title}</h3>${rows.map((m) => `<div class="row"><b>${esc(m.name)}</b><code>${esc(notation(m.input))}${easy(m) ? ` <em>or ${esc(easy(m))}</em>` : ""}</code>
         <span>${esc([m.guard, m.on_hit === "stun" ? "" : m.on_hit, m.meter ? `${m.meter / 100} bar` : "", m.projectile ? "projectile" : "", m.invuln ? "invincible start" : "",
           m.ex ? `EX: both ${/K$/.test(m.input) ? "kicks" : "punches"}, ½ bar` : ""].filter(Boolean).join(" · "))}</span></div>`).join("")}`;
     };
@@ -81,11 +73,31 @@ export class Hud {
       <div class="row"><b>Cancel</b><code>HP ▸ ↓↘→ P</code><span>landed normal ▸ special / super</span></div>`;
     this.q("[data-moves]").innerHTML = `<div class="card"><h2>${esc(p.name)} · Move list</h2>
       ${group("super", "Super arts")}${group("special", "Special moves")}${combos}${chains}${tools}${routes}${group("throw", "Throw")}${group("normal", "Normals")}
-      <p class="note">Motions are relative to where you face your target: → is toward it. ↓↘→ means sweep the stick from your side round to the foe.
+      <p class="note">O (pad RT) is the special button: alone, toward the foe, away from it, or crouching with a full bar for the super, no motion needed.
+      Motions are relative to where you face your target: → is toward it. ↓↘→ means sweep the stick from your side round to the foe.
       Point the stick at the foe you want: attacks go where the stick points, not at the nearest foe.
       Guard: hold L / RB (or hold away from the foe); crouch-guard for low blows. A foe about to rush flashes a red lane and shouts first.</p>
       <p class="go">M, R3, Esc or click to close</p></div>`;
     this.q("[data-moves]").onclick = () => this.toggleMoves(false);
+  }
+
+  /** The demo's caption: which move, how it is done, how slow. */
+  caption(demo, speed) {
+    let el = this.root.querySelector(".bw-demo");
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "bw-demo";
+      this.root.append(el);
+    }
+    const e = demo.entry;
+    const text = e ? `${demo.index + 1} / ${demo.list.length} · ${e.title}|${e.how}` : "";
+    const key = `${text}|${speed}`;
+    if (el.dataset.key === key) return;
+    el.dataset.key = key;
+    const [title, how] = text.split("|");
+    el.innerHTML = `<b>${esc(title)}</b><code>${esc(how ?? "")}</code>
+      <span>×${speed} speed · pad: LB / RB slower / faster · → next · ← back · Ⓐ again · Menu pause</span>
+      <span>keys: [ ] speed · N next · B back · R again · P pause</span>`;
   }
 
   toggleMoves(show) {

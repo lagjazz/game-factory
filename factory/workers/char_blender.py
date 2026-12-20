@@ -696,6 +696,8 @@ def process(arm, meshes):
         speed = spec.get("speed", 1.0)
         flying = spec.get("flying", spec["name"].startswith("jump"))  # airborne clips keep their height
         poses = ground(arm, meshes, retarget(arm, spec["fbx"]), flying)
+        if spec.get("lift"):  # an airborne loop that spins too near the floor
+            poses = [(o + Vector((0, 0, spec["lift"])), q) for o, q in poses]
         if spec.get("trim"):
             a, b = (round(t * FPS) for t in spec["trim"])
             poses = poses[a : b + 1]
@@ -703,7 +705,11 @@ def process(arm, meshes):
         if spec.get("attack") and fist:
             limbs_all, roots_all, hips_all = limb_tracks(arm, poses)
             limbs_all, roots_all = named_limbs(spec, limbs_all, roots_all)
-            blows = strikes.find_blows(limbs_all, FPS, speed, roots_all, hips_all if spec.get("limb") else None)
+            if spec.get("blows") == "front":  # a spinning kick: each pass of the foot in front is a hit
+                blows = strikes.front_blows(next(iter(limbs_all.values())))
+                spec = {**spec, "hits": len(blows)} if len(blows) > 1 else spec
+            else:
+                blows = strikes.find_blows(limbs_all, FPS, speed, roots_all, hips_all if spec.get("limb") else None)
             if not blows:
                 raise SystemExit(f"clip {spec['name']}: no blow found (no fist, elbow, knee or foot goes out fast)")
             parts = cut(spec, None, blows, len(poses))

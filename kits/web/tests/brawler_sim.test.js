@@ -420,6 +420,16 @@ describe("brawler sim", () => {
     }
   });
 
+  it("the special button: toward the foe is the rising blow, away the wheel, alone the palm, crouching the super", () => {
+    for (const [stick, extra, key] of [["6", {}, "rise"], ["4", {}, "wheel"], ["5", {}, "palm"], ["5", { crouch: true }, "rush"]]) {
+      const { sim, p } = duel(1.5);
+      p.meter = 100;
+      const [sx, sy] = STICK[stick];
+      run(sim, 4, (i) => (i === 3 ? { sx, sy, pressed: ["SP"], ...extra } : { sx, sy, ...extra }));
+      expect(p.moveKey).toBe(key);
+    }
+  });
+
   it("a launcher puts the foe in the air for a juggle, and juggles are capped", () => {
     const { sim, p, d } = duel(0.9);
     const script = [press("HP", { crouch: true }), ...Array(26).fill(idle), ...motion("623", "HP")];

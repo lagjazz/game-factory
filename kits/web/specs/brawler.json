@@ -256,7 +256,8 @@
             "damage": 105,
             "size": 0.46
           }
-        }
+        },
+        "assist": "5"
       },
       "crane_rise": {
         "clip": "crane_rise",
@@ -282,7 +283,8 @@
             0.5
           ],
           "rise": 1.9
-        }
+        },
+        "assist": "6"
       },
       "gale_wheel": {
         "clip": "gale_wheel",
@@ -303,7 +305,8 @@
             "special",
             "super"
           ]
-        }
+        },
+        "assist": "4"
       },
       "tide_rush": {
         "clip": "tide_rush",
@@ -321,7 +324,8 @@
         "travel": 1.8,
         "then": "tide_final",
         "chip": 0.3,
-        "name": "Hundred Tides 百潮"
+        "name": "Hundred Tides 百潮",
+        "assist": "2"
       },
       "tide_final": {
         "clip": "tide_final",
@@ -527,7 +531,8 @@
         "on_hit": "knockdown",
         "travel": 4.2,
         "chip": 0.25,
-        "name": "Bull Rush 蛮牛冲"
+        "name": "Bull Rush 蛮牛冲",
+        "assist": "5"
       },
       "anvil": {
         "clip": "anvil_grab",
@@ -554,7 +559,8 @@
           0.3
         ],
         "then": "collapse_end",
-        "name": "Foundry Collapse 熔炉崩"
+        "name": "Foundry Collapse 熔炉崩",
+        "assist": "2"
       },
       "collapse_end": {
         "clip": "collapse",
@@ -698,7 +704,8 @@
           "size": 0.32,
           "look": "ember"
         },
-        "name": "Ember Lance 烬枪"
+        "name": "Ember Lance 烬枪",
+        "assist": "5"
       },
       "scythe_heel": {
         "clip": "scythe_heel",
@@ -710,7 +717,8 @@
         "on_hit": "knockdown",
         "travel": 1.6,
         "chip": 0.25,
-        "name": "Scythe Heel 镰踵"
+        "name": "Scythe Heel 镰踵",
+        "assist": "4"
       },
       "flash_knee": {
         "clip": "flash_knee",
@@ -726,7 +734,8 @@
         ],
         "rise": 1.1,
         "name": "Flash Knee 闪膝",
-        "travel": 0.7
+        "travel": 0.7,
+        "assist": "6"
       },
       "ripcord": {
         "clip": "ripcord",
@@ -755,7 +764,8 @@
         ],
         "travel": 2.0,
         "then": "reaper_end",
-        "name": "Reaper's Wheel 死神轮"
+        "name": "Reaper's Wheel 死神轮",
+        "assist": "2"
       },
       "reaper_end": {
         "clip": "reaper_final",

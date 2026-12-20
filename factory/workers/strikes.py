@@ -103,3 +103,24 @@ def describe(limbs: Track, a: int, b: int, fps: float, speed: float = 1.0, roots
     seg = limbs[k][a : min(b, len(limbs[k]) - 1) + 1]
     return {"window": [round(a / fps / speed, 3), round(b / fps / speed, 3)], "limb": k,
             "reach": round(max(math.hypot(p[0], p[1]) for p in seg), 2), "low": round(min(p[2] for p in seg), 2)}
+
+
+FRONT_MIN = 0.5  # m: a foot that never gets this far out in front makes no blow
+
+
+def front_blows(track: list[list[float]], share: float = 0.5) -> list[list[int]]:
+    """[first, last+1] frames of each pass of a circling limb in front of the body (character space, +x forward):
+    a hurricane kick's foot goes round and round at one speed, so find_blows sees one long blow; here each time it
+    sweeps through the front, at least `share` of its furthest reach forward, is a blow of its own."""
+    x = np.array([p[0] for p in track], dtype=float)
+    top = float(np.hypot(np.array([p[0] for p in track]), np.array([p[1] for p in track])).max()) if track else 0.0
+    if top < FRONT_MIN:
+        return []
+    on = x > share * top
+    runs: list[list[int]] = []
+    for i, flag in enumerate(on):
+        if flag and (i == 0 or not on[i - 1]):
+            runs.append([i, i + 1])
+        elif flag:
+            runs[-1][1] = i + 1
+    return runs

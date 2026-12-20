@@ -84,3 +84,14 @@ def test_a_named_limb_swinging_round_the_hip_is_found_by_its_speed():
     assert len(wins) == 1 and 9 <= wins[0][0] <= 12
     # the way back is as fast as the way out here: the blow is the first fast run, up to the top of the arc
     assert wins[0][1] <= 16
+
+
+def test_a_spinning_kick_hits_each_time_the_foot_comes_round_in_front():
+    """strikes.front_blows: a hurricane kick's foot circles the body; each pass in front is a blow of its own."""
+    import math
+    circle = [[math.cos(i * 2 * math.pi / 20), math.sin(i * 2 * math.pi / 20), 0.7] for i in range(50)]
+    blows = strikes.front_blows(circle)
+    assert len(blows) == 3  # frames 0-3, 17-23, 37-43, 57+ cut by the clip's end
+    for a, b in blows:
+        assert all(circle[i][0] > 0.5 for i in range(a, b))
+    assert strikes.front_blows([[0.1, 0.0, 0.7]] * 10) == []

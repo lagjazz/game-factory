@@ -487,3 +487,28 @@ def test_a_street_may_stand_solid_blocks_behind_its_fronts(tmp_path, monkeypatch
         g["arena"]["blocks"] = bad
         with pytest.raises(wb.BrawlerSpecError, match="blocks"):
             wb.validate(g)
+
+
+def test_the_special_button_picks_a_move_by_its_assist():
+    """SP (kits/web/brawler/inputs.js assisted): "5" alone, "6" toward, "4" away, "2" crouching for a super."""
+    g = _game()
+    g["movesets"]["hero"]["palm"]["assist"] = "5"
+    g["movesets"]["hero"]["rush"]["assist"] = "2"
+    wb.validate(g)
+    for bad, words in (("9", "assist"), ("5x", "assist")):
+        g["movesets"]["hero"]["palm"]["assist"] = bad
+        with pytest.raises(wb.BrawlerSpecError, match=words):
+            wb.validate(g)
+    g = _game()
+    g["movesets"]["hero"]["palm"]["assist"] = "2"
+    with pytest.raises(wb.BrawlerSpecError, match="super"):
+        wb.validate(g)
+    g = _game()
+    g["movesets"]["hero"]["jab"]["assist"] = "5"
+    with pytest.raises(wb.BrawlerSpecError, match="special"):
+        wb.validate(g)
+    g = _game()
+    g["movesets"]["hero"]["palm"]["assist"] = "5"
+    g["movesets"]["hero"]["wheel"] = _move("gale_wheel", "214K", "special", assist="5")
+    with pytest.raises(wb.BrawlerSpecError, match="same assist"):
+        wb.validate(g)

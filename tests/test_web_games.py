@@ -468,3 +468,25 @@ def test_a_character_is_baked_again_when_a_clip_file_changes_in_place(tmp_path):
 
 def test_the_bake_stamp_covers_every_module_the_baker_imports():
     assert {"char_blender.py", "strikes.py", "hinge.py", "timing.py", "fist.py", "torso.py"} <= set(web_game.BAKER)
+
+
+def test_a_spinning_kick_names_its_one_foot_to_find_each_pass_in_front(char, tmp_path):
+    """"blows": "front" (char_blender: strikes.front_blows) needs the one limb that goes round."""
+    clips = {"idle": "a.fbx", "run": "a.fbx", "hurt": "a.fbx", "death": "a.fbx"}
+    wheel = {"fbx": "a.fbx", "attack": True, "blows": "front", "limb": "lfoot"}
+    fighter = {**char, "hold": "fist", "clips": {**clips, "wheel": wheel}}
+    assert char_worker.build_job(fighter, tmp_path)["clips"][-1]["blows"] == "front"
+    for bad in ({**wheel, "blows": "round"}, {k: v for k, v in wheel.items() if k != "limb"}, {**wheel, "limb": ["lfoot", "rfoot"]}):
+        with pytest.raises(char_worker.CharSpecError, match="blows"):
+            char_worker.build_job({**fighter, "clips": {**clips, "wheel": bad}}, tmp_path)
+
+
+def test_a_clip_may_be_lifted_off_the_ground(char, tmp_path):
+    """"lift" (metres, char_blender): an airborne loop played higher, e.g. a spinning kick whose source spins low."""
+    clips = {"idle": "a.fbx", "run": "a.fbx", "hurt": "a.fbx", "death": "a.fbx"}
+    spin = {"fbx": "a.fbx", "attack": True, "flying": True, "lift": 0.45}
+    fighter = {**char, "hold": "fist", "clips": {**clips, "spin": spin}}
+    assert char_worker.build_job(fighter, tmp_path)["clips"][-1]["lift"] == 0.45
+    for bad in ({**spin, "lift": -1}, {**spin, "lift": 3}, {**spin, "lift": "up"}, {k: v for k, v in spin.items() if k != "flying"}):
+        with pytest.raises(char_worker.CharSpecError, match="lift"):
+            char_worker.build_job({**fighter, "clips": {**clips, "spin": bad}}, tmp_path)

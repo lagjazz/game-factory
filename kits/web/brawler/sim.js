@@ -235,6 +235,7 @@ export class BrawlSim {
   }
 
   startMove(f, key, move, ex = false) {
+    f.starts = (f.starts ?? 0) + 1; // moves begun: tells a chained jab from the jab before it (demo.js)
     const row = f.char.clips[move.clip];
     const exMove = ex && f.meter >= EX.cost ? exOf(move) : null;
     if (exMove) move = exMove;

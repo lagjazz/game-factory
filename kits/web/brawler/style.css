@@ -199,3 +199,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; }
 .bw-arrow.near i { animation: bw-bob 0.9s ease-in-out infinite alternate; }
 @keyframes bw-bob { from { margin-top: -6px; } to { margin-top: 4px; } }
 .bw-pre .bw-map, .bw-pre .bw-arrow { display: none; }
+
+/* the demo's caption (?demo=1) */
+.bw-demo { position: absolute; left: 50%; top: 9%; transform: translateX(-50%); text-align: center; pointer-events: none;
+  color: #f4ead6; text-shadow: 0 2px 6px #000c; font-family: inherit; }
+.bw-demo b { display: block; font-size: 34px; letter-spacing: 0.04em; }
+.bw-demo code { display: block; font-size: 26px; margin: 4px 0 8px; color: #ffd27a; }
+.bw-demo span { display: block; font-size: 14px; opacity: 0.75; }
