@@ -87,7 +87,6 @@
       "timing": "light"
     },
     "low_upper": {
-      "elbows": "down",
       "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_Uppercut_R.fbx",
       "attack": true,
       "limb": "rfist",
@@ -162,8 +161,12 @@
       "attack": true
     },
     "jump_lkick": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_Jump_Loop2Kick.fbx",
-      "attack": true
+      "fbx": "lib:anims/ue_martial/Inplace_Jump_atk1.fbx",
+      "attack": true,
+      "flying": true,
+      "level": true,
+      "trim": [0.27, 0.73],
+      "limb": "lfoot"
     }
   }
 }

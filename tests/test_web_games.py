@@ -490,3 +490,15 @@ def test_a_clip_may_be_lifted_off_the_ground(char, tmp_path):
     for bad in ({**spin, "lift": -1}, {**spin, "lift": 3}, {**spin, "lift": "up"}, {k: v for k, v in spin.items() if k != "flying"}):
         with pytest.raises(char_worker.CharSpecError, match="lift"):
             char_worker.build_job({**fighter, "clips": {**clips, "spin": bad}}, tmp_path)
+
+
+def test_a_flying_clip_may_drop_its_own_jump(char, tmp_path):
+    """"level" (char_blender): a whole jump clip trimmed to its air part, its hips held at one height, because the game
+    already moves the body up and down along its own jump."""
+    clips = {"idle": "a.fbx", "run": "a.fbx", "hurt": "a.fbx", "death": "a.fbx"}
+    kick = {"fbx": "a.fbx", "attack": True, "flying": True, "level": True, "trim": [0.3, 0.7]}
+    fighter = {**char, "hold": "fist", "clips": {**clips, "jump_k": kick}}
+    assert char_worker.build_job(fighter, tmp_path)["clips"][-1]["level"] is True
+    for bad in ({**kick, "level": 1}, {k: v for k, v in kick.items() if k != "flying"}):
+        with pytest.raises(char_worker.CharSpecError, match="level"):
+            char_worker.build_job({**fighter, "clips": {**clips, "jump_k": bad}}, tmp_path)

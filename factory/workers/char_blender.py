@@ -18,6 +18,7 @@ import hinge  # noqa: E402  (plain numpy, tested in tests/test_hinge.py)
 import torso as torsos  # noqa: E402  (plain numpy, tested in tests/test_torso.py)
 import timing  # noqa: E402  (plain Python, tested in tests/test_timing.py)
 import fist as fists  # noqa: E402  (plain numpy, tested in tests/test_fist.py)
+import feet  # noqa: E402  (plain numpy, tested in tests/test_feet.py)
 OUT = JOB["out"]
 FPS = 30
 IN_PLACE = {"idle", "walk", "run", "jump"}
@@ -609,9 +610,31 @@ def fist_pose(arm):
                 except StopIteration:
                     continue
                 d = b.tail_local - b.head_local
-                axis = fists.curl_axis(d, normal) if finger != "Thumb" else fists.curl_axis(d, normal) * 0.6 + np.cross(normal, d / d.length) * 0.4
+                axis = fists.curl_axis(d, normal) if finger != "Thumb" else fists.thumb_axis(d, normal, fists.THUMB_MIX[j - 1])
                 local = b.matrix_local.to_3x3().inverted() @ Vector(axis)
                 out[b.name] = Quaternion(local.normalized(), math.radians(deg))
+    return out
+
+
+def relax_feet(arm, poses):
+    """Each foot off the floor bent at most feet.LIMITS from rest at the ankle and the toes (feet.py)."""
+    mw = arm.matrix_world
+    sides = []
+    for side in ("Left", "Right"):
+        try:
+            sides.append((bone_named(arm, side + "Foot"), {n: bone_named(arm, side + n) for n in feet.LIMITS}))
+        except StopIteration:
+            continue
+    out = []
+    for off, quats in poses:
+        set_pose(arm, (off, quats))
+        q = dict(quats)
+        for ankle, bones in sides:
+            w = feet.weight((mw @ arm.pose.bones[ankle].head).z)
+            for n, b in bones.items():
+                if w > 0 and b in q:
+                    q[b] = Quaternion(feet.limit(tuple(q[b]), feet.LIMITS[n], w))
+        out.append((off, q))
     return out
 
 
@@ -701,6 +724,8 @@ def process(arm, meshes):
         if spec.get("trim"):
             a, b = (round(t * FPS) for t in spec["trim"])
             poses = poses[a : b + 1]
+        if spec.get("level"):  # a whole jump cut to its air part: the game moves the body along its own jump
+            poses = ground(arm, meshes, [(Vector((o.x, o.y, 0.0)), q) for o, q in poses], True)
         fist = JOB.get("hold") == "fist"
         if spec.get("attack") and fist:
             limbs_all, roots_all, hips_all = limb_tracks(arm, poses)
@@ -726,6 +751,8 @@ def process(arm, meshes):
                 sub = elbows_down(arm, sub)
             if spec.get("torso") and win:
                 sub = torso_turn(arm, sub, win, spec["torso"].get("twist", 0), spec["torso"].get("lean", 0))
+            if fist:  # after the blows are found: a foot off the floor keeps the shape of its shoe
+                sub = relax_feet(arm, sub)
             if spec.get("timing") and fist and win and not isinstance(win[0], list):
                 sub, win = retime(arm, sub, win, spec, speed)
                 rate = 1.0  # the timing is in real frames: no further speed-up

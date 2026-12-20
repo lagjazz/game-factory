@@ -14,8 +14,11 @@ import numpy as np
 # degrees at the three joints of each finger
 ANGLES = {
     "Index": (80, 100, 70), "Middle": (85, 100, 70), "Ring": (88, 100, 70), "Pinky": (90, 100, 70),
-    "Thumb": (15, 40, 35),
+    "Thumb": (50, 45, 40),
 }
+# per thumb joint, how much of its bend is toward the palm (1) rather than across it, over the fingers (0): the base
+# swings over the index and middle fingers, as a real fist holds it, instead of sticking out below the hand
+THUMB_MIX = (0.3, 1.0, 1.0)
 
 
 def _unit(v) -> np.ndarray:
@@ -36,6 +39,12 @@ def palm_normal(hand, middle, thumb, right: bool = False) -> np.ndarray:
 def curl_axis(direction, normal) -> np.ndarray:
     """The axis a finger bone along direction turns about (right-handed, positive angle) to close into the palm."""
     return _unit(np.cross(_unit(direction), _unit(normal)))
+
+
+def thumb_axis(direction, normal, mix: float) -> np.ndarray:
+    """The axis a thumb bone turns about: mix of the curl into the palm, the rest a swing across it."""
+    d = _unit(direction)
+    return curl_axis(d, normal) * mix + np.cross(_unit(normal), d) * (1 - mix)
 
 
 def twist(q) -> tuple[float, float, float, float]:

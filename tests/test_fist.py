@@ -37,6 +37,20 @@ def test_angles_close_every_finger_and_tuck_the_thumb():
     assert max(fist.ANGLES["Thumb"]) < 60
 
 
+def test_the_thumb_folds_across_the_fingers():
+    # a thumb only bent toward the palm sticks out below the fist; its base swings over the fingers first
+    assert fist.ANGLES["Thumb"][0] >= 45
+    assert len(fist.THUMB_MIX) == 3 and fist.THUMB_MIX[0] < 0.5 and all(0 <= m <= 1 for m in fist.THUMB_MIX)
+
+
+def test_thumb_axis_mixes_curl_and_swing():
+    n = np.array([0.0, 0, -1])
+    d = np.array([0.0, -1, 0])
+    a = fist.thumb_axis(d, n, 0.0)
+    assert np.allclose(a, np.cross(n, d))
+    assert np.allclose(fist.thumb_axis(d, n, 1.0), fist.curl_axis(d, n))
+
+
 def test_twist_keeps_the_roll_and_drops_the_bend():
     # bone axis is local y: a roll about y with a wrist bend about x on top
     w, x, y, z = fist.twist((np.cos(0.4), 0.3, np.sin(0.4), 0.0))
