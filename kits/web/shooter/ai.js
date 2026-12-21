@@ -42,16 +42,18 @@ export function think(sim, u) {
     b.prev = sim.time;
     b.next = sim.time + THINK * (0.8 + sim.rnd() * 0.4);
     (u.def.vehicle ? planVehicle : u.side === "us" ? planAlly : planEnemy)(sim, u, b);
-    if (!u.def.vehicle && blastAhead(sim, u, b)) b.move = null; // wait out the fuse short of it
+    if (blastAhead(sim, u, b)) b.move = null; // wait out the fuse short of it
   }
   return act(sim, u, b);
 }
 
-/** A live grenade that will burst on u's way, while u is still clear of it: walking on would take u into the blast. */
+/** A live grenade that will burst on u's way, while u is still clear of it: walking on would take u into the blast.
+ * A vehicle stops only for its own side's (they tell it by radio); one of yours it does not see coming. */
 function blastAhead(sim, u, b) {
   const to = b.move?.path?.[0];
   if (!to) return false;
   return sim.grenades.some((g) => {
+    if (u.def.vehicle && g.side !== u.side) return false;
     const [x, y] = burstOf(g);
     return near(u, x, y) > DANGER && segDistance(u.x, u.y, to[0], to[1], x, y).d < DANGER;
   });

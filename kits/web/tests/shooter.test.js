@@ -492,6 +492,29 @@ describe("a live grenade on the way", () => {
   });
 });
 
+describe("a tank and a live grenade on its way", () => {
+  const drive = (side) => {
+    const g = game({
+      units: { p: { hp: 1e6, speed: 4, weapon: "rifle", grenades: 2 }, foe: { hp: 4000, speed: 3, weapon: "rifle", vehicle: "tank", radius: 1.6 } },
+      map: { cover: [] },
+      fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [18, 0], face: Math.PI }] }],
+      player: { unit: "p", at: [-12, 0] },
+    });
+    const s = new Shooter(g, 1);
+    const tank = s.units.find((u) => u.side === "them");
+    Object.assign(tank, { alert: true, aware: 1 });
+    s.grenades.push({ x: 8, y: 0, z: 0.1, vx: 0, vy: 0, vz: 0, fuse: 7, by: side === "them" ? tank : s.player, side, lands: [8, 0, 0.1] });
+    let closest = Infinity;
+    for (let i = 0; i < 6.9 / STEP; i++) {
+      s.step({});
+      closest = Math.min(closest, Math.hypot(tank.x - 8, tank.y));
+    }
+    return closest;
+  };
+  it("waits short of one its own side threw", () => expect(drive("them")).toBeGreaterThan(5.5));
+  it("does not see one of yours coming: it drives on", () => expect(drive("us")).toBeLessThan(5));
+});
+
 describe("the computer player creeping up", () => {
   it("keeps going for the foe it set out for when it loses sight of it a moment, not off to another and back", () => {
     const g = game({
