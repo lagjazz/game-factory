@@ -467,6 +467,24 @@ describe("a foe who lost you long ago", () => {
   });
 });
 
+describe("the computer player out of rounds", () => {
+  it("goes for the magazines the dead left, or a supply crate, though a foe it cannot kill is in sight", () => {
+    const g = game({
+      weapons: { rifle: { ...W.rifle, ammo: 20 } },
+      supplies: [[-10, 7]],
+      fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [8, 0], face: Math.PI }] }],
+    });
+    const s = new Shooter(g, 1);
+    const foe = s.units.find((u) => u.side === "them");
+    Object.assign(foe, { alert: true, aware: 1, hp: 1e6 });
+    Object.assign(s.player.guns[0], { mag: 0, spare: 0 });
+    s.drops.push({ x: -4, y: -6, rounds: 10, taken: false });
+    run(s, () => playerBot(s), 20);
+    expect(s.drops[0].taken || s.supplies[0].taken).toBe(true);
+    expect(s.player.guns[0].mag + s.player.guns[0].spare).toBeGreaterThan(0);
+  });
+});
+
 describe("a foe hunting you", () => {
   it("plans its way at most every few seconds, though you keep moving (paths are dear on a big map)", () => {
     const g = game({

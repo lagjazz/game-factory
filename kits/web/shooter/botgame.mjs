@@ -7,7 +7,7 @@ import { Shooter } from "./sim.js";
 import { playerBot } from "./ai.js";
 
 /** Seconds a computer game may last: a long route has many fights. */
-export const longest = (g) => Math.max(900, 250 * g.fights.length);
+export const longest = (g) => Math.max(900, 320 * g.fights.length);
 
 /** Play one game of this level with the computer player at this skill: what happened, in plain numbers. */
 export function playGame(game, skill, seed) {

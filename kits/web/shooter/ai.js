@@ -375,6 +375,18 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
       if (b.hideAt) return Object.assign(b, { target: null, fire: false, spot: null }), act(sim, u, b);
     }
     b.hideAt = null;
+    // every gun empty: fetch rounds (the dead's magazines, a supply crate) before anything else; grenades meanwhile
+    if (u.guns.length && u.guns.every((g) => g.mag + g.spare <= 0)) {
+      const stores = [...sim.drops, ...sim.supplies].filter((d) => !d.taken).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y));
+      const store = stores[0];
+      if (store && (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, store.x, store.y) > 0.5)) goTo(sim, u, b, [store.x, store.y]);
+      if (seen && u.grenades > 0 && near(u, seen.x, seen.y) > 6 && near(u, seen.x, seen.y) < 17 && sim.time - (b.lastNade ?? -99) > 3) {
+        b.lastNade = sim.time;
+        b.grenade = [seen.x, seen.y];
+      }
+      Object.assign(b, { spot: null, fire: false, target: null });
+      return act(sim, u, b);
+    }
     // a tank and nothing that hurts it: fetch the gun that does, before anything else
     const armour = sim.foesOf(u).some((o) => o.def.vehicle && (o.alert || near(u, o.x, o.y) < 30));
     const noRockets = armour && !u.guns.some((g) => g.w.pierce && g.mag + g.spare > 0);
