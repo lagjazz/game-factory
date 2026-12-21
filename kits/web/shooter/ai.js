@@ -200,13 +200,19 @@ function planFight(sim, u, b, { anchor, hide, shoot, flank }) {
 
 /** An enemy who lost the trail long ago while its fight goes on comes looking, at a walk, towards where the player
  * is: a squad that hid in a back room for good would leave a fight nobody can finish. It stays on its own ground. */
+const HUNT_REPATH = 2;
 function hunt(sim, u, b) {
   const p = sim.player;
   if (!p?.alive) return;
   b.walk = true;
   b.spot = null;
   const goal = b.move?.goal;
-  if (!goal || near(p, goal[0], goal[1]) > 4 || near(u, goal[0], goal[1]) < 1) goTo(sim, u, b, [p.x, p.y]);
+  // a fresh way at most every HUNT_REPATH seconds: a path across a big map is dear, and a dozen foes hunt at once
+  const stale = !goal || near(p, goal[0], goal[1]) > 4 || near(u, goal[0], goal[1]) < 1;
+  if (stale && !(sim.time - (b.huntAt ?? -Infinity) < HUNT_REPATH)) {
+    goTo(sim, u, b, [p.x, p.y]);
+    b.huntAt = sim.time;
+  }
   const a = Math.atan2(p.y - u.y, p.x - u.x) + Math.sin(sim.time * 1.1 + u.id) * 0.9;
   b.lookAt = [u.x + Math.cos(a) * 10, u.y + Math.sin(a) * 10];
 }

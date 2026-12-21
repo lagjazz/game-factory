@@ -2,7 +2,7 @@
 // Every soldier (the player too) is moved by the same intent: {mx, my, ax, ay, fire, crouch, grenade, reload, roll, order}.
 // Do not edit: change game.json instead.
 import { seeded } from "../core/sim.js";
-import { LOW, blockedAt, coverSpots, crossAt, makeNav, pushOut, segDistance, solidsOf, THICK, walkable } from "./map.js";
+import { LOW, apart, blockedAt, coverSpots, crossAt, makeNav, pushOut, segDistance, solidsOf, THICK, walkable } from "./map.js";
 import { think } from "./ai.js";
 import { callHelp, hearBlast, hearCalls, spot } from "./sense.js";
 
@@ -342,7 +342,7 @@ export class Shooter {
     let best = null;
     let bestD = R + THICK / 2 + 0.65; // a step from the wall still counts: you are in it
     for (const w of this.solids.walls) {
-      if (!w.low) continue;
+      if (!w.low || apart(w, u.x, u.y, u.x, u.y, bestD)) continue;
       const { d } = segDistance(w.ax, w.ay, w.bx, w.by, u.x, u.y);
       if (d < bestD) [best, bestD] = [w, d];
     }

@@ -62,6 +62,14 @@ export function circleAt(px, py, qx, qy, cx, cy, r) {
   return t >= 0 && t <= 1 ? t : null;
 }
 
+/** A wall's bounds [x0, y0, x1, y1], kept on it: a quick no before the exact test, on a map of hundreds of walls. */
+const boxOf = (w) => (w.box ??= [Math.min(w.ax, w.bx), Math.min(w.ay, w.by), Math.max(w.ax, w.bx), Math.max(w.ay, w.by)]);
+/** True when the segment p-q, widened by m, cannot touch wall w. */
+export const apart = (w, px, py, qx, qy, m) => {
+  const b = boxOf(w);
+  return Math.max(px, qx) < b[0] - m || Math.min(px, qx) > b[2] + m || Math.max(py, qy) < b[1] - m || Math.min(py, qy) > b[3] + m;
+};
+
 /** Everything solid on the map, from game.map. */
 export function solidsOf(map) {
   const walls = (map.cover ?? []).map(([ax, ay, bx, by, kind = "low"], i) => ({ id: i, ax, ay, bx, by, kind, top: topOf(kind), low: topOf(kind) === LOW }));
@@ -83,7 +91,7 @@ export function solidsOf(map) {
 export function blockedAt(solids, px, py, hp, qx, qy, hq, skip = null) {
   let best = null;
   for (const w of solids.walls) {
-    if (w === skip) continue;
+    if (w === skip || apart(w, px, py, qx, qy, THICK)) continue;
     const t = crossAt(px, py, qx, qy, w.ax, w.ay, w.bx, w.by, THICK / 2);
     if (t === null || (best && t >= best.t)) continue;
     if (hp + (hq - hp) * t < w.top) best = { t, wall: w };
@@ -98,9 +106,10 @@ export function blockedAt(solids, px, py, hp, qx, qy, hq, skip = null) {
 /** Push a circle (x, y, r) out of everything solid. Returns the new [x, y]. */
 export function pushOut(solids, x, y, r) {
   for (let pass = 0; pass < 2; pass++) {
+    const need = r + THICK / 2;
     for (const w of solids.walls) {
+      if (apart(w, x, y, x, y, need)) continue;
       const { d, t } = segDistance(w.ax, w.ay, w.bx, w.by, x, y);
-      const need = r + THICK / 2;
       if (d >= need) continue;
       const [cx, cy] = [w.ax + (w.bx - w.ax) * t, w.ay + (w.by - w.ay) * t];
       const [nx, ny] = d > 1e-6 ? [(x - cx) / d, (y - cy) / d] : [-(w.by - w.ay), w.bx - w.ax].map((v) => v / (Math.hypot(w.bx - w.ax, w.by - w.ay) || 1));
@@ -124,7 +133,7 @@ export function pushOut(solids, x, y, r) {
 
 /** True when nothing solid stands between a and b for a body of radius r walking it. */
 export function walkable(solids, ax, ay, bx, by, r) {
-  for (const w of solids.walls) if (crossAt(ax, ay, bx, by, w.ax, w.ay, w.bx, w.by, THICK / 2 + r) !== null) return false;
+  for (const w of solids.walls) if (!apart(w, ax, ay, bx, by, THICK + r) && crossAt(ax, ay, bx, by, w.ax, w.ay, w.bx, w.by, THICK / 2 + r) !== null) return false;
   for (const c of solids.rounds) if (circleAt(ax, ay, bx, by, c.x, c.y, c.r + r) !== null) return false;
   return true;
 }

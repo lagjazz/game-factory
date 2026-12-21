@@ -467,6 +467,26 @@ describe("a foe who lost you long ago", () => {
   });
 });
 
+describe("a foe hunting you", () => {
+  it("plans its way at most every few seconds, though you keep moving (paths are dear on a big map)", () => {
+    const g = game({
+      map: { cover: [[0, -5, 0, 5, "high"], [0, -5, 8, -5, "high"], [0, 5, 8, 5, "high"]] },
+      fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [4, 0], face: 0 }] }],
+      player: { unit: "p", at: [-12, 0] },
+    });
+    const s = new Shooter(g, 1);
+    const foe = s.units.find((u) => u.side === "them");
+    Object.assign(foe, { alert: true, aware: 1 });
+    foe.brain.last = { o: s.player, x: 2, y: 0, at: -30 };
+    let paths = 0;
+    const path = s.nav.path.bind(s.nav);
+    s.nav.path = (...a) => (paths++, path(...a));
+    // the player runs up and down out of its sight, 10 m each way
+    run(s, () => ({ move: [0, Math.sin(s.time * 1.5) > 0 ? 1 : -1] }), 12);
+    expect(paths).toBeLessThanOrEqual(6);
+  });
+});
+
 describe("the muzzle of a gun model", () => {
   it("is the middle of the barrel's far end, not the middle of the gun", async () => {
     const THREE = await import("three");
