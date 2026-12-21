@@ -32,6 +32,8 @@ gf web-check $P/合集                         # 每一关都检查一遍，问�
 - 玩的时候：打赢一关，结束画面写 "Click for level 2: Old Town"，点一下进下一关（页面重新加载，地面、光照、城镇都换新的）。地址后加 `?level=2` 直接玩第 2 关。
 - 门禁截图按关分开：`shots/level1_fight_1.png`、`shots/level2_fight_1.png`……
 
+Ashfall 只留一个项目：`ashfall-campaign`，四关都在里面：Ashfall Street、Ashfall Town、Old Town、Night Quarter，另有战区。每关的布局源文件在 `ashfall-campaign/levels/`。以前单独做的 ashfall、ashfall-town、ashfall-route、ashfall-night 已经移到 `/mnt/ai/game-factory-data/archive/ashfall-variants/`。改了射击 kit，只测这一个项目。
+
 ## 战区（反复玩）`operation`
 
 一场战役打完就没了；`operation` 让同一个游戏值得反复开（设计见 `docs/ASHFALL_REPLAY_DESIGN.md`）。
@@ -282,7 +284,7 @@ gf sfx-carve <解压后的包目录> kits/web/specs/shooter_carve.json
 
 碰撞、视线和寻路的每次测试都先拿墙的包围盒排除远处的墙（`map.js` 的 `apart`）。第 3 关那样近 800 面墙的地图，模拟因此快了约 10 倍，一次寻路从 27 ms 降到 1 ms。以前第 3 关第一段测出过 16 fps，就是因为这个。
 
-电脑玩家所有枪都打空了，会先去捡死人掉的弹匣或最近的补给箱，路上看见敌人就扔手雷（`ai.js` 的 `playerBot`）。电脑玩家开始偷袭一个没发现它的敌人后，6 秒内就算被门框挡住看不见，也继续朝那个敌人走（`STALK`）。以前它在 ashfall-town 的一扇门口来回挪了 15 分钟：看得见远处那个就走过去，看不见又转去近处那个。以前它会蹲在原地，和同样蹲着的敌人一直耗下去，门槛就记成卡住。一局电脑对局最多 max(900, 320 × 战斗段数) 秒（`botgame.mjs` 的 `longest`）。敌人翻倍后一段能打 10 分钟，原来按每段 250 秒算不够打完。
+电脑玩家所有枪都打空了，会先去捡死人掉的弹匣或最近的补给箱，路上看见敌人就扔手雷（`ai.js` 的 `playerBot`）。电脑玩家开始偷袭一个没发现它的敌人后，6 秒内就算被门框挡住看不见，也继续朝那个敌人走（`STALK`）。以前它在 Ashfall Town 的一扇门口来回挪了 15 分钟：看得见远处那个就走过去，看不见又转去近处那个。以前它会蹲在原地，和同样蹲着的敌人一直耗下去，门槛就记成卡住。一局电脑对局最多 max(900, 320 × 战斗段数) 秒（`botgame.mjs` 的 `longest`）。敌人翻倍后一段能打 10 分钟，原来按每段 250 秒算不够打完。
 
 `fights` 里的 `cleared` 是电脑玩家 8 局里有几局打过这段，`cleared_by_second` 是平均第几秒打完。一段平均 30–90 秒最好。
 

@@ -97,8 +97,8 @@ gf web-check $P                                    # 6. 机器人实玩门禁（
 - 敌人默认朝着这一行玩家进来的方向看。
 - 一条路线连打六场，血会一路掉：每行开头放一个 `"supply": true`，最后一场前再放一个。
 - 最后一场有坦克，用 `square` 不用 `yard`：一行里的 yard 是一条 40 米的光秃走廊，坦克从头打到尾；广场有树、纪念碑可以躲。
-- 例子（Old Town 弯曲版，`ashfall-route`）：22 个敌人、六场仗，电脑玩家赢一局约 10 分钟，是一条直街版本的两倍长。
-- 例子 2（第 3 关 Night Quarter，`ashfall-night`，夜里）：168×116 米、三行、六场仗、每场带 1–2 个屋里的兵（`rooms`）。
+- 例子（Old Town 弯曲版，`ashfall-campaign` 第 3 关，布局在 `ashfall-campaign/levels/3_old_town.json`）：22 个敌人、六场仗，电脑玩家赢一局约 10 分钟，是一条直街版本的两倍长。
+- 例子 2（Night Quarter，`ashfall-campaign` 第 4 关，夜里，布局在 `levels/4_night_quarter.json`）：168×116 米、三行、六场仗、每场带 1–2 个屋里的兵（`rooms`）。
   第一版 30 个敌人 bot 只赢 1/8（第一场就死在 4 个兵加 Depot 赶来帮忙的人手里），
   减到 Rail Crossing 2+1、Tram Stop 2+重机枪+1、Power Station 坦克+2 后赢 3/8。帮忙（指南 18）让相邻两场仗连在一起，敌人数要比没有帮忙时少一点。
 - 代码：`kits/web/shooter/level/route.js`（每行用一条街的生成器在自己的坐标里做，往西走的行左右镜像）。
