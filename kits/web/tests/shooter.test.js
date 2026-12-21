@@ -492,6 +492,23 @@ describe("a live grenade on the way", () => {
   });
 });
 
+describe("the computer player creeping up", () => {
+  it("keeps going for the foe it set out for when it loses sight of it a moment, not off to another and back", () => {
+    const g = game({
+      map: { cover: [[-14, 3, -6, 3, "high"]] },
+      fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [9, 0], face: 0 }, { unit: "foe", at: [-10, 6], face: Math.PI / 2 }] }],
+    });
+    const s = new Shooter(g, 1);
+    const [far] = s.units.filter((u) => u.side === "them");
+    s.step(playerBot(s));
+    expect(s.player.brain.move?.goal).toEqual([far.x, far.y]); // seen, unaware, far: creep up on it
+    s.solids.walls.push({ id: 99, ax: -2, ay: -1, bx: -2, by: 1, kind: "high", top: 2.8, low: false }); // a doorway's edge hides it
+    s.player.brain.next = 0;
+    s.step(playerBot(s));
+    expect(s.player.brain.move?.goal).toEqual([far.x, far.y]);
+  });
+});
+
 describe("the computer player out of rounds", () => {
   it("goes for the magazines the dead left, or a supply crate, though a foe it cannot kill is in sight", () => {
     const g = game({

@@ -359,6 +359,7 @@ function act(sim, u, b) {
 }
 
 /** The player played by the computer (for the gate): walks to the next fight, then fights like everyone else. */
+const STALK = 6; // seconds the computer player keeps after a foe it set out to creep up on, out of sight
 export function playerBot(sim, { skill = 0.6 } = {}) {
   const u = sim.player;
   const b = u.brain;
@@ -425,6 +426,7 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
     const sneaking = seen && !seen.alert && !sim.foesOf(u).some((o) => o.alert && near(u, o.x, o.y) < SEE) && near(u, seen.x, seen.y) > 15;
     if (sneaking) {
       // it has not seen us: creep closer before the first shot
+      b.stalk = { o: seen, until: sim.time + STALK };
       if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, seen.x, seen.y) > 3) goTo(sim, u, b, [seen.x, seen.y]);
       Object.assign(b, { target: null, fire: false, spot: null, lookAt: [seen.x, seen.y] });
     } else if (seen || (busy && b.last && sim.time - b.last.at < 15)) planFight(sim, u, b, { anchor: null, hide: [0.4, 0.9], shoot: [1.2, 2.2], flank: false });
@@ -437,7 +439,9 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
     else {
       const left = sim.foesOf(u);
       const next = sim.fights.find((f) => f.state !== "clear");
-      const foe = next && left.filter((o) => o.fight === next).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0];
+      // the one we set out to creep up on, though a doorway's edge hides it a moment; else the nearest
+      const stalked = b.stalk && sim.time < b.stalk.until && b.stalk.o.alive && !b.stalk.o.alert ? b.stalk.o : null;
+      const foe = stalked ?? (next && left.filter((o) => o.fight === next).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0]);
       const arm = sim.arms.find((a) => !a.taken && near(u, a.x, a.y) < 18);
       const goal = arm ? [arm.x, arm.y] : foe ? [foe.x, foe.y] : next ? [(next.zone[0] + next.zone[2]) / 2, (next.zone[1] + next.zone[3]) / 2] : sim.game.exit ?? [u.x, u.y];
       if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, ...goal) > 3) goTo(sim, u, b, goal);
