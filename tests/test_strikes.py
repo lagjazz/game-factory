@@ -95,3 +95,11 @@ def test_a_spinning_kick_hits_each_time_the_foot_comes_round_in_front():
     for a, b in blows:
         assert all(circle[i][0] > 0.5 for i in range(a, b))
     assert strikes.front_blows([[0.1, 0.0, 0.7]] * 10) == []
+
+
+def test_a_flurry_seen_as_one_long_run_is_counted_as_its_punches():
+    blows = strikes.flurry([[2, 4], [10, 52]], 6)
+    assert len(blows) == 6 and blows[0][0] == 10 and blows[-1][1] <= 52
+    assert all(a < b for a, b in blows) and all(x[1] < y[0] for x, y in zip(blows, blows[1:]))
+    with pytest.raises(ValueError, match="do not fit"):
+        strikes.flurry([[0, 9]], 6)

@@ -790,6 +790,9 @@ def process(arm, meshes):
                 blows = strikes.find_blows(limbs_all, FPS, speed, roots_all, hips_all if spec.get("limb") else None)
             if not blows:
                 raise SystemExit(f"clip {spec['name']}: no blow found (no fist, elbow, knee or foot goes out fast)")
+            if isinstance(spec.get("blows"), int):  # a flurry: one long run of quick punches, counted apart
+                blows = strikes.flurry(blows, spec["blows"])
+                spec = {**spec, "hits": len(blows)}
             parts = cut(spec, None, blows, len(poses))
         elif spec.get("attack"):
             parts = cut(spec, tracks(arm, weapon, top, poses)[1])

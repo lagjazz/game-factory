@@ -90,6 +90,16 @@ def find_blows(limbs: Track, fps: float, speed: float = 1.0, roots: Track | None
     return _to_furthest(limbs, merged) if relative_to is not None else merged
 
 
+def flurry(blows: list[list[int]], n: int) -> list[list[int]]:
+    """A flurry of n punches so quick that find_blows sees one long run: that run cut into n equal blows, each with a
+    third of its share left empty so the game counts them apart."""
+    a, b = max(blows, key=lambda w: w[1] - w[0])
+    step = (b - a) / n
+    if step < 3:
+        raise ValueError(f"{n} blows do not fit in {b - a} frames")
+    return [[round(a + i * step), round(a + i * step + step * 2 / 3)] for i in range(n)]
+
+
 def striker(limbs: Track, a: int, b: int, roots: Track | None = None) -> str:
     """The limb that reaches out furthest between frames a and b: the one that lands the blow."""
     dist = _reach(limbs, roots)

@@ -5,7 +5,7 @@
   "faces": 40000,
   "hold": "fist",
   "clips": {
-    "idle": "lib:anims/mixamo_fight/bouncing_fight_idle.fbx",
+    "idle": "lib:anims/ue_stylish_fighter/Movement/Fighter_Idle_fight.fbx",
     "walk": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Walk_F_IP.fbx",
     "walk_back": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Walk_B_IP.fbx",
     "run": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Jog_F_IP.fbx",
@@ -44,41 +44,50 @@
       "loop": true
     },
     "death": "lib:anims/fighting_animset_pro/KB_KO_Head.fbx",
-    "win": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_Stretch.fbx",
-      "trim": [
-        0,
-        3.5
-      ]
-    },
+    "win": "lib:anims/ue_stylish_fighter/Other/Fighter_Taunt.fbx",
     "jab": {
-      "elbows": "down",
-      "fbx": "lib:anims/ue_punch/A_jab_01.fbx",
-      "attack": true,
-      "timing": "light"
-    },
-    "hook": {
-      "fbx": "lib:anims/ue_punch/A_rightcross.fbx",
+      "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Combo03_1_IP.fbx",
       "attack": true,
       "limb": "rfist",
       "timing": {
-        "startup": 12,
+        "startup": 4,
+        "active": 3,
+        "hold": 4,
+        "recovery": 9
+      }
+    },
+    "hook": {
+      "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Attack01_IP.fbx",
+      "attack": true,
+      "limb": "rfist",
+      "timing": {
+        "startup": 11,
         "active": 4,
         "hold": 12,
         "recovery": 18
       }
     },
     "front_kick": {
-      "fbx": "lib:anims/kimodo_fight/k_front_kick.fbx",
+      "fbx": "lib:anims/ue_stylish_fighter/Attacks/Fighter_ComboA_5.fbx",
       "attack": true,
-      "limb": "rfoot",
-      "timing": "medium"
+      "limb": "lfoot",
+      "timing": {
+        "startup": 6,
+        "active": 3,
+        "hold": 6,
+        "recovery": 11
+      }
     },
     "roundhouse": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_m_RoundhouseKickRight.fbx",
-      "limb": "rfoot",
+      "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Attack03_IP.fbx",
       "attack": true,
-      "timing": "heavy"
+      "limb": "rfoot",
+      "timing": {
+        "startup": 10,
+        "active": 4,
+        "hold": 7,
+        "recovery": 18
+      }
     },
     "low_jab": {
       "elbows": "down",
@@ -87,10 +96,15 @@
       "timing": "light"
     },
     "low_upper": {
-      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_Uppercut_R.fbx",
+      "fbx": "lib:anims/ue_stylish_fighter/Attacks/Fighter_Uppercut.fbx",
       "attack": true,
       "limb": "rfist",
-      "timing": "heavy"
+      "timing": {
+        "startup": 8,
+        "active": 4,
+        "hold": 8,
+        "recovery": 18
+      }
     },
     "low_kick": {
       "fbx": "lib:anims/kimodo_fight/k_low_kick.fbx",
@@ -106,40 +120,37 @@
       "timing": "sweep"
     },
     "palm_cast": {
-      "hands": "open",
-      "fbx": "lib:anims/mixamo_fight/fireball.fbx",
+      "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Skill03_IP.fbx",
       "attack": true,
+      "hands": "open",
       "windup": 0.3,
       "recover": 0.45,
-      "speed": 1.2
+      "limb": "rfist"
     },
     "crane_rise": {
-      "fbx": "lib:anims/ue_martial/attacks_Jump_UpperCut01.fbx",
+      "fbx": "lib:anims/ue_stylish_fighter/Attacks/Fighter_Uppercut_rising.fbx",
       "attack": true,
       "windup": 0.12,
-      "recover": 0.55,
+      "recover": 0.5,
       "limb": "rfist"
     },
     "gale_wheel": {
-      "fbx": "lib:anims/mixamo_fight/hurricane_kick.fbx",
+      "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Skill04_IP.fbx",
       "attack": true,
-      "limb": "lfoot",
       "flying": true,
-      "windup": 0.1,
+      "windup": 0.12,
       "recover": 0.35,
-      "speed": 0.75,
-      "blows": "front",
-      "lift": 0.45
+      "limb": "lfoot"
     },
     "tide_rush": {
-      "fbx": "lib:anims/mixamo_fight/quad_punch.fbx",
+      "fbx": "lib:anims/ue_stylish_fighter/Attacks/Fighter_RushPunches.fbx",
       "attack": true,
-      "hits": 4,
-      "windup": 0.2,
-      "recover": 0.25
+      "windup": 0.1,
+      "recover": 0.2,
+      "blows": 7
     },
     "tide_final": {
-      "fbx": "lib:anims/ue_punch/A_rightcross.fbx",
+      "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Skill01_IP.fbx",
       "attack": true,
       "limb": "rfist"
     },
@@ -157,7 +168,10 @@
       "attack": true,
       "flying": true,
       "level": true,
-      "trim": [0.28, 0.62],
+      "trim": [
+        0.28,
+        0.62
+      ],
       "limb": "lfoot"
     },
     "jump_punch": {
@@ -165,11 +179,14 @@
       "attack": true
     },
     "jump_lkick": {
-      "fbx": "lib:anims/ue_martial/Inplace_Jump_atk1.fbx",
+      "fbx": "lib:anims/ue_stylish_fighter/Attacks/Fighter_HighKick_air.fbx",
       "attack": true,
       "flying": true,
-      "level": true,
-      "trim": [0.27, 0.73],
+      "limb": "lfoot"
+    },
+    "slide": {
+      "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_RunningAtk_IP.fbx",
+      "attack": true,
       "limb": "lfoot"
     }
   }

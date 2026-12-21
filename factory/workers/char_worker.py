@@ -88,8 +88,10 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
             raise CharSpecError(f"clips.{clip_name}.level: true, on a flying clip, holds its hips at one height (the game jumps)")
         if "lift" in c and not (isinstance(c["lift"], (int, float)) and 0 < c["lift"] <= 1.5 and c.get("flying")):
             raise CharSpecError(f"clips.{clip_name}.lift: metres (0 to 1.5) to raise a flying clip (\"flying\": true)")
-        if "blows" in c and (c["blows"] != "front" or not isinstance(c.get("limb"), str)):
-            raise CharSpecError(f'clips.{clip_name}.blows: "front" (each pass of a circling limb in front), with one "limb"')
+        flurry = isinstance(c.get("blows"), int) and not isinstance(c["blows"], bool) and 2 <= c["blows"] <= 12
+        if "blows" in c and not flurry and (c["blows"] != "front" or not isinstance(c.get("limb"), str)):
+            raise CharSpecError(f'clips.{clip_name}.blows: "front" (each pass of a circling limb in front), with one "limb"; '
+                                "or 2 to 12, a flurry's quick punches counted apart")
         if c.get("hands", "fist") not in ("fist", "open"):
             raise CharSpecError(f"clips.{clip_name}.hands must be fist or open")
         clips.append({**c, "name": clip_name, "fbx": _find_fbx(c["fbx"]), "loop": loop})
