@@ -467,6 +467,31 @@ describe("a foe who lost you long ago", () => {
   });
 });
 
+describe("a live grenade on the way", () => {
+  it("a foe hunting you, whose way passes where a grenade will burst, waits out the fuse instead of walking into it", () => {
+    // a wall between us; it lost us long ago and comes looking, straight down y = 0
+    const g = game({
+      map: { cover: [[-8, -6, -8, 6, "high"]] },
+      fights: [{ name: "f", zone: [-20, -10, 20, 10], groups: [{ unit: "foe", at: [12, 0], face: Math.PI }] }],
+      player: { unit: "p", at: [-12, 0] },
+    });
+    const s = new Shooter(g, 1);
+    const foe = s.units.find((u) => u.side === "them");
+    Object.assign(foe, { alert: true, aware: 1, grenades: 0 });
+    run(s, {}, 0.5);
+    foe.brain.last = { o: s.player, x: -12, y: 0, at: s.time - 30 };
+    foe.fight.intel = foe.brain.last;
+    run(s, {}, 0.5); // it sets off
+    s.grenades.push({ x: 4, y: 0, z: 0.1, vx: 0, vy: 0, vz: 0, fuse: 2, by: foe, lands: [4, 0, 0.1] });
+    let closest = Infinity;
+    for (let i = 0; i < 1.9 / STEP; i++) {
+      s.step({});
+      closest = Math.min(closest, Math.hypot(foe.x - 4, foe.y));
+    }
+    expect(closest).toBeGreaterThan(5.5);
+  });
+});
+
 describe("the computer player out of rounds", () => {
   it("goes for the magazines the dead left, or a supply crate, though a foe it cannot kill is in sight", () => {
     const g = game({

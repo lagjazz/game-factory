@@ -1,7 +1,7 @@
 // How the computer's soldiers fight: find cover against the one they fear, come up and shoot in bursts,
 // throw a grenade at someone who hides too long, run from grenades, and flank. Allies stay near the player
 // (or where the player sent them). Returns the same intent the player's hands give. Do not edit: change game.json instead.
-import { blockedAt, crossAt, THICK } from "./map.js";
+import { blockedAt, crossAt, segDistance, THICK } from "./map.js";
 import { perceive, SUSPECT } from "./sense.js";
 
 const THINK = 0.25; // seconds between decisions; aiming and walking go on every step
@@ -42,8 +42,19 @@ export function think(sim, u) {
     b.prev = sim.time;
     b.next = sim.time + THINK * (0.8 + sim.rnd() * 0.4);
     (u.def.vehicle ? planVehicle : u.side === "us" ? planAlly : planEnemy)(sim, u, b);
+    if (!u.def.vehicle && blastAhead(sim, u, b)) b.move = null; // wait out the fuse short of it
   }
   return act(sim, u, b);
+}
+
+/** A live grenade that will burst on u's way, while u is still clear of it: walking on would take u into the blast. */
+function blastAhead(sim, u, b) {
+  const to = b.move?.path?.[0];
+  if (!to) return false;
+  return sim.grenades.some((g) => {
+    const [x, y] = burstOf(g);
+    return near(u, x, y) > DANGER && segDistance(u.x, u.y, to[0], to[1], x, y).d < DANGER;
+  });
 }
 
 // ---- decisions (every THINK seconds) ----
@@ -206,6 +217,12 @@ function hunt(sim, u, b) {
   if (!p?.alive) return;
   b.walk = true;
   b.spot = null;
+  const nade = sim.grenades.find((g) => near(u, ...burstOf(g)) < DANGER);
+  if (nade) {
+    const [x, y] = burstOf(nade);
+    b.walk = false;
+    return goTo(sim, u, b, [u.x + (u.x - x) * 2, u.y + (u.y - y) * 2]); // out of the blast first, running
+  }
   const goal = b.move?.goal;
   // a fresh way at most every HUNT_REPATH seconds: a path across a big map is dear, and a dozen foes hunt at once
   const stale = !goal || near(p, goal[0], goal[1]) > 4 || near(u, goal[0], goal[1]) < 1;
