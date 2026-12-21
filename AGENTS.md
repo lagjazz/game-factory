@@ -14,5 +14,6 @@ gf guide 00
 2. 绝不停止 Strata（GPU1，端口 8000）；GPU0 一次只做一件事。
 3. 门禁命令退出码不为 0，就是没完成。
 4. 做 3D 动作/射击游戏前，必须通读 `docs/VFX_AND_COMBAT_JUICE_SPEC.md`（打击爽感与爆头标准）和 `docs/WEB_FPS_AND_QUALITY_LESSONS.md`（绑骨动作、`gait.js`+`FootLock` 消除滑步、真实 PBR 与 `ready/sounds/combat/` 音效硬红线）。
+5. 找素材顺序：先查成品库 `gf assets search <词>`；没有再查 `/mnt/mybook/Assets` 原始素材索引 `gf raw find <中/英文词>`（更新索引：`gf raw index`）；提取转换后用 `gf assets add` 入成品库供其他游戏共用。
 
 改工厂代码：先写测试（`tests/`），跑 `/mnt/ai/game-factory-data/.venv/bin/python -m pytest tests -q`；不经用户同意不要 commit。

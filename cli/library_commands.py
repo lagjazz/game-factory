@@ -118,4 +118,80 @@ def where_cmd(ref: str):
     click.echo(str(path))
 
 
-COMMANDS = (assets,)
+@click.group("raw")
+def raw():
+    """Index & search raw source assets (/mnt/mybook/Assets): archives, FBX animations, Unreal/Unity packs."""
+
+
+@raw.command("index")
+@click.option("--root", type=click.Path(exists=True, file_okay=False, path_type=Path), default=None,
+              help="Raw assets root directory (default: GF_RAW_ASSETS_ROOT or /mnt/mybook/Assets)")
+def raw_index_cmd(root: Path | None):
+    """Scan raw source assets and build/refresh the fast SQLite search index."""
+    from factory import raw_index
+
+    try:
+        meta = raw_index.build_index(root=root)
+    except FileNotFoundError as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps(meta, indent=2, ensure_ascii=False))
+
+
+@raw.command("stats")
+@click.option("--json", "as_json", is_flag=True)
+def raw_stats_cmd(as_json: bool):
+    """Show summary counts and storage breakdown of the indexed raw asset library."""
+    from factory import raw_index
+
+    try:
+        s = raw_index.stats()
+    except FileNotFoundError as exc:
+        raise click.ClickException(str(exc)) from exc
+    if as_json:
+        click.echo(json.dumps(s, indent=2, ensure_ascii=False))
+        return
+    click.echo(f"Raw Assets Root : {s.get('root')}")
+    click.echo(f"Indexed At      : {s.get('built_at')}")
+    click.echo(f"Total Packs     : {s.get('pack_count')}  |  Total Files: {s.get('file_count')}  |  Size: {s.get('total_gb')} GB")
+    click.echo("\nPacks by Category:")
+    for row in s.get("packs_by_category", []):
+        click.echo(f"  {row['category']:<16} {row['n']:>5} packs  ({row['gb']:>7.2f} GB)")
+
+
+@raw.command("find")
+@click.argument("words", nargs=-1)
+@click.option("--category", "-c", default=None, help="Filter category (environment, character, animation, model, vfx, sound, texture, blueprint, addon)")
+@click.option("--files", "search_files_mode", is_flag=True, help="Search individual files (FBX/uasset/wav/png) instead of packs")
+@click.option("--kind", "-k", default=None, help="With --files: filter kind (archive, model, animation, uasset, audio, texture, preview, engine)")
+@click.option("--ext", default=None, help="With --files: filter extension (e.g. fbx, wav, uasset)")
+@click.option("--engine", default=None, help="For packs: filter engine hint (unreal, unity, godot, mixamo, iclone, fbx)")
+@click.option("--limit", "-n", default=25, show_default=True, type=int)
+@click.option("--json", "as_json", is_flag=True)
+def raw_find_cmd(words: tuple[str, ...], category: str | None, search_files_mode: bool, kind: str | None,
+                 ext: str | None, engine: str | None, limit: int, as_json: bool):
+    """Search raw source packs or files by English/Chinese keywords, e.g. `gf raw find container` or `gf raw find 机器人`."""
+    from factory import raw_index
+
+    try:
+        if search_files_mode or kind or ext:
+            hits = raw_index.search_files(words, category=category, kind=kind, ext=ext, limit=limit)
+        else:
+            hits = raw_index.search_packs(words, category=category, engine=engine, limit=limit)
+    except FileNotFoundError as exc:
+        raise click.ClickException(str(exc)) from exc
+
+    if as_json:
+        click.echo(json.dumps(hits, indent=2, ensure_ascii=False))
+        return
+    if not hits:
+        raise click.ClickException(f"no raw assets match {' '.join(words) or '(all)'}; try fewer words or --files")
+    for h in hits:
+        if "format" in h:
+            prev = f"  [preview: {Path(h['preview_path']).name}]" if h.get("preview_path") else ""
+            click.echo(f"[{h['category']}/{h['subcategory'] or '-'}] {h['name']} ({h['format']}, {h['engine']}, {h['size_mb']} MB){prev}\n    {h['path']}")
+        else:
+            click.echo(f"[{h['category']}/{h['kind']}] {h['name']} ({h['size_mb']} MB)\n    {h['path']}")
+    click.echo(f"\nShowing {len(hits)} match(es).")
+
+
+COMMANDS = (assets, raw)
