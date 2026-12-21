@@ -182,6 +182,11 @@
       "fbx": "lib:anims/ue_stylish_fighter/Attacks/Fighter_HighKick_air.fbx",
       "attack": true,
       "flying": true,
+      "level": true,
+      "trim": [
+        0.0,
+        0.5
+      ],
       "limb": "lfoot"
     },
     "slide": {
