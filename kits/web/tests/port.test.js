@@ -95,5 +95,6 @@ describe("a container port from a level brief", () => {
   it("the game's map carries the port for the view", () => {
     const made = buildLevel(brief, units).made;
     expect(made.map.port.containers.length).toBe(port.port.containers.length);
+    expect(made.map.theme).toBe("coast");
   });
 });

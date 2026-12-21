@@ -46,7 +46,7 @@ export async function loadProps(dir) {
   const kinds = {};
   await Promise.all(
     Object.entries(table).map(async ([kind, files]) => {
-      kinds[kind] = await Promise.all(files.map(async (f) => template((await loader.loadAsync(`${dir}${f}`)).scene, FLAT.has(kind))));
+      kinds[kind] = await Promise.all(files.map(async (f) => templateOf((await loader.loadAsync(`${dir}${f}`)).scene, FLAT.has(kind))));
     }),
   );
   return new Props(kinds);
@@ -55,8 +55,21 @@ export async function loadProps(dir) {
 // kinds that lie flat: a model standing on its edge is laid down (its thinnest side up)
 const FLAT = new Set(["case"]);
 
+/** Packed models keep positions and normals as normalized integers (-1..1): moving or scaling those in place
+ * clamps them back to -1..1, so make them plain floats first. */
+function floats(g) {
+  for (const name of ["position", "normal", "tangent"]) {
+    const a = g.getAttribute(name);
+    if (!a || (a.array instanceof Float32Array && !a.isInterleavedBufferAttribute)) continue;
+    const out = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent ? a.getComponent(i, k) : [a.getX, a.getY, a.getZ, a.getW][k].call(a, i);
+    g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+  }
+  return g;
+}
+
 /** A model's parts with the model stood up: on the ground, centred, long side along x. */
-function template(root, flat = false) {
+export function templateOf(root, flat = false) {
   root.updateMatrixWorld(true);
   if (flat) {
     const s0 = new THREE.Box3().setFromObject(root).getSize(new THREE.Vector3());
@@ -74,7 +87,7 @@ function template(root, flat = false) {
   const parts = [];
   root.traverse((o) => {
     if (!o.isMesh) return;
-    const g = o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(fix, o.matrixWorld));
+    const g = floats(o.geometry.clone()).applyMatrix4(new THREE.Matrix4().multiplyMatrices(fix, o.matrixWorld));
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.alphaTest > 0 || m.transparent) Object.assign(m, { transparent: false, alphaTest: Math.max(m.alphaTest, 0.4), side: THREE.DoubleSide });
     parts.push({ geometry: g, material: o.material });
   });

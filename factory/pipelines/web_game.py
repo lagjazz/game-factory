@@ -358,7 +358,7 @@ def build_game(project: Path) -> dict[str, Any]:
         for i, level in enumerate(levels):  # each level its own ground, sky and light
             build_td_env(level["map"].get("theme", "field"), level.get("lighting", "dusk"), assets / "env" / str(i))
         report["real_models"] = sorted(build_td_units(web_shooter.vehicle_models(game), assets / "units"))
-        props = shooter_props.pack_kit(assets / "props")  # detailed models for cars, barriers, trees...; the rest stay simple shapes
+        props = shooter_props.pack_kit(assets / "props", port=any(level["map"].get("port") for level in levels))  # detailed models for cars, barriers, trees...; the rest stay simple shapes
         report["props"] = sorted(props["props"])
         if props["missing"]:
             report["props_not_made_yet"] = props["missing"]

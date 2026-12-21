@@ -34,3 +34,24 @@ describe("fitting a model over the cover it stands for", () => {
     expect(p.sy).toBeCloseTo(1.2);
   });
 });
+
+describe("a packed model (quantized positions)", () => {
+  it("keeps its size in metres when stood up: the int16 positions are made floats before the node's scale goes in", async () => {
+    const THREE = await import("three");
+    const { templateOf } = await import("../shooter/props.js");
+    // a 12 m box stored as int16 in -1..1, the node scaling it up: how a packed GLB arrives
+    const g = new THREE.BoxGeometry(2, 2, 2);
+    const p = g.getAttribute("position");
+    const q = new THREE.BufferAttribute(new Int16Array(p.count * 3), 3, true);
+    for (let i = 0; i < p.count; i++) q.setXYZ(i, p.getX(i), p.getY(i), p.getZ(i));
+    g.setAttribute("position", q);
+    const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial());
+    mesh.scale.set(6, 1.25, 1.25);
+    const root = new THREE.Group().add(mesh);
+    const t = templateOf(root);
+    t.parts[0].geometry.computeBoundingBox();
+    const size = t.parts[0].geometry.boundingBox.getSize(new THREE.Vector3());
+    expect(size.x).toBeCloseTo(12, 1);
+    expect(t.size[0]).toBeCloseTo(12, 1);
+  });
+});

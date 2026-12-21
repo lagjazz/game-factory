@@ -242,6 +242,7 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null, models
   }
   for (const [ax, ay, bx, by, kind = "low"] of map.cover) {
     if (kind === "low" || kind === "high" || HOUSE.has(kind)) continue; // view.js draws barriers and yard walls
+    if (kind === "container") continue; // portview.js draws the containers
     if (models && fitted(models, kind, ax, ay, bx, by, lift, rnd)) continue; // a detailed model over it
     if (kind === "car") {
       const [mx, my] = [(ax + bx) / 2, (ay + by) / 2];
@@ -265,6 +266,7 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null, models
   }
   props(parts, t.props ?? [], lift, rnd, models);
   for (const [x, y, r, kind] of t.rounds ?? []) {
+    if (kind === "leg") continue; // a crane's leg: portview.js draws the crane
     if (models?.has(kind)) {
       const m = models.pick(kind, x * 7 + y);
       const k = (r * 2) / Math.max(m.size[0], m.size[2]); // as wide as its round

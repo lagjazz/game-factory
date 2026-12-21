@@ -147,6 +147,14 @@ def test_town_cover_kinds_and_keys_pass():
     web_shooter.validate(game)
 
 
+def test_a_port_map_passes():
+    """What gf level-make writes for "theme": "port": container cover and the port for the view, on the coast."""
+    game = copy.deepcopy(EXAMPLE)
+    game["map"]["cover"] += [[0, 0, 3, 0, "container"]]
+    game["map"].update(flat=True, theme="coast", town={"streets": []}, port={"containers": [], "quay": 12, "cranes": [], "lights": [], "ship": {"x0": 0, "x1": 1, "y": 20}})
+    web_shooter.validate(game)
+
+
 def test_kinds_match_the_game():
     """The Python list of cover kinds is the game's own (kits/web/shooter/map.js)."""
     text = (REPO_ROOT / "kits/web/shooter/map.js").read_text(encoding="utf-8")
@@ -208,7 +216,7 @@ def test_build_gives_each_level_its_own_ground_and_light(tmp_path, monkeypatch):
     monkeypatch.setattr(web_game, "_stock_sounds", lambda s: {})
     monkeypatch.setattr(web_game, "_sounds", lambda s, out: {})
     monkeypatch.setattr(web_game, "sync_kit", lambda p: None)
-    monkeypatch.setattr(web_game.shooter_props, "pack_kit", lambda out: {"props": {}, "missing": []})
+    monkeypatch.setattr(web_game.shooter_props, "pack_kit", lambda out, port=False: {"props": {}, "missing": []})
     monkeypatch.setattr(web_game, "_run_vite", lambda p: (p / "dist").mkdir())
     web_game.build_game(project)
     assert envs == [(EXAMPLE["map"].get("theme", "field"), EXAMPLE.get("lighting", "dusk"), "0"), ("city", "night", "1")]

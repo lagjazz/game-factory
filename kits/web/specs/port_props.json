@@ -1,0 +1,10 @@
+{
+ "container12": ["lib:props/port_container_12m.glb"],
+ "container6": ["lib:props/port_container_6m.glb"],
+ "gantry": ["lib:props/port_gantry_crane.glb"],
+ "ship_side": ["lib:props/port_ship_side.glb"],
+ "ship_nose": ["lib:props/port_ship_nose.glb"],
+ "ship_back": ["lib:props/port_ship_back.glb"],
+ "seawall": ["lib:props/port_seawall_6m.glb"],
+ "quay_light": ["lib:props/port_light_pole.glb"]
+}

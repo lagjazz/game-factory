@@ -21,6 +21,7 @@ import { CutPlan } from "./cutplan.js";
 import { SightShade } from "./fog.js";
 import { Reveal } from "./reveal.js";
 import { loadTownKit } from "./townkit.js";
+import { aimXray, buildPort } from "./portview.js";
 
 const PITCH = THREE.MathUtils.degToRad(58);
 const FOV = 38;
@@ -78,8 +79,10 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const kit = game.map.town ? await loadTownKit("./assets/town/") : null;
   const models = await loadProps("./assets/props/"); // detailed models where there are some (shooter_props.json)
   buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }), kit, models);
+  if (game.map.port) buildPort(scene, game.map, lift, models); // containers, the sea, the ship, the cranes
   // what can hide the player: whole buildings and lone high walls, cut open by cutplan.js
   const occluders = occludersOf(game.map);
+  const xrayAt = new THREE.Vector3();
   const cuts = new CutPlan(occluders.list);
   if (window.__gf) window.__gf.cuts = cuts; // for the browser checks: how far each building is cut, frame by frame
   for (const w of sim.solids.walls) {
@@ -360,6 +363,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       const groundY = lift(p.x, p.y);
       cuts.step(dt, { camera: { x: camera.position.x, y: -camera.position.z, z: camera.position.y - groundY }, player: p, foes });
       setCuts(cuts.levels);
+      xrayAt.set(p.x, groundY, -p.y);
+      aimXray(xrayAt, camera.position); // stacks and cranes open a hole where they would hide the player
       sight.follow(sim, camera, dt);
       let nm = 0;
       const range = (sim.weaponOf(p)?.range ?? 30) + 4;

@@ -12,7 +12,7 @@ const r1 = (v) => Math.round(v * 10) / 10;
 /** The map part of game.json for a town (what solidsOf and the view read). */
 export function mapOf(brief, town) {
   return {
-    theme: brief.theme ?? "city",
+    theme: brief.theme === "port" ? "coast" : brief.theme ?? "city", // a port's ground and sky are the coast's
     size: brief.size,
     cell: 2,
     flat: true,
