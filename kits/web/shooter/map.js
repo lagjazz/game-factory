@@ -10,8 +10,8 @@ const GRID = 0.5;
 // kinds of cover (the fifth value of a map.cover segment). Tall ones stop everything; the rest stop what passes
 // below LOW: a sill is the wall under a window, a ruin a wall knocked down to knee height.
 // Wire stops nobody's bullets, only their feet: it is no cover. A fence is a garden wall, waist high.
-export const TALL = new Set(["high", "wall"]);
-export const KINDS = ["low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire", "fence"];
+export const TALL = new Set(["high", "wall", "container"]);
+export const KINDS = ["low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire", "fence", "container"];
 export const topOf = (kind) => (TALL.has(kind) ? HIGH : kind === "wire" ? 0 : LOW);
 
 /** Distance from (px, py) to the segment a-b, and where along it (0..1). */

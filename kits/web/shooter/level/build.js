@@ -5,6 +5,7 @@ import { makeTown } from "./town.js";
 import { placeFights } from "./fights.js";
 import { makeRoute } from "./route.js";
 import { withClosedEdges } from "./edges.js";
+import { makePort } from "./port.js";
 
 // a brief with "rows" is a winding route (route.js); with "zones", one street
 // roads that run off the map get a barricade across them (edges.js)
@@ -13,7 +14,7 @@ export function buildLevel(brief, units) {
     const { town, made } = makeRoute(brief, units);
     return { town, made: withClosedEdges(made) };
   }
-  const town = makeTown(brief);
+  const town = brief.theme === "port" ? makePort(brief) : makeTown(brief); // a container port, or houses
   const { nav, ...made } = placeFights(brief, town, units);
   return { town, made: withClosedEdges(made) };
 }
