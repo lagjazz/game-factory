@@ -52,6 +52,34 @@ def t_pose(arm):
     return {k: v for k, v in done.items() if v is not None}
 
 
+def palms_down(arm):
+    """After t_pose: roll each arm about its own line until the palm faces the floor (index finger to the front), as in
+    Mixamo's T-pose. Half the roll at the shoulder, half at the elbow, so neither skin wrings. For rigs whose maker
+    rests the hands another way (AdvancedSkeleton); left alone, a motion turns the forearm that much too far.
+    Returns {bone: degrees}."""
+    to_arm = arm.matrix_world.to_3x3().inverted()
+    pbs = arm.pose.bones
+    toes = pbs["LeftToeBase"].head - pbs["LeftFoot"].head
+    up = (to_arm @ Vector((0, 0, 1))).normalized()
+    front = (toes - up * toes.dot(up)).normalized()
+    done = {}
+    for side in ("Left", "Right"):
+        if not {f"{side}HandIndex1", f"{side}HandPinky1"} <= set(pbs.keys()):
+            continue
+        line = (pbs[f"{side}Hand"].head - pbs[f"{side}Arm"].head).normalized()
+        across = pbs[f"{side}HandIndex1"].head - pbs[f"{side}HandPinky1"].head
+        across = (across - line * across.dot(line)).normalized()
+        want = (front - line * front.dot(line)).normalized()
+        angle = math.atan2(line.dot(across.cross(want)), across.dot(want))
+        for bone in (f"{side}Arm", f"{side}ForeArm"):
+            pb = pbs[bone]
+            h = pb.head.copy()
+            pb.matrix = Matrix.Translation(h) @ Matrix.Rotation(angle / 2, 4, line) @ Matrix.Translation(-h) @ pb.matrix
+            bpy.context.view_layer.update()
+        done[side] = round(math.degrees(angle), 1)
+    return done
+
+
 def aim(arm, names):
     """In edit mode: point every bone named in `names` at its Mixamo child. Returns how many were aimed."""
     bpy.context.view_layer.objects.active = arm

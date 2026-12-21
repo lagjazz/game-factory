@@ -97,8 +97,38 @@ def humanik_to_mixamo(names: list[str]) -> dict[str, str]:
     return out
 
 
+# AdvancedSkeleton (Maya; "Brutal Butcher" and other sold creatures): Root_M, Hip_R, Shoulder_L, IndexFinger1_R
+_ADV_FIXED = {"Root_M": "Hips", "Spine1_M": "Spine", "Spine1Part2_M": "Spine1", "Chest_M": "Spine2", "Neck_M": "Neck", "Head_M": "Head"}
+_ADV_LIMB = {"Scapula": "Shoulder", "Shoulder": "Arm", "Elbow": "ForeArm", "Wrist": "Hand",
+             "Hip": "UpLeg", "Knee": "Leg", "Ankle": "Foot", "Toes": "ToeBase"}
+
+
+def _is_advanced(bare: set[str]) -> bool:
+    return {"root_m", "chest_m", "hip_r", "wrist_l"} <= bare
+
+
+def advanced_to_mixamo(names: list[str]) -> dict[str, str]:
+    """{bone name as given: Mixamo name} for a Maya AdvancedSkeleton rig; its Part, End and prop bones keep theirs."""
+    out: dict[str, str] = {}
+    for original in names:
+        b = re.sub(r"\.\d+$", "", original.split(":")[-1])
+        if b in _ADV_FIXED:
+            out[original] = _ADV_FIXED[b]
+            continue
+        m = re.fullmatch(r"([A-Za-z]+)_([LR])", b)
+        if m and m.group(1) in _ADV_LIMB:
+            out[original] = _SIDE[m.group(2).lower()] + _ADV_LIMB[m.group(1)]
+            continue
+        m = re.fullmatch(r"(Thumb|Index|Middle|Ring|Pinky)Finger([123])_([LR])", b)
+        if m:
+            out[original] = f"{_SIDE[m.group(3).lower()]}Hand{m.group(1)}{m.group(2)}"
+    return out
+
+
 def to_mixamo(names: list[str]) -> dict[str, str]:
-    """Mixamo names for an Unreal Mannequin, a Kimodo SOMA or a HumanIK skeleton, whichever this is."""
+    """Mixamo names for an Unreal Mannequin, a Kimodo SOMA, a HumanIK or an AdvancedSkeleton rig, whichever this is."""
+    if _is_advanced({_bare(n) for n in names}):
+        return advanced_to_mixamo(names)
     if _is_soma({_bare(n) for n in names}):
         return soma_to_mixamo(names)
     if _is_humanik(names):

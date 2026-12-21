@@ -1,0 +1,111 @@
+{
+  "name": "brawler_sb_suit_black",
+  "model": "lib:chars/sb_suit_black.glb",
+  "height": 1.84,
+  "faces": 40000,
+  "hold": "fist",
+  "clips": {
+    "walk": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Walk_F_IP.fbx",
+    "walk_back": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Walk_B_IP.fbx",
+    "crouch": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_Idle.fbx",
+      "loop": true
+    },
+    "jump": "lib:anims/fighting_animset_pro/KB_Jump_Realistic.fbx",
+    "dodge": "lib:anims/fighting_animset_pro/KB_Dodge_L.fbx",
+    "block": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Block_Loop.fbx",
+      "loop": true
+    },
+    "block_low": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_Block_Loop.fbx",
+      "loop": true
+    },
+    "block_hit": "lib:anims/fighting_animset_pro/KB_Block_Single.fbx",
+    "hurt": "lib:anims/fighting_animset_pro/KB_Hit_p_HighFront_Weak.fbx",
+    "hurt_mid": "lib:anims/fighting_animset_pro/KB_Hit_m_MidFront_Med.fbx",
+    "hurt_heavy": "lib:anims/fighting_animset_pro/KB_Hit_m_HighFront_Stagger.fbx",
+    "hurt_left": "lib:anims/fighting_animset_pro/KB_Hit_m_HighLeft_Med.fbx",
+    "hurt_right": "lib:anims/fighting_animset_pro/KB_Hit_m_HighRight_Med.fbx",
+    "hurt_low": "lib:anims/fighting_animset_pro/KB_crouch_Hit_p_MidFront_Weak.fbx",
+    "knockdown": "lib:anims/fighting_animset_pro/KB_MidKO.fbx",
+    "launched": "lib:anims/fighting_animset_pro/KB_UpperKO_Flip.fbx",
+    "getup": "lib:anims/fighting_animset_pro/KB_GetUpBack.fbx",
+    "dizzy": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Idle_7.fbx",
+      "loop": true
+    },
+    "death": "lib:anims/fighting_animset_pro/KB_KO_Head.fbx",
+    "win": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Stretch.fbx",
+      "trim": [
+        0,
+        3.5
+      ]
+    },
+    "idle": "lib:anims/ue_martial/idle01.fbx",
+    "run": "lib:anims/ue_martial/Run_Front.fbx",
+    "backfist": {
+      "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Combo02_1_IP.fbx",
+      "attack": true,
+      "limb": "lfist",
+      "timing": {
+        "startup": 9,
+        "active": 3,
+        "hold": 4,
+        "recovery": 14
+      }
+    },
+    "reach": {
+      "fbx": "lib:anims/ue_stylish_fighter/Attacks/Fighter_ComboA_2.fbx",
+      "attack": true,
+      "hands": "open",
+      "limb": "rfist",
+      "timing": {
+        "startup": 14,
+        "active": 4,
+        "hold": 6,
+        "recovery": 18
+      }
+    },
+    "lunge": {
+      "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Attack01_IP.fbx",
+      "attack": true,
+      "limb": "rfist",
+      "timing": {
+        "startup": 20,
+        "active": 4,
+        "hold": 9,
+        "recovery": 22
+      }
+    },
+    "palms": {
+      "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Skill03_IP.fbx",
+      "attack": true,
+      "hands": "open",
+      "limb": "rfist",
+      "timing": {
+        "startup": 20,
+        "active": 4,
+        "hold": 9,
+        "recovery": 22
+      }
+    },
+    "low_kick": {
+      "fbx": "lib:anims/ue_martial/attacks_Lower_kick1.fbx",
+      "attack": true,
+      "limb": "rfoot",
+      "timing": {
+        "startup": 9,
+        "active": 3,
+        "hold": 4,
+        "recovery": 14
+      }
+    },
+    "throw": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_m_ElbowRound_R.fbx",
+      "attack": true,
+      "limb": "relbow"
+    }
+  }
+}

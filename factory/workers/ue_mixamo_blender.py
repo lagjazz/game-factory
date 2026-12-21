@@ -13,7 +13,7 @@ ARGS = sys.argv[sys.argv.index("--") + 1 :]
 JOB = json.loads(ARGS[0])
 sys.path.insert(0, ARGS[1])
 from ue_names import to_mixamo
-from ue_rest import aim, t_pose
+from ue_rest import aim, palms_down, t_pose
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 src = Path(JOB["src"])
@@ -42,6 +42,30 @@ bpy.ops.object.select_all(action="SELECT")
 bpy.context.view_layer.objects.active = arm
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
+advanced = "Chest_M" in arm.data.bones
+if advanced:
+    # AdvancedSkeleton puts a helper bone between elbow and wrist: gone, its skin to the forearm, so the hand hangs off
+    # the forearm as in Mixamo's rig (the bake shares the forearm's roll between those two)
+    for m in meshes:
+        for side in "LR":
+            part, elbow = m.vertex_groups.get(f"ElbowPart1_{side}"), m.vertex_groups.get(f"Elbow_{side}")
+            if part is None:
+                continue
+            elbow = elbow or m.vertex_groups.new(name=f"Elbow_{side}")
+            for v in m.data.vertices:
+                w = next((g.weight for g in v.groups if g.group == part.index), 0.0)
+                if w > 0:
+                    elbow.add([v.index], w, "ADD")
+            m.vertex_groups.remove(part)
+    bpy.ops.object.mode_set(mode="EDIT")
+    for side in "LR":
+        part = arm.data.edit_bones.get(f"ElbowPart1_{side}")
+        if part is not None:
+            for child in list(part.children):
+                child.use_connect = False
+                child.parent = part.parent
+            arm.data.edit_bones.remove(part)
+    bpy.ops.object.mode_set(mode="OBJECT")
 names = to_mixamo([b.name for b in arm.data.bones])
 for old, new in names.items():
     arm.data.bones[old].name = new  # vertex groups are renamed with their bones
@@ -50,6 +74,8 @@ bpy.ops.object.mode_set(mode="POSE")
 for pb in arm.pose.bones:
     pb.matrix_basis = Matrix.Identity(4)
 done = t_pose(arm)
+if advanced:
+    done.update({f"{side} palm": turned for side, turned in palms_down(arm).items()})
 
 # this pose becomes the rest pose: the skin is moved to it first, then the bones
 bpy.ops.object.mode_set(mode="OBJECT")

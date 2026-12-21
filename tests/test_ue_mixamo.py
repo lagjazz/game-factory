@@ -173,3 +173,15 @@ def test_humanik_bones_get_mixamo_names():
     # the hair, the props and the finger ends keep their names
     for b in ("Hair3", "left_katana", "neutral_bone", "Character1_LeftHandIndex4"):
         assert b not in m
+
+
+def test_advanced_skeleton_bones_get_mixamo_names():
+    from factory.workers.ue_names import to_mixamo
+
+    got = to_mixamo(["Root_M", "Spine1_M", "Spine1Part2_M", "Chest_M", "Neck_M", "Head_M", "Scapula_L", "Shoulder_L", "Elbow_L", "ElbowPart1_L",
+                     "Wrist_L", "IndexFinger1_R", "Hip_R", "Knee_R", "Ankle_R", "Toes_R", "Knife_A_R"])
+    assert got["Root_M"] == "Hips" and got["Spine1Part2_M"] == "Spine1" and got["Chest_M"] == "Spine2"
+    assert (got["Scapula_L"], got["Shoulder_L"], got["Elbow_L"], got["Wrist_L"]) == ("LeftShoulder", "LeftArm", "LeftForeArm", "LeftHand")
+    assert (got["Hip_R"], got["Knee_R"], got["Ankle_R"], got["Toes_R"]) == ("RightUpLeg", "RightLeg", "RightFoot", "RightToeBase")
+    assert got["IndexFinger1_R"] == "RightHandIndex1"
+    assert "ElbowPart1_L" not in got and "Knife_A_R" not in got
