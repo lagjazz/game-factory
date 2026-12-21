@@ -21,7 +21,7 @@ import { CutPlan } from "./cutplan.js";
 import { SightShade } from "./fog.js";
 import { Reveal } from "./reveal.js";
 import { loadTownKit } from "./townkit.js";
-import { aimXray, buildPort } from "./portview.js";
+import { aimXray, buildPort, dryLand } from "./portview.js";
 
 const PITCH = THREE.MathUtils.degToRad(58);
 const FOV = 38;
@@ -286,6 +286,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     for (const t of extra) t.remove();
   }
 
+  if (game.map.port) dryLand(scene, renderer, game.map.port.quay); // past the quay only the sea, the ship and the cranes
   return {
     renderer, camera, scene, warm,
     get bodies() {
