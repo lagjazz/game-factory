@@ -1,5 +1,6 @@
 // Keyboard and mouse -> the player's intent. WASD moves, the mouse aims, left button fires, right button held
-// aims a grenade and throws it on release, Shift held sprints (no shooting meanwhile), Space rolls, C crouches, R reloads, 1-4 or Q change guns, F sends
+// aims a grenade and throws it on release, Shift held sprints (no shooting meanwhile), Space rolls, C crouches, R reloads, 1-6 or Q change guns, E calls an air strike
+// (with a radio), F sends
 // the squad where the mouse points (F near yourself calls them back), the wheel zooms, P pauses.
 // Do not edit: change game.json instead.
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -19,6 +20,9 @@ export function listen(stage, view, { onPause = () => {} } = {}) {
     if (e.code === "Digit2") once.swap = 1;
     if (e.code === "Digit3") once.swap = 2;
     if (e.code === "Digit4") once.swap = 3;
+    if (e.code === "Digit5") once.swap = 4;
+    if (e.code === "Digit6") once.swap = 5;
+    if (e.code === "KeyE") once.strike = true;
     if (e.code === "KeyQ") once.swap = true;
     if (e.code === "KeyF") once.order = true;
     if (e.code === "KeyG") once.grenade = true;
@@ -65,6 +69,7 @@ export function listen(stage, view, { onPause = () => {} } = {}) {
       if (once.swap !== undefined) it.swap = once.swap;
       if (once.order && at) it.order = at;
       if (once.grenade && at) it.grenade = at;
+      if (once.strike && at) it.strike = at;
       once = {};
       return it;
     },

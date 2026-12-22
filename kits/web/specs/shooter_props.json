@@ -1,27 +1,95 @@
 {
- "barrier": ["lib:props/jersey_barrier_1.glb"],
- "car": ["lib:props/wrecked_car_1.glb", "lib:props/wrecked_car_2.glb"],
- "sandbag": ["lib:props/sandbag_wall_1.glb"],
- "rubble": ["lib:props/rubble_heap_1.glb", "lib:props/rubble_heap_2.glb"],
- "wire": ["lib:props/wire_barricade_1.glb"],
- "crate": ["lib:props/crate_stack_1.glb"],
- "planter": ["lib:props/concrete_planter_1.glb"],
- "monument": ["lib:props/monument_1.glb"],
- "barrel": ["lib:props/oil_drum_1.glb"],
- "tank": ["lib:props/storage_tank_1.glb"],
- "tree": ["lib:props/tree_street_1.glb", "lib:props/tree_street_2.glb", "lib:props/tree_park_1.glb"],
- "supply": ["lib:props/supply_crate_1.glb"],
- "case": ["lib:props/weapon_case_1.glb"],
- "scraps": ["lib:props/kw_junk_news.glb", "lib:props/mp_garbage1e.glb", "lib:props/mp_garbage1g.glb", "lib:props/kw_junk_sodacan.glb"],
- "bricks": ["lib:props/mp_debris_el2.glb", "lib:props/mp_debris_el4.glb", "lib:props/mp_stone_detail3.glb"],
- "planks": ["lib:props/mp_garbage_wood3.glb", "lib:props/mp_garbage_wood1.glb"],
- "bag": ["lib:props/kw_clutter_trashbag_01.glb", "lib:props/kw_clutter_trashbag_02.glb"],
- "bin": ["lib:props/kw_clutter_trashbin_02_closed.glb"],
- "grave": ["lib:props/cem_sm_gravestone_09.glb", "lib:props/cem_sm_gravestone_031.glb", "lib:props/cem_sm_gravestone_035.glb", "lib:props/cem_sm_gravestone_041.glb"],
- "slab": ["lib:props/cem_sm_tombstone_032.glb", "lib:props/cem_sm_tombstone_022.glb"],
- "altar": ["lib:props/cem_sm_tombstone_040.glb"],
- "tent": ["lib:buildings/mp_tent1.glb"],
- "tower": ["lib:buildings/mp_guard_tower1.glb"],
- "humvee": ["lib:vehicles/mp_humvee_m1114.glb"],
- "truck": ["lib:vehicles/mp_truck_m923.glb"]
+  "barrier": [
+    "lib:props/jersey_barrier_1.glb"
+  ],
+  "car": [
+    "lib:props/wrecked_car_1.glb",
+    "lib:props/wrecked_car_2.glb"
+  ],
+  "sandbag": [
+    "lib:props/sandbag_wall_1.glb"
+  ],
+  "rubble": [
+    "lib:props/rubble_heap_1.glb",
+    "lib:props/rubble_heap_2.glb"
+  ],
+  "wire": [
+    "lib:props/wire_barricade_1.glb"
+  ],
+  "crate": [
+    "lib:props/crate_stack_1.glb"
+  ],
+  "planter": [
+    "lib:props/concrete_planter_1.glb"
+  ],
+  "monument": [
+    "lib:props/monument_1.glb"
+  ],
+  "barrel": [
+    "lib:props/oil_drum_1.glb"
+  ],
+  "tank": [
+    "lib:props/storage_tank_1.glb"
+  ],
+  "tree": [
+    "lib:props/tree_street_1.glb",
+    "lib:props/tree_street_2.glb",
+    "lib:props/tree_park_1.glb"
+  ],
+  "supply": [
+    "lib:props/supply_crate_1.glb"
+  ],
+  "case": [
+    "lib:props/weapon_case_1.glb"
+  ],
+  "scraps": [
+    "lib:props/kw_junk_news.glb",
+    "lib:props/mp_garbage1e.glb",
+    "lib:props/mp_garbage1g.glb",
+    "lib:props/kw_junk_sodacan.glb"
+  ],
+  "bricks": [
+    "lib:props/mp_debris_el2.glb",
+    "lib:props/mp_debris_el4.glb",
+    "lib:props/mp_stone_detail3.glb"
+  ],
+  "planks": [
+    "lib:props/mp_garbage_wood3.glb",
+    "lib:props/mp_garbage_wood1.glb"
+  ],
+  "bag": [
+    "lib:props/kw_clutter_trashbag_01.glb",
+    "lib:props/kw_clutter_trashbag_02.glb"
+  ],
+  "bin": [
+    "lib:props/kw_clutter_trashbin_02_closed.glb"
+  ],
+  "grave": [
+    "lib:props/cem_sm_gravestone_09.glb",
+    "lib:props/cem_sm_gravestone_031.glb",
+    "lib:props/cem_sm_gravestone_035.glb",
+    "lib:props/cem_sm_gravestone_041.glb"
+  ],
+  "slab": [
+    "lib:props/cem_sm_tombstone_032.glb",
+    "lib:props/cem_sm_tombstone_022.glb"
+  ],
+  "altar": [
+    "lib:props/cem_sm_tombstone_040.glb"
+  ],
+  "tent": [
+    "lib:buildings/mp_tent1.glb"
+  ],
+  "tower": [
+    "lib:buildings/mp_guard_tower1.glb"
+  ],
+  "humvee": [
+    "lib:vehicles/mp_humvee_m1114.glb"
+  ],
+  "truck": [
+    "lib:vehicles/mp_truck_m923.glb"
+  ],
+  "dog": [
+    "lib:props/ir_robot_dog.glb"
+  ]
 }

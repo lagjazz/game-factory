@@ -3,6 +3,8 @@
 // (or where the player sent them). Returns the same intent the player's hands give. Do not edit: change game.json instead.
 import { blockedAt, crossAt, segDistance, THICK } from "./map.js";
 import { perceive, SUSPECT } from "./sense.js";
+import { armoured, ROLES } from "./kinds.js";
+import { GEAR } from "./gear.js";
 
 const THINK = 0.25; // seconds between decisions; aiming and walking go on every step
 const SEE = 26; // metres: how far an alert soldier sees
@@ -11,7 +13,7 @@ const DANGER = 6.2; // run from a grenade this close
 const NADE_WAIT = 5; // a foe this long in one place earns a grenade
 const NADE_GAP = 7; // seconds between grenades of one fight
 
-const near = (a, x, y) => Math.hypot(a.x - x, a.y - y);
+export const near = (a, x, y) => Math.hypot(a.x - x, a.y - y);
 const burstOf = (g) => (g.lands ?? g.target).slice(0, 2); // where a flying grenade will burst
 
 /** Would a grenade from u towards target burst where it does good? Its flight touches no wall (in a room: out through
@@ -41,7 +43,7 @@ export function think(sim, u) {
     b.dt = sim.time - (b.prev ?? sim.time);
     b.prev = sim.time;
     b.next = sim.time + THINK * (0.8 + sim.rnd() * 0.4);
-    (u.def.vehicle ? planVehicle : u.side === "us" ? planAlly : planEnemy)(sim, u, b);
+    (u.def.vehicle && !u.def.role ? planVehicle : u.side === "us" ? planAlly : planEnemy)(sim, u, b);
     if (blastAhead(sim, u, b)) b.move = null; // wait out the fuse short of it
   }
   return act(sim, u, b);
@@ -61,10 +63,10 @@ function blastAhead(sim, u, b) {
 
 // ---- decisions (every THINK seconds) ----
 
-function foeInSight(sim, u, range = SEE) {
+export function foeInSight(sim, u, range = SEE) {
   let best = null;
   for (const o of sim.foesOf(u)) {
-    const d = near(u, o.x, o.y);
+    const d = near(u, o.x, o.y) + (sim.shielded(o) && u.side === "us" ? 12 : 0); // one behind a shield is the last to shoot at
     if (d < range && (!best || d < best.d) && sim.sees(u, o)) best = { o, d };
   }
   return best?.o ?? null;
@@ -75,6 +77,8 @@ function planEnemy(sim, u, b) {
     perceive(sim, u, b, b.dt);
     if (!u.alert) return planUnaware(sim, u, b);
   }
+  const role = ROLES[u.def.role];
+  if (role) return role(sim, u, b);
   planFight(sim, u, b, { anchor: null, hide: [1.2, 2.6], shoot: [0.8, 1.6], flank: u.id % 3 === 0 });
 }
 
@@ -133,7 +137,7 @@ function planAlly(sim, u, b) {
 
 const side = (u) => (u.id % 2 ? 1 : -1);
 
-function planFight(sim, u, b, { anchor, hide, shoot, flank }) {
+export function planFight(sim, u, b, { anchor, hide, shoot, flank }) {
   b.walk = false;
   b.down = undefined;
   const seen = foeInSight(sim, u);
@@ -278,7 +282,7 @@ function pickSpot(sim, u, tx, ty, { anchor, flank, danger, closer = null }) {
 
 /** The enemy holds its own ground: never further out than a little past its fight's zone, or the one it came to help. */
 function groundOf(u) {
-  if (!u.fight) return null;
+  if (!u.fight || u.def.nimble) return null; // dogs and drones go where he goes
   const zones = [u.fight.zone, ...(u.helping?.zone ? [u.helping.zone] : [])];
   const [x0, y0] = [Math.min(...zones.map((z) => z[0])), Math.min(...zones.map((z) => z[1]))];
   const [x1, y1] = [Math.max(...zones.map((z) => z[2])), Math.max(...zones.map((z) => z[3]))];
@@ -287,7 +291,7 @@ function groundOf(u) {
 
 const onGround = (g, x, y) => !g || (x >= g[0] && x <= g[2] && y >= g[1] && y <= g[3]);
 
-function goTo(sim, u, b, [x, y]) {
+export function goTo(sim, u, b, [x, y]) {
   const g = groundOf(u);
   if (g) [x, y] = [Math.max(g[0], Math.min(g[2], x)), Math.max(g[1], Math.min(g[3], y))];
   b.move = { goal: [x, y], path: sim.nav.path(u.x, u.y, x, y) };
@@ -329,6 +333,7 @@ function planVehicle(sim, u, b) {
 
 function act(sim, u, b) {
   const it = { mx: 0, my: 0 };
+  if (b.lob && b.fire) [it.ax, it.ay, it.fire] = [b.lob[0], b.lob[1], true];
   if (b.move?.path?.length) {
     let [x, y] = b.move.path[0];
     if (near(u, x, y) < (b.move.path.length > 1 ? 0.35 : 0.12)) {
@@ -348,7 +353,8 @@ function act(sim, u, b) {
     it.ay = t.y + b.errNow[1];
     it.fire = Boolean(b.fire);
     it.fire2 = Boolean(b.fire2);
-  } else if (b.lookAt) [it.ax, it.ay] = b.lookAt;
+  } else if (it.fire) void 0; // over cover, at a place
+  else if (b.lookAt) [it.ax, it.ay] = b.lookAt;
   else if (b.move?.path?.length) [it.ax, it.ay] = b.move.path[0];
   if (b.walk) it.walk = true;
   if (b.down !== undefined) it.down = b.down;
@@ -385,6 +391,11 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
     if (u.hp < u.def.hp * 0.6) b.healing = true;
     if (u.hp > u.def.hp * 0.9) b.healing = false;
     if (b.healing && foes.length) {
+      const kit = sim.items.filter((it) => !it.taken && it.kind === "medkit" && near(u, it.x, it.y) < 16).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0];
+      if (kit) {
+        if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, kit.x, kit.y) > 0.5) goTo(sim, u, b, [kit.x, kit.y]);
+        return Object.assign(b, { target: null, fire: false, spot: null, hideAt: null }), act(sim, u, b);
+      }
       // out of every foe's sight until the wounds close
       const hidden = (x, y) => foes.every((o) => blockedAt(sim.solids, o.x, o.y, 1.4, x, y, 1.0));
       if (!b.hideAt || !hidden(...b.hideAt)) {
@@ -408,16 +419,27 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
       return act(sim, u, b);
     }
     // a tank and nothing that hurts it: fetch the gun that does, before anything else
-    const armour = sim.foesOf(u).some((o) => o.def.vehicle && (o.alert || near(u, o.x, o.y) < 30));
+    const armour = sim.foesOf(u).some((o) => armoured(o) && (o.alert || near(u, o.x, o.y) < 30));
     const noRockets = armour && !u.guns.some((g) => g.w.pierce && g.mag + g.spare > 0);
     const hasLauncher = u.guns.some((g) => g.w.pierce);
     const heavyCase = noRockets && (sim.arms.find((a) => !a.taken && sim.game.weapons[a.weapon]?.pierce) ?? (hasLauncher ? sim.supplies.filter((c) => !c.taken).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0] : null));
     if (heavyCase) {
       if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, heavyCase.x, heavyCase.y) > 1) goTo(sim, u, b, [heavyCase.x, heavyCase.y]);
-      Object.assign(b, { spot: null, fire: Boolean(seen), target: seen && !seen.def.vehicle ? seen : null });
+      Object.assign(b, { spot: null, fire: Boolean(seen), target: seen && !armoured(seen) ? seen : null });
       return act(sim, u, b);
     }
-    const tank = !u.guns.some((g) => g.w.pierce && g.mag + g.spare > 0) && sim.foesOf(u).find((o) => o.def.vehicle && near(u, o.x, o.y) > 6 && near(u, o.x, o.y) < 16 && sim.sees(u, o));
+    // a shield coming on: his front stops every bullet, so a grenade at his feet, and never let him get close
+    const wall = seen && sim.shielded(seen) && sim.canHit(u, seen) ? seen : null;
+    if (wall && near(u, wall.x, wall.y) < 6 && !b.healing) {
+      const back = sim.spots.filter((s) => near(wall, s.x, s.y) > 9 && near(u, s.x, s.y) < 13).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0];
+      if (back) (goTo(sim, u, b, [back.x, back.y]), Object.assign(b, { spot: null, fire: false, target: null, lookAt: [wall.x, wall.y] }));
+      if (back) return act(sim, u, b);
+    }
+    if (wall && u.grenades > 0 && near(u, wall.x, wall.y) > 6 && near(u, wall.x, wall.y) < 16 && sim.time - (b.lastNade ?? -99) > 2.5) {
+      b.lastNade = sim.time;
+      b.grenade = [wall.x, wall.y];
+    }
+    const tank = !u.guns.some((g) => g.w.pierce && g.mag + g.spare > 0) && sim.foesOf(u).find((o) => armoured(o) && !o.def.fly && near(u, o.x, o.y) > 6 && near(u, o.x, o.y) < 16 && sim.sees(u, o));
     if (tank && u.grenades > 0 && sim.time - (b.lastNade ?? -99) > 3) {
       b.lastNade = sim.time; // out of rockets: grenades under its tracks
       b.grenade = [tank.x, tank.y];
@@ -445,27 +467,36 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
       const stalked = b.stalk && sim.time < b.stalk.until && b.stalk.o.alive && !b.stalk.o.alert ? b.stalk.o : null;
       const foe = stalked ?? (next && left.filter((o) => o.fight === next).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0]);
       const arm = sim.arms.find((a) => !a.taken && near(u, a.x, a.y) < 18);
-      const goal = arm ? [arm.x, arm.y] : foe ? [foe.x, foe.y] : next ? [(next.zone[0] + next.zone[2]) / 2, (next.zone[1] + next.zone[3]) / 2] : sim.game.exit ?? [u.x, u.y];
+      // a thing it set out for it fetches (the way there may lead round a house), but not for ever
+      if (!b.fetch || b.fetch.it.taken || sim.time > b.fetch.until) {
+        const it = sim.items.find((x) => !x.taken && !b.fetched?.has(x) && GEAR[x.kind].wants(u) && near(u, x.x, x.y) < 14);
+        b.fetch = it ? { it, until: sim.time + 25 } : null;
+        if (it) (b.fetched ??= new Set()).add(it);
+      }
+      const gear = b.fetch?.it;
+      const goal = arm ? [arm.x, arm.y] : gear ? [gear.x, gear.y] : foe ? [foe.x, foe.y] : next ? [(next.zone[0] + next.zone[2]) / 2, (next.zone[1] + next.zone[3]) / 2] : sim.game.exit ?? [u.x, u.y];
       if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, ...goal) > 3) goTo(sim, u, b, goal);
       Object.assign(b, { target: null, fire: false, spot: null });
     }
   }
   const it = act(sim, u, b);
   it.auto = true;
+  // the radio: for a boss or a tank, kept off our own feet
+  if (u.strikes > 0 && b.target && (b.target.def.boss || armoured(b.target)) && near(u, b.target.x, b.target.y) > 10) it.strike = [b.target.x, b.target.y];
   const unaware = sim.foesOf(u).filter((o) => !o.alert && near(u, o.x, o.y) < 28);
   const alerted = sim.foesOf(u).some((o) => o.alert && near(u, o.x, o.y) < SEE);
   it.down = unaware.length > 0 && !alerted && !b.target; // creep up on those who do not know we are here
   // a big gun's laser is on us: stay down until it has fired
-  if (sim.foesOf(u).some((o) => o.def.vehicle && o.brain.target === u && o.brain.lockedAt != null && o.cool <= 0)) it.fire = false;
-  const heavy = b.target?.def.vehicle ? u.guns.findIndex((g) => g.w.pierce && g.mag + g.spare > 0) : -1;
+  if (sim.foesOf(u).some((o) => (o.def.vehicle || o.def.lock) && o.brain.target === u && o.brain.lockedAt != null && o.cool <= 0)) it.fire = false;
+  const heavy = b.target && armoured(b.target) ? u.guns.findIndex((g) => g.w.pierce && g.mag + g.spare > 0) : -1;
   // otherwise the gun with the most hurt per second that reaches, and has rounds
   const d = b.target ? near(u, b.target.x, b.target.y) : 15;
   const power = (g) => (g.w.splash || g.mag + g.spare <= 0 || g.w.range < d ? -1 : g.w.damage * g.w.rate * (g.w.pellets ?? 1) * Math.min(1, 12 / Math.max(1, (g.w.spread[0] + g.w.spread[1]) * d * 0.15)));
   const best = u.guns.reduce((k, g, i) => (power(g) > power(u.guns[k]) ? i : k), 0);
   // a tank about: the launcher in hand and loaded before it shows itself
   const launcher = u.guns.findIndex((g) => g.w.pierce && g.mag + g.spare > 0);
-  const armourNear = sim.foesOf(u).some((o) => o.def.vehicle && o.alert && near(u, o.x, o.y) < 30);
-  const heldBack = armourNear && launcher >= 0 && !(b.target && !b.target.def.vehicle && near(u, b.target.x, b.target.y) < 12);
+  const armourNear = sim.foesOf(u).some((o) => armoured(o) && o.alert && near(u, o.x, o.y) < 30);
+  const heldBack = armourNear && launcher >= 0 && !(b.target && !armoured(b.target) && near(u, b.target.x, b.target.y) < 12);
   if (u.guns[u.gun]?.mag === 0 && u.guns[u.gun].spare > 0) it.reload = true;
   const want = heldBack ? launcher : heavy >= 0 ? heavy : power(u.guns[best]) > power(u.guns[u.gun]) * 1.4 ? best : u.gun; // no dithering between two guns
   if (want !== u.gun) it.swap = want;

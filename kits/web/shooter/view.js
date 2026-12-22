@@ -24,7 +24,9 @@ import { loadProps, alongSegment, under } from "./props.js";
 import { buildTown, cutaway, cutDepth, occludersOf, setCuts, tagCut } from "./townview.js";
 import { CutPlan } from "./cutplan.js";
 import { openRiver } from "./placesview.js";
-import { SKIES } from "./skies.js";
+import { skyOver } from "./skies.js";
+import { makeGearView } from "./gearview.js";
+import { coatTown } from "./coat.js";
 import { SightShade } from "./fog.js";
 import { Reveal } from "./reveal.js";
 import { loadTownKit } from "./townkit.js";
@@ -36,7 +38,7 @@ const PITCH = THREE.MathUtils.degToRad(58);
 const FOV = 38;
 const ZOOM = [14, 34];
 const LEAD = 0.3; // the camera looks this share of the way towards the aim
-const LASER = { us: new THREE.Color(0.2, 2.6, 1.4), them: new THREE.Color(3.2, 0.12, 0.08), lock: new THREE.Color(5, 0.2, 0.1) };
+const LASER = { us: new THREE.Color(0.2, 2.6, 1.4), them: new THREE.Color(3.2, 0.12, 0.08), lock: new THREE.Color(5, 0.2, 0.1), heal: new THREE.Color(0.3, 3, 0.9), rail: new THREE.Color(1.2, 3.4, 7) };
 const TRACE = { us: new THREE.Color(5, 3.4, 1.2), them: new THREE.Color(5.5, 1.3, 0.45) }; // tracer rounds, ours yellow, theirs red
 const DOT = new THREE.Color(6, 0.35, 0.2); // where our laser lands
 const BEAM = 3; // metres of laser out of the muzzle, unless the gun says otherwise (a sniper's runs far)
@@ -55,7 +57,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   // the battlefield is drawn as the tower defence draws it; it only needs the map
   const stand = { game: { map: game.map }, ends: [], roads: [], cellAt: (x, y) => [Math.round(x / 2) * 2, Math.round(y / 2) * 2] };
   const ground = await buildScenery(scene, renderer, stand, env, false, { props: false });
-  const light = { ...ground.look, ...SKIES[env.lighting]?.light };
+  const sky = skyOver(env.lighting, game.map.theme);
+  const light = { ...ground.look, ...sky?.light };
   const lift = (x, y) => ground.groundAt(x, y);
   openRiver(scene, renderer, game.map.town?.water ?? []); // before anything but the ground is there
   renderer.toneMappingExposure = light.exposure;
@@ -77,20 +80,22 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const hooks = {}; // onTink(kind, at): a case rings on the ground
   const gunfx = makeGunFx(scene, fx, (x, y) => ground.groundAt(x, y), hooks);
   const [x0, y0, x1, y1] = ground.slab;
-  const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game: { waves: [0] }, ground, backdrop, air: SKIES[env.lighting]?.air, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
+  const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game: { waves: [0] }, ground, backdrop, air: sky?.air, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
   const war = makeWarFx(scene, { map: game.map, lift, fx, mood });
-  const ambience = makeAmbience(scene, { map: game.map, lift, war, mood, sky: SKIES[env.lighting] });
+  const ambience = makeAmbience(scene, { map: game.map, lift, war, mood, sky: sky });
   say("Vehicles and soldiers");
   const units = makeUnits(scene, await loadUnits("./assets/units/", dressWith(weathered)));
   const troops = await loadTroops(game);
   const soldiers = makeSoldiers(scene, troops);
 
+  const wild = new Set();
+  scene.traverse((o) => o.isMesh && wild.add(o)); // the theme's own ground and plants carry their snow or sand already
   // ---- cover: concrete barriers (low) and walls (high), one box each ----
   const concrete = weathered(new THREE.MeshStandardMaterial({ color: 0xa9a39a, roughness: 0.92 }), { camo: false });
   const brick = cutaway(weathered(new THREE.MeshStandardMaterial({ color: 0x8a7462, roughness: 0.95 }), { camo: false }));
   const kit = game.map.town ? await loadTownKit("./assets/town/") : null;
   const models = await loadProps("./assets/props/"); // detailed models where there are some (shooter_props.json)
-  buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }), kit, models, SKIES[env.lighting]);
+  buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }), kit, models, sky);
   if (game.map.port) buildPort(scene, game.map, lift, models); // containers, the sea, the ship, the cranes
   // what can hide the player: whole buildings and lone high walls, cut open by cutplan.js
   const occluders = occludersOf(game.map);
@@ -115,6 +120,9 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     scene.add(mesh);
   }
   models?.build(scene);
+  coatTown(scene, game.map.theme, wild);
+  const gear = makeGearView(scene, { lift, fx, models });
+  const rails = []; // the streak a rail gun leaves in the air: {a, b, t}
   // supply crates and the way out
   const crates = sim.supplies.map((c) => {
     const box = models?.has("supply") ? models.copy("supply", 1.0) : new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.6).translate(0, 0.3, 0), weathered(new THREE.MeshStandardMaterial({ color: 0x4f5a3a, roughness: 0.8 })));
@@ -306,6 +314,12 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     /** The game point under the mouse, on a plane at chest height over the player's ground. */
     toGround(px, py, height = 1.0) {
       ray.setFromCamera(new THREE.Vector2((px / innerWidth) * 2 - 1, -(py / innerHeight) * 2 + 1), camera);
+      // the mouse on something that flies means that thing, not the ground behind it
+      for (const u of sim.units) {
+        if (!u.def.fly || !u.alive || !shown(u)) continue;
+        const s = this.toScreen(u.x, u.y, u.def.fly);
+        if (Math.hypot(s.x - px, s.y - py) < (u.def.boss ? 90 : 38)) return [u.x, u.y];
+      }
       plane.constant = -(lift(look.x, look.y) + height);
       return ray.ray.intersectPlane(plane, hitPoint) ? [hitPoint.x, -hitPoint.z] : null;
     },
@@ -316,7 +330,10 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       const p = sim.player;
       const close = (at) => Math.max(0, 1 - Math.hypot(at[0] - p.x, at[1] - p.y) / 25);
       if (e.type === "shot" && shown(e.u)) {
-        const heavy = e.weapon === "cannon" || e.weapon === "launcher";
+        const gun = sim.game.weapons[e.weapon] ?? {};
+        const heavy = Boolean(gun.splash) && !gun.arc;
+        if (gun.through) rails.push({ a: at3(e.at), b: at3([e.at[0] + Math.cos(e.yaw) * gun.range, e.at[1] + Math.sin(e.yaw) * gun.range, e.at[2]]), t: 0 });
+        if (gun.burn) return; // the flame is drawn along its way
         const handle = feel(sim.game.weapons[e.weapon] ?? {});
         fx.muzzle(e.at, e.yaw, heavy ? "shell" : "bullet");
         gunfx.shot(e.at, e.yaw, handle, Boolean(e.u.def.vehicle));
@@ -329,7 +346,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
         }
       }
       if (e.type === "impact" && !e.weapon.splash) {
-        gunfx.impact(e.at, e.what, e.yaw);
+        if (e.weapon.burn) return void (Math.random() < 0.25 && fx.burn(e.at[0], e.at[1], e.at[2] - 0.4, 0.4));
+        gunfx.impact(e.at, e.what === "shield" || e.what === "drum" ? "vehicle" : e.what, e.yaw);
         war.strike(e.at, e.what, e.yaw, (e.weapon.damage ?? 0) > 40);
       }
       if (e.type === "alert" && e.call) calls.push({ x: e.u.x, y: e.u.y, t: 0 });
@@ -343,6 +361,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
           shake = Math.max(shake, 0.1);
         }
       }
+      if (e.type === "strike") gear.strike(e);
       if (e.type === "boom") {
         fx.boom(e.at, e.r * 0.72);
         war.boom(e.at, e.r);
@@ -390,9 +409,9 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       reveal.step(sim, dt);
       soldiers.draw(sim, dt, lift, shown);
       units.begin();
-      for (const u of sim.units) if (u.def.vehicle && shown(u)) units.add(u.def.model ?? "tank", { x: u.x, y: u.y, z: lift(u.x, u.y), yaw: u.yaw, aim: u.aimYaw, recoil: Math.max(0, 1 - (sim.time - u.firedAt) * 4), color: u.alive ? undefined : new THREE.Color(0.2, 0.18, 0.17) });
+      for (const u of sim.units) if (u.def.vehicle && u.def.model && shown(u)) units.add(u.def.model, { x: u.x, y: u.y, z: lift(u.x, u.y) + (u.def.fly ?? 0) * (u.alive ? 1 : Math.max(0, 1 - ((sim.time - u.diedAt) * 0.9) ** 2)), spin: u.alive ? sim.time : sim.time * 0.2, stride: u.stride * 0.35, scale: u.def.scale ?? 1, nose: u.def.fly && u.moving ? -0.12 : 0, roll: u.alive ? 0 : 0.2, yaw: u.yaw, aim: u.aimYaw, recoil: Math.max(0, 1 - (sim.time - u.firedAt) * 4), color: u.alive ? undefined : new THREE.Color(0.2, 0.18, 0.17) });
       units.end();
-      for (const u of sim.units) if (u.def.vehicle && !u.alive && shown(u) && Math.random() < 0.4) fx.burn(u.x, u.y, 1.2, 1);
+      for (const u of sim.units) if (u.def.vehicle && u.def.model && !u.alive && shown(u) && Math.random() < 0.4) fx.burn(u.x, u.y, 1.2, 1);
 
       // our laser: a short beam out of the muzzle and a red dot where it lands
       let n = 0;
@@ -415,6 +434,15 @@ export async function createView(stage, game, sim, env, say = () => {}) {
         dots.setMatrixAt(nd, m4.compose(at3([t.x, t.y, sim.chest(t)]), q.identity(), v2.setScalar(0.12 + 0.06 * Math.sin(sim.time * 25))));
         dots.setColorAt(nd++, LASER.lock);
       }
+      gear.draw(sim, dt, shown, (from, to, width, colour) => {
+        if (n < 60) line(lasers, n++, at3(from), at3(to), width, colour);
+      }, LASER);
+      for (const r of rails) {
+        r.t += dt;
+        const k = 1 - r.t / 0.35;
+        if (k > 0 && n < 62) line(lasers, n++, r.a, r.b, 0.09 * k, LASER.rail);
+      }
+      rails.splice(0, rails.length, ...rails.filter((r) => r.t < 0.35));
       lasers.count = n;
       dots.count = nd;
       // shouts spreading out
@@ -431,6 +459,10 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       n = 0;
       for (const b of sim.bullets) {
         if (n >= 400) break;
+        if (b.w.burn) {
+          fx.flame?.([b.x, b.y, b.z], [b.vx, b.vy], Math.hypot(b.x - b.from[0], b.y - b.from[1]));
+          continue;
+        }
         const tail = Math.min(b.w.splash ? 0.8 : TRACER, Math.hypot(b.x - b.from[0], b.y - b.from[1]));
         const sp = Math.hypot(b.vx, b.vy) || 1;
         const end = at3([b.x, b.y, b.z]);
@@ -440,11 +472,13 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       traces.count = n;
       // grenades in flight, their blinking fuse, and a warning ring where ours and theirs will burst
       n = 0;
-      for (const g of sim.grenades) {
+      for (const g of sim.grenades.slice(0, 16)) {
         nades.setMatrixAt(n, m4.makeTranslation(g.x, lift(g.x, g.y) + g.z, -g.y));
         blinks.setMatrixAt(n, m4.makeTranslation(g.x, lift(g.x, g.y) + g.z + 0.1, -g.y).scale(v2.setScalar(Math.sin((FUSE - g.fuse) * (8 + (FUSE - g.fuse) * 10)) > 0 ? 1 : 0.01)));
-        const r = game.grenade?.radius ?? 5;
-        danger.setMatrixAt(n, m4.compose(v.set(g.x, lift(g.x, g.y) + 0.06, -g.y), q.identity(), v2.set(r, 1, r)));
+        const r = g.pop ? g.w.splash : (game.grenade?.radius ?? 5);
+        const [gx, gy] = g.pop ? g.lands : [g.x, g.y]; // a launcher's round: where it will strike
+        if (g.pop) fx.trail(g.x, g.y, g.z, false);
+        danger.setMatrixAt(n, m4.compose(v.set(gx, lift(gx, gy) + 0.06, -gy), q.identity(), v2.set(r, 1, r)));
         n++;
       }
       nades.count = blinks.count = danger.count = n;

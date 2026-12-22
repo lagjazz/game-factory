@@ -5,6 +5,8 @@ import { seeded } from "../core/sim.js";
 import { LOW, apart, blockedAt, coverSpots, crossAt, makeNav, pushOut, segDistance, solidsOf, THICK, walkable } from "./map.js";
 import { think } from "./ai.js";
 import { callHelp, hearBlast, hearCalls, spot } from "./sense.js";
+import { castUnit, kindsStep } from "./kinds.js";
+import { burnStep, callStrike, drumHit, hurtDrum, pendingStep, scatter, takeGear } from "./gear.js";
 
 export const STEP = 1 / 60;
 export const R = 0.42; // a soldier's radius
@@ -13,6 +15,7 @@ export const MUZZLE = { stand: 1.4, crouch: 0.8, peek: 1.3 };
 export const TORSO = { stand: 1.25, crouch: 0.7, peek: 1.2 };
 const GRAVITY = 18;
 const RISE = 0.16; // seconds to come up out of cover before the first shot
+const PLATE = 260; // damage a riot shield takes before it breaks
 const PEEK_HOLD = 0.4; // stay up this long after the trigger is let go
 const COVER_LUCK = 0.45; // share of bullets the cover still takes while one peeks over it
 const ROLL = { time: 0.42, speed: 8.5, cool: 0.9 };
@@ -26,12 +29,20 @@ const SPRINT_SPEED = 1.75; // held sprint: away from a grenade, across open grou
 export const FUSE = 2.1;
 
 export const isVehicle = (u) => Boolean(u.def.vehicle);
+/** One name out of {name: weight}, or undefined. */
+const drawn = (sim, pool) => {
+  const list = Object.entries(pool ?? {});
+  let r = sim.fate() * list.reduce((s, [, w]) => s + w, 0);
+  return (list.find(([, w]) => (r -= w) <= 0) ?? list.at(-1))?.[0];
+};
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class Shooter {
   constructor(game, seed = 1) {
     this.game = game;
     this.rnd = seeded(seed);
+    this.fate = seeded(seed * 31 + 991); // who comes and what lies about: a stream of its own, so a game without them plays as ever
+    this.pending = []; // what is set to go off: {at, t, r, damage, by, what} (gear.js)
     this.solids = solidsOf(game.map);
     this.nav = makeNav(this.solids, R);
     const reach = this.nav.region(...game.player.at);
@@ -50,10 +61,11 @@ export class Shooter {
     this.player = this.spawn(game.player.unit ?? "player", "us", game.player.at);
     for (const a of game.allies ?? []) this.spawn(a.unit ?? "ally", "us", a.at);
     this.supplies = (game.supplies ?? []).map(([x, y]) => ({ x, y, taken: false }));
-    this.arms = (game.pickups ?? []).map(({ at: [x, y], weapon }) => ({ x, y, weapon, taken: false })); // guns found on the way
+    this.arms = (game.pickups ?? []).map(({ at: [x, y], weapon }) => ({ x, y, weapon: drawn(this, game.arsenal?.[weapon]) ?? weapon, taken: false })); // guns found on the way
     this.intel = game.intel ? { x: game.intel[0], y: game.intel[1], taken: false } : null; // the case of papers off the way (operation mode)
     this.fights = (game.fights ?? []).map((f, i) => ({ ...f, i, state: "waiting", since: 0, later: (f.later ?? []).map((l) => ({ ...l, done: false })) }));
     for (const f of this.fights) for (const g of f.groups ?? []) this.spawnGroup(g, f, g.at);
+    Object.assign(this, scatter(this)); // items, drums
   }
 
   unitDef(name) {
@@ -75,7 +87,7 @@ export class Shooter {
   spawn(name, side, [x, y], fight = null) {
     const def = this.unitDef(name);
     const r = def.radius ?? R;
-    const [px, py] = pushOut(this.solids, x, y, r);
+    const [px, py] = def.fly ? [x, y] : pushOut(this.solids, x, y, r);
     const guns = (def.weapons ?? [def.weapon]).filter(Boolean).map((name) => {
       const w = this.game.weapons[name];
       return { name, w, mag: w.mag ?? 0, spare: w.ammo ?? Infinity };
@@ -98,7 +110,7 @@ export class Shooter {
       let d = n > 1 ? (g.spread ?? 2.5) * (0.5 + this.rnd() * 0.5) : 0;
       // never past a wall from the group's spot: closer in until one could walk there
       while (d > 0 && !walkable(this.solids, at[0], at[1], at[0] + Math.cos(a) * d, at[1] + Math.sin(a) * d, R)) d = d > 0.5 ? d - 0.5 : 0;
-      const u = this.spawn(g.unit, "them", [at[0] + Math.cos(a) * d, at[1] + Math.sin(a) * d], fight);
+      const u = this.spawn(castUnit(this, g.unit, fight, Boolean(g.room)), "them", [at[0] + Math.cos(a) * d, at[1] + Math.sin(a) * d], fight);
       u.home = [u.x, u.y];
       u.patrol = g.patrol ? [[u.x, u.y], ...g.patrol.map(([x, y]) => [x + (u.x - at[0]), y + (u.y - at[1])])] : null;
       // a guard looks the way it was told, or towards where trouble comes from
@@ -127,16 +139,26 @@ export class Shooter {
 
   /** How tall u stands now, and where a shot at it is aimed. */
   tall(u) {
-    return u.def.height ?? TALL[this.stance(u)];
+    return u.def.fly ? u.def.fly + 0.7 : u.def.height ?? TALL[this.stance(u)];
   }
 
   chest(u) {
-    return u.def.height ? u.def.height * 0.55 : TORSO[this.stance(u)];
+    return u.def.fly ?? (u.def.height ? u.def.height * 0.55 : TORSO[this.stance(u)]);
+  }
+
+  /** Does a riot shield still stand before u? Enough bullets break it. */
+  shielded(u) {
+    return Boolean(u.def.shield) && (u.plate ?? 1) > 0;
+  }
+
+  /** How high u's gun is. */
+  gunHeight(u) {
+    return u.def.fly ?? u.def.muzzle ?? MUZZLE[this.stance(u)];
   }
 
   /** Can a soldier at a see b? Low cover hides only those crouching behind it. */
   sees(a, b) {
-    const hit = blockedAt(this.solids, a.x, a.y, MUZZLE[this.stance(a)] + 0.3, b.x, b.y, this.tall(b) - 0.1);
+    const hit = blockedAt(this.solids, a.x, a.y, this.gunHeight(a) + 0.3, b.x, b.y, this.tall(b) - 0.1);
     return !hit;
   }
 
@@ -144,7 +166,7 @@ export class Shooter {
   canHit(u, o) {
     const st = this.stance(u);
     const inCover = st !== "stand" && u.cover;
-    const z = st === "crouch" && u.cover ? MUZZLE.peek : MUZZLE[st];
+    const z = st === "crouch" && u.cover ? MUZZLE.peek : this.gunHeight(u);
     return !blockedAt(this.solids, u.x, u.y, z, o.x, o.y, this.chest(o), inCover ? u.cover : null);
   }
 
@@ -152,7 +174,7 @@ export class Shooter {
   laser(u) {
     const w = this.weaponOf(u);
     const len = w?.range ?? 25;
-    const z = MUZZLE[this.stance(u)];
+    const z = this.gunHeight(u);
     const [qx, qy] = [u.x + Math.cos(u.aimYaw) * len, u.y + Math.sin(u.aimYaw) * len];
     const sx = u.x + Math.cos(u.aimYaw) * (u.r + 0.25);
     const sy = u.y + Math.sin(u.aimYaw) * (u.r + 0.25);
@@ -177,6 +199,9 @@ export class Shooter {
       u.intent = u === this.player ? intent : think(this, u);
       this.act(u, u.intent);
     }
+    kindsStep(this, STEP);
+    burnStep(this, STEP);
+    pendingStep(this, STEP);
     hearCalls(this);
     callHelp(this);
     this.separate();
@@ -193,6 +218,7 @@ export class Shooter {
   /** Walking over a supply crate fills grenades and every gun's spare rounds; over a fallen foe, a magazine. */
   pickUp() {
     const p = this.player;
+    takeGear(this);
     for (const a of this.arms) {
       if (a.taken || !p.alive || Math.hypot(p.x - a.x, p.y - a.y) > 1.3) continue;
       a.taken = true;
@@ -266,6 +292,8 @@ export class Shooter {
     }
     if (it.order !== undefined && u === this.player) this.order = it.order && Math.hypot(it.order[0] - u.x, it.order[1] - u.y) > 2.5 ? [...it.order] : null;
     u.flinch = Math.max(0, u.flinch - dt);
+    if (u.stim > 0) u.stim -= dt;
+    if (it.strike && u === this.player) callStrike(this, u, it.strike);
     // aim: the player turns at once, the computer's soldiers swing their guns round, turrets slowly
     if (it.ax !== undefined) {
       u.aimAt = [it.ax, it.ay];
@@ -288,7 +316,7 @@ export class Shooter {
       [u.crouching, u.manual, u.up] = [false, false, 0];
       u.aimYaw = Math.atan2(my, mx); // the gun goes where one runs; the mouse takes it back on letting go
     }
-    let speed = (u.sprinting ? SPRINT_SPEED : 1) * def.speed * (u.crouching && !u.roll ? CROUCH_SPEED : 1) * (u.cool > 0 ? 0.85 : 1) * (it.walk ? WALK_SPEED : 1) * (u.flinch > 0 ? 0.4 : 1);
+    let speed = (u.sprinting ? SPRINT_SPEED : 1) * def.speed * (u.crouching && !u.roll ? CROUCH_SPEED : 1) * (u.cool > 0 ? 0.85 : 1) * (it.walk ? WALK_SPEED : 1) * (u.flinch > 0 ? 0.4 : 1) * (u.stim > 0 ? 1.3 : 1) * (u.angry ? 1.25 : 1);
     if (u.roll) {
       u.roll = Math.max(0, u.roll - dt);
       [mx, my, speed] = [u.rx, u.ry, ROLL.speed];
@@ -296,13 +324,17 @@ export class Shooter {
     u.vx = mx * speed;
     u.vy = my * speed;
     u.moving = Math.hypot(u.vx, u.vy) > 0.3;
-    if (isVehicle(u) && u.moving) {
+    if (isVehicle(u) && !def.nimble && u.moving) {
       const want = Math.atan2(my, mx);
       u.yaw += Math.max(-1.2 * dt, Math.min(1.2 * dt, wrap(want - u.yaw)));
       const ahead = Math.max(0, Math.cos(wrap(want - u.yaw)));
       [u.vx, u.vy] = [Math.cos(u.yaw) * speed * ahead, Math.sin(u.yaw) * speed * ahead];
-    } else if (!isVehicle(u)) u.yaw = u.moving && (u.sprinting || (!it.fire && u.alert)) ? Math.atan2(u.vy, u.vx) : u.aimYaw;
-    [u.x, u.y] = pushOut(this.solids, u.x + u.vx * dt, u.y + u.vy * dt, u.r);
+    } else if (def.nimble) u.yaw = u.moving && !def.fly ? Math.atan2(u.vy, u.vx) : u.aimYaw;
+    else if (!isVehicle(u)) u.yaw = u.moving && (u.sprinting || (!it.fire && u.alert)) ? Math.atan2(u.vy, u.vx) : u.aimYaw;
+    if (def.fly) {
+      const [x0, y0, x1, y1] = this.game.map.size;
+      [u.x, u.y] = [Math.max(x0 + 2, Math.min(x1 - 2, u.x + u.vx * dt)), Math.max(y0 + 1, Math.min(y1 - 1, u.y + u.vy * dt))]; // over everything
+    } else [u.x, u.y] = pushOut(this.solids, u.x + u.vx * dt, u.y + u.vy * dt, u.r);
     u.stride += Math.hypot(u.vx, u.vy) * dt * 1.6;
     // cover: low cover close by; standing still behind it is crouching in it
     u.cover = isVehicle(u) ? null : this.nearCover(u);
@@ -372,19 +404,21 @@ export class Shooter {
     if ((u.reload && cool === "cool") || u[cool] > 0) return;
     const g = cool === "cool" ? u.guns[u.gun] : null;
     if (g && w.mag && g.mag <= 0) return u.reload ? null : this.startReload(u);
-    u[cool] = 1 / w.rate;
+    u[cool] = 1 / (w.rate * (u.stim > 0 ? 1.3 : 1) * (u.angry ? 1.3 : 1));
     if (g && w.mag) g.mag -= 1;
     const stance = this.stance(u);
-    const z = MUZZLE[stance];
+    const z = this.gunHeight(u);
     const spread = Math.min(w.spread[1], w.spread[0] + u.bloom) * (stance === "stand" ? (u.moving ? 1.35 : 1) : 0.7) * (Math.PI / 180);
     u.bloom += w.bloom ?? 0;
     // aim height: the chest of whoever stands at the aim point, else level
     const [ax, ay] = u.aimAt ?? [u.x + Math.cos(u.aimYaw) * 10, u.y + Math.sin(u.aimYaw) * 10];
     const target = this.units.find((o) => o.alive && o.side !== u.side && Math.hypot(o.x - ax, o.y - ay) < o.r + 0.9);
     const dist = Math.max(2, Math.hypot(ax - u.x, ay - u.y));
-    const aimZ = target ? this.chest(target) : Math.min(z, 1.1);
+    const drum = !target && this.drums.some((d) => d.hp > 0 && Math.hypot(d.x - ax, d.y - ay) < 1);
+    const aimZ = target ? this.chest(target) : drum ? 0.55 : Math.min(z, 1.1);
     const [sx, sy] = [u.x + Math.cos(u.aimYaw) * (u.r + 0.3), u.y + Math.sin(u.aimYaw) * (u.r + 0.3)];
-    for (let p = 0; p < (w.pellets ?? 1); p++) {
+    if (w.arc) this.lob(u, w, [ax, ay]);
+    else for (let p = 0; p < (w.pellets ?? 1); p++) {
       const yaw = u.aimYaw + (this.rnd() - 0.5) * 2 * spread;
       this.bullets.push({ x: sx, y: sy, z, vx: Math.cos(yaw) * w.speed, vy: Math.sin(yaw) * w.speed, vz: ((aimZ - z) / dist) * w.speed, left: w.range, w, by: u, side: u.side, from: [sx, sy, z] });
     }
@@ -392,6 +426,19 @@ export class Shooter {
     this.stats.shots += u === this.player ? 1 : 0;
     this.events.push({ type: "shot", u, weapon: g ? g.name : u.def.weapon2, at: [sx, sy, z], yaw: u.aimYaw });
     if (g && w.mag && g.mag <= 0) this.startReload(u);
+  }
+
+  /** Rounds thrown in an arc over whatever stands between (a grenade launcher, a mortar): they burst where they strike. */
+  lob(u, w, [tx, ty]) {
+    const n = w.pellets ?? 1;
+    for (let i = 0; i < n; i++) {
+      const wide = n > 1 ? 2.6 : (w.spread[0] ?? 0) * 0.35;
+      const g = this.launch(u, [tx + (this.rnd() - 0.5) * 2 * wide, ty + (this.rnd() - 0.5) * 2 * wide], w.range);
+      g.z = this.gunHeight(u);
+      const lands = { ...g };
+      while (lands.fuse > 0 && !flyStep(this.solids, lands).length); // where it will strike, for the warning ring
+      this.grenades.push({ ...g, w, pop: true, lands: [lands.x, lands.y, lands.z] });
+    }
   }
 
   moveBullets() {
@@ -422,7 +469,18 @@ export class Shooter {
         const hit = segDistance(px, py, qx, qy, o.x, o.y);
         if (hit.d > o.r + 0.06 || hit.t > t) continue;
         const z = pz + (qz - pz) * hit.t;
-        if (z > this.tall(o) || z < -0.1) continue;
+        if (z > this.tall(o) || z < (o.def.fly ? o.def.fly - 0.9 : -0.1)) continue;
+        // a riot shield: nothing goes through its front but what pierces
+        if (this.shielded(o) && !b.w.pierce && !b.w.through && Math.abs(wrap(Math.atan2(-b.vy, -b.vx) - o.aimYaw)) < (o.def.shield * Math.PI) / 360) {
+          [t, what] = [hit.t, "shield"];
+          b.on = o; // it takes what the bullet had
+          victim = null;
+          continue;
+        }
+        if (b.w.through) {
+          if (!(b.struck ??= new Set()).has(o.id)) (b.struck.add(o.id), this.events.push({ type: "impact", at: [px + (qx - px) * hit.t, py + (qy - py) * hit.t, z], what: "body", weapon: b.w, side: b.side, yaw: Math.atan2(b.vy, b.vx) }), this.hurt(o, b.w.damage * (1 - (o.def.armor ?? 0) * 0.35), b.by, b.w, Math.atan2(b.vy, b.vx)));
+          continue;
+        }
         // one peeking over low cover is half hidden by it
         if (o.cover && this.stance(o) === "peek" && crossAt(b.from[0], b.from[1], o.x, o.y, o.cover.ax, o.cover.ay, o.cover.bx, o.cover.by, THICK / 2) !== null && this.rnd() < COVER_LUCK) {
           [t, what] = [hit.t, "wall"];
@@ -431,7 +489,16 @@ export class Shooter {
         }
         [t, victim, what] = [hit.t, o, "body"];
       }
+      const red = this.drums.length ? drumHit(this, px, py, qx, qy, pz, t) : null;
+      if (red) {
+        [t, what, victim] = [red.t, "drum", null];
+        hurtDrum(this, red.drum, Math.max(b.w.damage, 6), b.by);
+      }
       const at = [px + (qx - px) * t, py + (qy - py) * t, Math.max(0, pz + (qz - pz) * t)];
+      if (what === "shield") {
+        b.on.plate = (b.on.plate ?? b.on.def.plate ?? PLATE) - b.w.damage;
+        if (b.on.plate <= 0) this.events.push({ type: "shattered", u: b.on });
+      }
       if (what) {
         this.events.push({ type: "impact", at, what, weapon: b.w, side: b.side, yaw: Math.atan2(b.vy, b.vx) });
         if (b.w.splash && what === "wall") {
@@ -441,7 +508,8 @@ export class Shooter {
           at[1] -= (b.vy / v) * 0.45;
         }
         if (b.w.splash) this.explode(at, b.w.splash, b.w.blast ?? b.w.damage, b.by, b.w.pierce, "shell"); // a shell: the blast is the damage
-        else if (victim) this.hurt(victim, b.w.damage * (1 - (victim.def.armor ?? 0)), b.by, b.w, Math.atan2(b.vy, b.vx));
+        else if (victim && b.w.burn) victim.burn = { left: 2.2, rate: b.w.burn, owed: victim.burn?.owed ?? 0, by: b.by };
+        if (victim && !b.w.splash) this.hurt(victim, b.w.damage * (1 - (victim.def.armor ?? 0)), b.by, b.w, Math.atan2(b.vy, b.vx));
         continue;
       }
       [b.x, b.y, b.z] = [qx, qy, qz];
@@ -452,10 +520,15 @@ export class Shooter {
 
   hurt(o, damage, by, w, yaw = by ? Math.atan2(o.y - by.y, o.x - by.x) : 0) {
     if (!o.alive || damage <= 0) return;
+    if (o.vest > 0) { // body armour takes most of it while it lasts
+      const taken = Math.min(o.vest, damage * 0.75);
+      o.vest -= taken;
+      damage -= taken;
+    }
     o.hp -= damage;
     o.hurtAt = this.time;
     o.fallYaw = yaw; // the way the hit pushed
-    if (!isVehicle(o)) {
+    if (!isVehicle(o) && !o.def.boss && w?.name !== "fire") {
       o.flinch = FLINCH;
       o.bloom += 3;
     }
@@ -468,6 +541,8 @@ export class Shooter {
     if (kill) {
       o.alive = false;
       o.diedAt = this.time;
+      const bomb = o.def.bomb; // a charge it carried, or the fuel on its back
+      if (bomb) this.pending.push({ at: [o.x, o.y, 0.5], t: 0.05, r: bomb.r, damage: bomb.damage, by: by && by.side !== o.side ? by : o, what: "bomb" });
       if (o.side === "them") this.stats.kills += 1;
       const g = o.guns[0];
       if (o.side === "them" && !isVehicle(o) && g) this.drops.push({ x: o.x, y: o.y, rounds: Math.max(10, g.w.mag ?? 20), taken: false });
@@ -476,8 +551,8 @@ export class Shooter {
   }
 
   /** A grenade leaving u's hand towards [tx, ty]: where it starts and how fast. */
-  launch(u, [tx, ty]) {
-    const d = Math.max(THROW.least, Math.min(THROW.most, Math.hypot(tx - u.x, ty - u.y)));
+  launch(u, [tx, ty], most = THROW.most) {
+    const d = Math.max(THROW.least, Math.min(most, Math.hypot(tx - u.x, ty - u.y)));
     const a = Math.atan2(ty - u.y, tx - u.x);
     const T = 0.55 + d / 22;
     const z0 = 1.6;
@@ -505,7 +580,14 @@ export class Shooter {
   moveGrenades() {
     const keep = [];
     for (const g of this.grenades) {
-      for (const at of flyStep(this.solids, g)) this.events.push({ type: "bounce", at: at.slice(0, 3) });
+      const struck = flyStep(this.solids, g);
+      if (g.pop) {
+        const on = this.units.some((o) => o.alive && o.side !== g.side && g.z < this.tall(o) && Math.hypot(o.x - g.x, o.y - g.y) < o.r + 0.25);
+        if (struck.length || on || g.fuse <= -1.5) this.explode([g.x, g.y, Math.max(0.3, g.z)], g.w.splash, g.w.blast ?? g.w.damage, g.by, Boolean(g.w.pierce), "shell");
+        else keep.push(g);
+        continue;
+      }
+      for (const at of struck) this.events.push({ type: "bounce", at: at.slice(0, 3) });
       if (g.fuse <= 0) this.explode([g.x, g.y, g.z], this.game.grenade?.radius ?? 5, this.game.grenade?.damage ?? 130, g.by);
       else keep.push(g);
     }
@@ -514,7 +596,8 @@ export class Shooter {
 
   /** A blast at [x, y, z]: what = "grenade" (thrown) or "shell" (a gun's round); a rocket pierces armour. */
   explode([x, y, z], r, damage, by, pierce = false, what = "grenade") {
-    this.events.push({ type: "boom", at: [x, y, z], r });
+    this.events.push({ type: "boom", at: [x, y, z], r, what });
+    for (const d of this.drums) if (d.hp > 0 && Math.hypot(d.x - x, d.y - y) < r) hurtDrum(this, d, 999, by, 0.12 + this.fate() * 0.1); // one sets off the next
     for (const o of this.units) {
       if (!o.alive) continue;
       const d = Math.max(0, Math.hypot(o.x - x, o.y - y) - o.r);

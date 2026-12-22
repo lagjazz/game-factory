@@ -63,3 +63,19 @@
 #hud .pickup b { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #8be8b6; }
 #hud .pickup span { font-size: 18px; font-weight: 600; color: #f2f5f2; }
 @keyframes pickup { 0% { opacity: 0; margin-top: 12px; } 8% { opacity: 1; margin-top: 0; } 80% { opacity: 1; margin-top: -26px; } 100% { opacity: 0; margin-top: -34px; } }
+
+/* body armour over the health bar, what one carries, the boss across the top */
+#hud .hp { position: relative; }
+#hud .hp u { position: absolute; left: 0; bottom: 0; height: 35%; background: linear-gradient(#8cc4ff, #3f7fc4); transition: width 0.2s; }
+#hud .kit { display: flex; gap: 8px; margin-top: 6px; font-size: 13px; }
+#hud .kit span { padding: 2px 8px; border-radius: 4px; background: #0a0c0ecc; }
+#hud .kit .stim { color: #ffd95a; }
+#hud .kit .radio { color: #7dedb0; }
+#hud .kit kbd { font: inherit; font-weight: 700; border: 1px solid currentColor; border-radius: 3px; padding: 0 5px; }
+#hud .boss { position: absolute; top: 56px; left: 50%; width: min(620px, 60vw); transform: translateX(-50%); text-align: center; letter-spacing: 0.22em; text-transform: uppercase; }
+#hud .boss[hidden] { display: none; }
+#hud .boss b { font-size: 16px; color: #ffd9c4; text-shadow: 0 1px 4px #000; }
+#hud .boss div { height: 11px; margin-top: 5px; background: #0a0506cc; border: 1px solid #ff8a6a66; }
+#hud .boss i { display: block; height: 100%; background: linear-gradient(#ff9a5c, #c9301a); transition: width 0.15s; }
+#hud .boss.angry i { background: linear-gradient(#ff5a3c, #a0100a); }
+#hud .boss.fresh div { border-color: #fff; }

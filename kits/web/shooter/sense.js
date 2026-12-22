@@ -25,7 +25,8 @@ const near = (a, x, y) => Math.hypot(a.x - x, a.y - y);
 export function noticeRate(sim, u, o) {
   const d = near(u, o.x, o.y);
   const range = (u.def.sight ?? SIGHT.range) * (o.def.stealth ?? 1) * (sim.stance(o) === "crouch" ? SIGHT.crouch : 1) * (o.moving || o.roll ? 1 : SIGHT.still);
-  const loud = sim.time - o.firedAt < 0.3 && d < (u.def.sight ?? SIGHT.range) * 1.2; // a muzzle flash is seen by anyone looking
+  const hush = sim.weaponOf(o)?.quiet ?? 1; // a silenced gun carries this share of the way
+  const loud = sim.time - o.firedAt < 0.3 && hush === 1 && d < (u.def.sight ?? SIGHT.range) * 1.2; // a muzzle flash is seen by anyone looking
   if (d > range && !loud) return 0;
   const off = Math.abs(Math.atan2(Math.sin(Math.atan2(o.y - u.y, o.x - u.x) - u.yaw), Math.cos(Math.atan2(o.y - u.y, o.x - u.x) - u.yaw)));
   if (off > SIGHT.half && d > SIGHT.around) return 0;
@@ -49,7 +50,7 @@ export function perceive(sim, u, b, dt) {
   } else u.aware = Math.max(0, u.aware - SIGHT.fade * dt);
   // gunfire and blasts near by: they know where it came from, roughly
   for (const o of sim.foesOf(u))
-    if (sim.time - o.firedAt < 0.35 && near(u, o.x, o.y) < HEAR.shot)
+    if (sim.time - o.firedAt < 0.35 && near(u, o.x, o.y) < HEAR.shot * (sim.weaponOf(o)?.quiet ?? 1))
       return spot(sim, u, o, [o.x + (sim.rnd() - 0.5) * 4, o.y + (sim.rnd() - 0.5) * 4]);
   return null;
 }

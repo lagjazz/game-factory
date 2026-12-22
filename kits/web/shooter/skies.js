@@ -2,6 +2,18 @@
 // TIMES): seen from above at walking height the ground fills the picture, so a coloured sun colours everything.
 // Here the sun is warm, not orange, the shade blue-grey, not violet, and shade is never black.
 // light: what the smoke and the haze are lit by; air: the sun, the fill and the grade; wet: how much rain lies about; sky: what the puddles mirror.
+/** Snow and bright sand throw the light back: under the same sun they would burn out to white. */
+export const DIM = { snow: { power: 0.6, fill: 0.62, exposure: 0.92 }, desert: { power: 0.85, fill: 0.85, exposure: 0.97 } };
+
+/** The sky for this light over this ground. */
+export function skyOver(lighting, theme) {
+  const sky = SKIES[lighting];
+  const dim = DIM[theme];
+  if (!sky || !dim) return sky;
+  const air = { ...sky.air, ...Object.fromEntries(Object.entries(dim).map(([k, v]) => [k, sky.air[k] * v])) };
+  return { ...sky, wet: theme === "desert" ? 0 : sky.wet * 0.4, air };
+}
+
 export const SKIES = {
   day: {
     wet: 0.4,

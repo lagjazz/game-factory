@@ -32,7 +32,7 @@ gf web-check $P/合集                         # 每一关都检查一遍，问�
 - 玩的时候：打赢一关，结束画面写 "Click for level 2: Old Town"，点一下进下一关（页面重新加载，地面、光照、城镇都换新的）。地址后加 `?level=2` 直接玩第 2 关。
 - 门禁截图按关分开：`shots/level1_fight_1.png`、`shots/level2_fight_1.png`……
 
-Ashfall 只留一个项目：`ashfall-campaign`，七关都在里面：Ashfall Street、Ashfall Town、Old Town、Night Quarter、Container Port（码头）、River Town、The Garrison，另有战区。每关的布局源文件在 `ashfall-campaign/levels/`。以前单独做的 ashfall、ashfall-town、ashfall-route、ashfall-night 已经移到 `/mnt/ai/game-factory-data/archive/ashfall-variants/`。改了射击 kit，只测这一个项目。
+Ashfall 只留一个项目：`ashfall-campaign`，九关都在里面：Ashfall Street、Ashfall Town、Old Town、Night Quarter、Container Port（码头）、River Town、The Garrison、Frozen Outpost（雪地）、Dust Road（沙漠），另有战区。每关的布局源文件在 `ashfall-campaign/levels/`。以前单独做的 ashfall、ashfall-town、ashfall-route、ashfall-night 已经移到 `/mnt/ai/game-factory-data/archive/ashfall-variants/`。改了射击 kit，只测这一个项目。
 
 ## 战区（反复玩）`operation`
 
@@ -74,7 +74,7 @@ Ashfall 只留一个项目：`ashfall-campaign`，七关都在里面：Ashfall S
 
 ## 操作（写进关卡说明时照抄）
 
-WASD 走，鼠标瞄准，左键开火，右键按住瞄准手雷、松开扔出，C 蹲下 / 站起（靠着矮掩体停下会自动蹲下，在掩体后按 C 站起来，走动后恢复），按住 Shift 冲刺（快 75%，冲刺时不能开枪，松开马上能打；躲手雷用），空格翻滚，R 换弹，1 / 2 换枪，F 让队友去鼠标指的地方（在自己身边按 F 让他跟着走），滚轮缩放，P 暂停。
+WASD 走，鼠标瞄准，左键开火，右键按住瞄准手雷、松开扔出，C 蹲下 / 站起（靠着矮掩体停下会自动蹲下，在掩体后按 C 站起来，走动后恢复），按住 Shift 冲刺（快 75%，冲刺时不能开枪，松开马上能打；躲手雷用），空格翻滚，R 换弹，1–6 换枪，E 呼叫空袭（捡到电台后），F 让队友去鼠标指的地方（在自己身边按 F 让他跟着走），滚轮缩放，P 暂停。
 
 ## 规则（写关卡要懂的）
 
@@ -225,6 +225,44 @@ gf web-check PROJECT --quick
 - `hp` 血，`speed` 米每秒（人走 3 左右，别超过 3.5），`sight` 看多远（默认 24 米），`skill` 0–1 枪法，`react` 看见人后几秒才开火，`grenades` 手雷数，`armor` 0–0.95 挡掉多少子弹伤害。
 - 玩家用 `"weapons": ["rifle", "launcher"]`（1、2 键换）；载具要 `vehicle`、`radius`、`height`、`model`（`tank`、`apc`、`ifv` 等塔防的模型名）。
 - 武器：`damage` 每发伤害，`rate` 每秒几发，`spread` 散布 [最小, 最大] 度，`mag` 弹匣，`ammo` 备弹（不写是无限；玩家的枪要写），`splash` 爆炸半径，`pierce` 穿甲，`pellets` 一枪几颗弹丸（霰弹枪），`laser` 玩家激光的长度（米；`true` = 3 米，狙击枪写 45）。激光只有玩家有，落点有红点；敌人没有激光，被打中后头顶出现生命条。
+
+### 兵种、老怪、道具：每局都不一样（2026-12-22）
+
+用户要求"士兵、武器、场景、老怪、道具都更多样"。地图里仍然只写 `trooper`、`heavy`、`tank`，**真正来的是谁由 `mix` 抽签**，同一关每次开局都不同，同一个种子结果相同。
+
+```json
+"mix": {"trooper": {"trooper": 14, "sniper": 0.7, "shield": 1, "dog": 1}},
+"arsenal": {"shotgun": {"shotgun": 3, "smg": 3, "flamer": 2}},
+"loot": {"medkit": 4, "vest": 1, "stim": 1, "radio": 1}, "drums": 2
+```
+
+- 这四个键每一关都可以写自己的。单位里的 `most` 是一段交战最多几个；第一段最多 1 个特殊兵，第二段 2 个，之后 3 个，让玩家一样一样地认识。
+- `arsenal`：武器箱里换成哪把枪。`launcher` 不要放进去，坦克关靠它。
+- `loot`、`drums`（每段交战几个红油桶）散落在交战区里的掩体旁，位置每局不同。
+
+| `role`（`kinds.js`） | 打法 | 怎么对付 |
+|---|---|---|
+| `sniper` | 红色激光锁定 1.35 秒才开枪（`lock`） | 看到激光就躲 |
+| `rusher` | 突击手、喷火兵，直冲过来（`close` 停在几米外） | 趁远先打；喷火兵死了会炸 |
+| `shield` | 正面 `shield` 度打不穿 | 绕后、扔雷、磁轨枪；打够 260 伤害盾会碎 |
+| `grenadier` | 隔着掩体抛射 | 别停在一个地方 |
+| `medic` | 绿线连着伤员回血 | 先打他 |
+| `charger` | 机器狗，贴身自爆（`bomb`） | 趁它还在敌人堆里时打爆 |
+| `drone` | 飞过掩体绕圈（`fly` 是离地几米） | 很脆，鼠标指着它就能打 |
+| `exo` / `gunship` | 两种老怪；蜘蛛坦克和攻城坦克用普通坦克打法 | 转枪管、锁定是预警，之后是空档 |
+
+- **老怪**：单位里写 `"boss": {"rage": 0.3, "adds": [{"below": 0.6, "unit": "dog", "count": 2}]}`，血低于一定比例就叫增援、发怒（更快），屏幕上方有大血条。
+- **武器新字段**：`arc` 抛射（榴弹）、`burn` 着火后每秒伤害、`through` 穿过所有人、`quiet` 枪声传多远（0.25 = 四分之一）。
+- **道具**（`gear.js`）：急救包 +60 血、防弹衣挡 60 伤害、兴奋剂快 12 秒、电台按 **E** 呼叫空袭。
+- **场景**：关卡文件写 `"theme": "snow"` 或 `"desert"`，雪或沙会盖在屋顶、车和街上（`coat.js`，屋里不盖），阳光自动调暗（`skies.js` 的 `DIM`）。
+- 全部数值在 `tools/ashfall_variety.py`，改完运行它，再量难度：
+
+```bash
+python tools/ashfall_variety.py 工程
+node tools/ashfall_bots.mjs 工程 8        # 每关胜率、死在哪、被谁打死、来了哪些兵
+```
+
+加新关：写 `工程/levels/N_名字.json`，`node tools/campaign_levels.mjs 工程 N`，在 `ashfall_variety.py` 的 `LEVELS` 加一行，再跑上面两条。
 
 ## 真人士兵和真枪 `chars`
 

@@ -2,6 +2,7 @@
 // ?seed=N picks the dice. Do not edit: change game.json instead.
 import { Sound } from "../core/audio.js";
 import { playerBot } from "./ai.js";
+import { GEAR } from "./gear.js";
 import { Hud } from "./hud.js";
 import { listen } from "./input.js";
 import { Shooter, STEP } from "./sim.js";
@@ -12,8 +13,8 @@ import { levelCount, levelOf } from "../td/levels.js";
 
 const query = new URLSearchParams(location.search);
 // what each gun sounds like, and how often one sound may start (a fast gun is not a hundred sounds at once)
-const GUN = { rifle: ["rifle", 0.75, 0.03, 0.35], shotgun: ["shotgun", 0.95, 0.2, 0.7], sniper: ["sniper", 1, 0.3, 0.8], smg: ["smg", 0.6, 0.03, 0.25], rifle_ally: ["rifle", 0.5, 0.06, 0.25], carbine: ["enemy", 0.55, 0.05, 0.25], mg: ["mg", 0.55, 0.06, 0.3], cannon: ["cannon", 1, 0.3, 1.6], launcher: ["launcher", 0.8, 0.2, 0.6], coax: ["mg", 0.4, 0.08, 0.25] };
-const STRUCK = { body: "flesh", wall: "concrete", ground: "dirt", vehicle: "metal" }; // what a bullet sounds like on what it hit
+const GUN = { rifle: ["rifle", 0.75, 0.03, 0.35], shotgun: ["shotgun", 0.95, 0.2, 0.7], sniper: ["sniper", 1, 0.3, 0.8], smg: ["smg", 0.6, 0.03, 0.25], rifle_ally: ["rifle", 0.5, 0.06, 0.25], carbine: ["enemy", 0.55, 0.05, 0.25], mg: ["mg", 0.55, 0.06, 0.3], cannon: ["cannon", 1, 0.3, 1.6], launcher: ["launcher", 0.8, 0.2, 0.6], lmg: ["mg", 0.75, 0.05, 0.4], glauncher: ["launcher", 0.5, 0.2, 0.5], rail: ["cannon", 0.55, 0.3, 1.1], hushed: ["dry", 0.5, 0.03, 0.15], flamer: ["whiz", 0.35, 0.12, 0.05], e_flamer: ["whiz", 0.3, 0.14, 0.05], e_shotgun: ["shotgun", 0.7, 0.2, 0.5], e_sniper: ["sniper", 0.9, 0.3, 0.7], e_lobber: ["launcher", 0.45, 0.2, 0.4], e_smg: ["smg", 0.45, 0.05, 0.2], minigun: ["mg", 0.8, 0.045, 0.45], mortar: ["launcher", 0.7, 0.3, 0.7], rockets: ["launcher", 0.8, 0.15, 0.7], twin: ["cannon", 1, 0.2, 1.7], coax: ["mg", 0.4, 0.08, 0.25] };
+const STRUCK = { body: "flesh", wall: "concrete", ground: "dirt", vehicle: "metal", shield: "metal", drum: "metal" }; // what a bullet sounds like on what it hit
 
 export async function run(whole, gf, loading = { say() {}, done() {} }) {
   // ?op: the operation (war map, a new map each sortie, squad): op/run.js. Without it, the campaign.
@@ -151,6 +152,14 @@ export async function playLevel(game, env, gf, loading, { heading, intro, after,
       say(e.on ? "contact" : "clear", 0.4, null, 1);
     }
     if (e.type === "more") hud.banner("Enemy reinforcements");
+    if (e.type === "rage") (hud.banner(`${e.u.def.name} is furious`, true), say("contact", 0.6, null, 1));
+    if (e.type === "shattered") (say("metal", 1, [e.u.x, e.u.y], 0.05), hud.toast("Shield broken"));
+    if (e.type === "beep") say("tick", 1, [e.u.x, e.u.y], 0.1);
+    if (e.type === "strike") (hud.banner("Shells on the way"), say("supply", 0.5, null, 0.5), later(0.7, () => say("launcher", 0.7, e.at, 0.3)));
+    if (e.type === "gear") {
+      hud.pickup(GEAR[e.kind].name, [GEAR[e.kind].say], view.toScreen(e.at[0], e.at[1], 2.2));
+      say("pickup", 0.8, null, 0.2);
+    }
     if (e.type === "supply") {
       hud.pickup("Supply crate", e.got.length ? e.got : ["Nothing was short"], view.toScreen(e.at[0], e.at[1], 2.2));
       say("supply", 0.5, null, 0.5);
@@ -185,7 +194,7 @@ export async function playLevel(game, env, gf, loading, { heading, intro, after,
   // the war around: guns far off now and then, wind, the tank's engine
   let rumble = 3;
   const hum = (dt) => {
-    const tank = sim.units.find((u) => u.def.vehicle && u.alive);
+    const tank = sim.units.find((u) => u.def.vehicle && u.def.model && u.alive);
     sound.loop("engine", running && tank ? Math.max(0, 0.35 * (1 - Math.hypot(tank.x - sim.player.x, tank.y - sim.player.y) / 40)) : 0);
     if ((rumble -= dt) > 0) return;
     rumble = 5 + Math.random() * 9;
@@ -215,7 +224,7 @@ export async function playLevel(game, env, gf, loading, { heading, intro, after,
   Object.assign(gf, { uses, warmed: took }); // every shader and texture ready now, not at the first grenade
   Object.assign(gf, { sim, view, clock: 0, ready: true });
   loading.done();
-  const help = "WASD move   Mouse aim   Left button fire   Right button hold: aim a grenade, release: throw\nStop behind low cover and you crouch in it. C crouches anywhere, or stands you up in cover (crouched you are slower and hard to see)   Space roll   Shift hold: sprint (no shooting while you sprint)\nR reload   1-4 / Q change gun (guns lie in cases on the way: walk over one)   F send your squad where you point (F near you: follow)   Wheel zoom   P pause\n\nRead the enemy by how he stands: upright with his gun low, looking about, he has not seen you. A yellow ? means he is getting suspicious; a red ! means you are found and he is calling his friends: he crouches, raises his gun and keeps his eyes on you.";
+  const help = "WASD move   Mouse aim   Left button fire   Right button hold: aim a grenade, release: throw\nStop behind low cover and you crouch in it. C crouches anywhere, or stands you up in cover (crouched you are slower and hard to see)   Space roll   Shift hold: sprint (no shooting while you sprint)\nR reload   1-6 / Q change gun (guns lie in cases on the way: walk over one)   E calls an air strike where you point, once you have found a radio   F send your squad where you point (F near you: follow)   Wheel zoom   P pause\n\nRead the enemy by how he stands: upright with his gun low, looking about, he has not seen you. A yellow ? means he is getting suspicious; a red ! means you are found and he is calling his friends: he crouches, raises his gun and keeps his eyes on you.\n\nNot all are riflemen: a red beam is a sniper about to fire, a shield must be flanked or blown up, a medic with a green thread heals the others, robot dogs explode, red drums do too.";
   if (onKey) addEventListener("keydown", onKey);
   if (!bot) await hud.show(heading, [intro, help].filter(Boolean).join("\n\n"), "Click to start");
   if (onKey) removeEventListener("keydown", onKey);

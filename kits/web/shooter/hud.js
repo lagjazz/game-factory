@@ -8,8 +8,9 @@ export class Hud {
     this.game = game;
     document.title = game.title;
     root.innerHTML = `
-      <div class="me"><div class="hp"><i data-hp></i></div><div class="mates" data-mates></div></div>
+      <div class="me"><div class="hp"><i data-hp></i><u data-vest></u></div><div class="kit" data-kit></div><div class="mates" data-mates></div></div>
       <div class="goal" data-goal></div>
+      <div class="boss" data-boss hidden><b></b><div><i></i></div></div>
       <div class="arms"><div class="gun"><b data-gun></b><span data-ammo></span><i class="reload"><i data-reload></i></i></div>
         <div class="nades"><span class="nade-icon"></span><b data-nades></b></div><div class="other" data-other></div></div>
       <div class="cross" data-cross><i></i><i></i><i></i><i></i><b class="mark" data-mark></b></div>
@@ -55,7 +56,7 @@ export class Hud {
         layer.append(m);
         this.marks.set(u.id, m);
       }
-      const at = view.toScreen(u.x, u.y, (u.def.height ?? 1.8) + (u.hp < u.def.hp ? 1.0 : 0.6));
+      const at = view.toScreen(u.x, u.y, (u.def.fly ?? 0) + (u.def.height ?? 1.8) + (u.hp < u.def.hp ? 1.0 : 0.6));
       m.className = `mark-over ${found ? "found" : unsure ? "unsure" : "loading"}`;
       m.textContent = found ? "!" : unsure ? "?" : "reloading";
       m.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%) scale(${found ? 1 + Math.max(0, 0.6 - (sim.time - u.alertAt) * 2) : 1})`;
@@ -69,7 +70,7 @@ export class Hud {
     // a small health bar over every foe that has been hit, for as long as it lives
     const hurt = new Set();
     for (const u of sim.units) {
-      if (!u.alive || u.side === sim.player.side || u.hp >= u.def.hp || !view.shown(u)) continue;
+      if (!u.alive || u.side === sim.player.side || u.hp >= u.def.hp || u.def.boss || !view.shown(u)) continue;
       hurt.add(u.id);
       let b = this.bars.get(u.id);
       if (!b) {
@@ -79,7 +80,7 @@ export class Hud {
         layer.append(b);
         this.bars.set(u.id, b);
       }
-      const at = view.toScreen(u.x, u.y, (u.def.height ?? 1.8) + 0.35);
+      const at = view.toScreen(u.x, u.y, (u.def.fly ?? 0) + (u.def.height ?? 1.8) + 0.35);
       b.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
       b.style.width = `${u.def.vehicle ? 70 : 38}px`;
       b.firstChild.style.width = `${Math.max(0, (u.hp / u.def.hp) * 100)}%`;
@@ -92,10 +93,26 @@ export class Hud {
       }
   }
 
+  /** The boss of the fight that is on: his name and how much is left of him, across the top. */
+  drawBoss(sim) {
+    const u = sim.units.find((o) => o.def.boss && o.alert && (o.alive || sim.time - o.diedAt < 1.5));
+    const el = this.q("[data-boss]");
+    el.hidden = !u;
+    if (!u) return;
+    el.querySelector("b").textContent = u.def.name;
+    el.querySelector("i").style.width = `${Math.max(0, (u.hp / u.def.hp) * 100)}%`;
+    el.classList.toggle("angry", Boolean(u.angry));
+    el.classList.toggle("fresh", sim.time - u.hurtAt < 0.12);
+  }
+
   update(sim, view, mouse, dt) {
     const p = sim.player;
     this.q("[data-hp]").style.width = `${Math.max(0, (p.hp / p.def.hp) * 100)}%`;
     this.q("[data-hp]").classList.toggle("low", p.hp < p.def.hp * 0.35);
+    this.q("[data-vest]").style.width = `${Math.min(100, ((p.vest ?? 0) / 60) * 100)}%`;
+    const kit = [p.stim > 0 ? `<span class="stim">Stimulant ${Math.ceil(p.stim)} s</span>` : "", p.strikes > 0 ? `<span class="radio"><kbd>E</kbd> Air strike${p.strikes > 1 ? ` × ${p.strikes}` : ""}</span>` : ""].join("");
+    if (this.kitWas !== kit) this.q("[data-kit]").innerHTML = this.kitWas = kit;
+    this.drawBoss(sim);
     const mates = sim.units.filter((u) => u.side === "us" && u !== p);
     this.q("[data-mates]").innerHTML = mates.map((u) => `<div class="mate ${u.alive ? "" : "down"}"><small>${u.def.name ?? "Squad"}</small><i style="width:${Math.max(0, (u.hp / u.def.hp) * 100)}%"></i></div>`).join("") + (sim.order ? '<div class="order">Holding position (F near you to call back)</div>' : "");
     const w = sim.weaponOf(p);
