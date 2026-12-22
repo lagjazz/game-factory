@@ -114,7 +114,7 @@ export function makeIronbrella(scene, debris) {
         if (!f.def.shield) continue;
         const b = brellaOf(f, bodies.get(f.id));
         if (!b) continue;
-        const open = up(f);
+        const open = up(f) && !f.acting; // in a scene he lowers it: one sees his face
         b.open.visible = open;
         b.shut.visible = !open;
         if (open) {

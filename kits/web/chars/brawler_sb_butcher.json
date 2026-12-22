@@ -97,6 +97,14 @@
       "fbx": "lib:anims/fighting_animset_pro/KB_m_ElbowRound_R.fbx",
       "attack": true,
       "limb": "relbow"
+    },
+    "act_stand": {
+      "fbx": "lib:anims/mixamo_act/stand.fbx",
+      "loop": true
+    },
+    "act_kneel": {
+      "fbx": "lib:anims/mixamo_act/kneel.fbx",
+      "loop": true
     }
   }
 }

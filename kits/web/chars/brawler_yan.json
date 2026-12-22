@@ -193,6 +193,10 @@
     "act_angry": {
       "fbx": "lib:anims/mixamo_act/angry.fbx",
       "loop": true
+    },
+    "act_kneel": {
+      "fbx": "lib:anims/mixamo_act/kneel.fbx",
+      "loop": true
     }
   }
 }

@@ -42,7 +42,7 @@ def worker(jobs: str, out: str) -> None:
     for job in json.loads(Path(jobs).read_text(encoding="utf-8")):
         for k in range(TRIES):
             torch.manual_seed(7 + 101 * k)
-            wav, rate = model.generate_custom_voice(text=job["text"], language="Chinese", speaker=job["speaker"], instruct=job["how"])
+            wav, rate = model.generate_custom_voice(text=job["text"].lstrip("…—"), language="Chinese", speaker=job["speaker"], instruct=job["how"])
             seconds, peak = len(wav[0]) / rate, float(abs(wav[0]).max())
             if fits(seconds, peak, job["text"]):
                 sf.write(str(Path(out) / f"{job['file']}.wav"), wav[0], rate)

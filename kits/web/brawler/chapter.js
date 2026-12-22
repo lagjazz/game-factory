@@ -82,12 +82,12 @@ export function chapterFlow(sim) {
   sim.clearT = 0;
   sim.stats.cleared++;
   sim.phase = "explore";
-  sim.fighters = sim.fighters.filter((f) => f.team === "player");
   p.hp = Math.min(p.hpMax, p.hp + Math.round(p.hpMax * (sim.level.recover ?? 0.15)));
   sim.events.push({ type: "cleared", wave: sim.wave, name: enc.name, frame: sim.frame });
   const done = sim.wave;
   sim.wave++;
   const next = () => {
+    sim.fighters = sim.fighters.filter((f) => f.team === "player"); // the fallen stay till their scene is over
     if (sim.wave >= sim.level.encounters.length) {
       sim.state = "won";
       sim.setState(p, "win", "win");

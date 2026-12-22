@@ -179,18 +179,18 @@ def _foe(char: str, name: str, moves: str, hp: int, walk: float, run: float, stu
 
 
 FOES = {
-    "runner_a": _foe("brawler_sb_runner_teal", "飞仔明", "sb_runner", 150, 2.6, 5.6, 45, 0.25, 0.85),
-    "runner_b": _foe("brawler_sb_runner_red", "飞仔红", "sb_runner", 160, 2.6, 5.4, 45, 0.25, 0.8),
-    "boxer_a": _foe("brawler_sb_boxer_mustard", "收数的阿豹", "sb_boxer", 330, 2.3, 4.8, 75, 0.42, 0.7),
-    "boxer_b": _foe("brawler_sb_boxer_green", "陪练佬", "sb_boxer", 290, 2.3, 4.8, 70, 0.38, 0.65),
-    "masked": _foe("brawler_sb_masked_black", "蒙面虎", "sb_masked", 430, 1.9, 4.4, 110, 0.4, 0.7),
-    "sport_a": _foe("brawler_sb_sport_green", "风车辉", "sb_sport", 280, 2.4, 5.2, 70, 0.45, 0.7),
-    "sport_b": _foe("brawler_sb_sport_orange", "风车仔", "sb_sport", 260, 2.4, 5.2, 65, 0.4, 0.75),
-    "fem_a": _foe("brawler_sb_fem_crimson", "红伞妹", "sb_fem", 290, 2.6, 5.4, 70, 0.5, 0.7),
-    "fem_b": _foe("brawler_sb_fem_violet", "紫霞", "sb_fem", 270, 2.6, 5.4, 65, 0.45, 0.7),
-    "suit_a": _foe("brawler_sb_suit_black", "白手套", "sb_suit", 420, 2.2, 4.8, 100, 0.6, 0.6),
-    "suit_b": _foe("brawler_sb_suit_wine", "账房六", "sb_suit", 360, 2.2, 4.8, 90, 0.52, 0.62),
-    "butcher": _foe("brawler_sb_butcher", "屠夫荣", "sb_butcher", 900, 1.6, 3.6, 240, 0.45, 0.62, boss=True, title="两斤排骨", palette="molten"),
+    "runner_a": _foe("brawler_sb_runner_teal", "飞仔明", "sb_runner", 95, 2.6, 5.6, 28, 0.12, 0.8),
+    "runner_b": _foe("brawler_sb_runner_red", "飞仔红", "sb_runner", 100, 2.6, 5.4, 28, 0.12, 0.75),
+    "boxer_a": _foe("brawler_sb_boxer_mustard", "收数的阿豹", "sb_boxer", 230, 2.3, 4.8, 55, 0.28, 0.62),
+    "boxer_b": _foe("brawler_sb_boxer_green", "陪练佬", "sb_boxer", 190, 2.3, 4.8, 50, 0.24, 0.58),
+    "masked": _foe("brawler_sb_masked_black", "蒙面虎", "sb_masked", 290, 1.9, 4.4, 80, 0.26, 0.6),
+    "sport_a": _foe("brawler_sb_sport_green", "风车辉", "sb_sport", 190, 2.4, 5.2, 50, 0.28, 0.62),
+    "sport_b": _foe("brawler_sb_sport_orange", "风车仔", "sb_sport", 175, 2.4, 5.2, 48, 0.25, 0.62),
+    "fem_a": _foe("brawler_sb_fem_crimson", "红伞妹", "sb_fem", 190, 2.6, 5.4, 50, 0.3, 0.62),
+    "fem_b": _foe("brawler_sb_fem_violet", "紫霞", "sb_fem", 180, 2.6, 5.4, 48, 0.28, 0.6),
+    "suit_a": _foe("brawler_sb_suit_black", "白手套", "sb_suit", 280, 2.2, 4.8, 75, 0.4, 0.52),
+    "suit_b": _foe("brawler_sb_suit_wine", "账房六", "sb_suit", 240, 2.2, 4.8, 65, 0.34, 0.54),
+    "butcher": _foe("brawler_sb_butcher", "屠夫荣", "sb_butcher", 760, 1.6, 3.6, 200, 0.38, 0.55, boss=True, title="两斤排骨", palette="molten"),
 }
 
 
@@ -232,7 +232,19 @@ def hero_moves(sets: dict) -> None:
     yan["sweep"].update(travel=1.4)
     yan["scissor_wind"].update(travel=2.2)
     yan["cross"].update(travel=0.5)
-    yan["feather_dart"].update()
+    yan["jab"].update(damage=34)
+    yan["cross"].update(damage=82, strike_r=0.3)
+    yan["side_kick"].update(damage=48)
+    yan["crescent"].update(damage=100, travel=0.35)
+    yan["scissor_wind"].update(damage=118, strike_r=0.34)
+
+
+SOFTER = 0.8  # the gang's blows against the sheet above: many foes at once, the fun is in throwing them about
+RECOVER = 0.4  # a share of health back after each fight
+
+
+def soften(sets: dict) -> dict:
+    return {name: {k: {**m, "damage": round(m["damage"] * SOFTER)} for k, m in moves.items()} for name, moves in sets.items()}
 
 
 def main() -> None:
@@ -250,14 +262,15 @@ def main() -> None:
     pics = ["tea", "herbs", "roast", "umbrella", "hardware", "barber"]
     shops = [{"kind": "shop", "at": [d[0], round(d[1] + 0.3, 2), 0.0], "pic": pics[(i * 5 + i // 6) % 6]} for i, d in enumerate(sorted(doors))]
     carts = [p["at"] for p in arena["props"] if p["model"].endswith("food_cart.glb")]
-    arena.update(lighting="sunset", wet="puddles", storm=True, crowd=people(), camera={"distance": 9.2, "pitch": 15, "lift": 1.85},
+    arena.update(lighting="sunset", wet="puddles", storm=True, crowd=people(), camera={"distance": 8.1, "pitch": 15, "lift": 1.7},
                  alive=living() + [{"kind": "wok", "at": [round(x + 0.1, 2), round(y - 0.1, 2), 1.02]} for x, y, *_ in carts[::2]]
                  + [{"kind": "cat", "at": [round(x + 0.62, 2), round(y - 0.3, 2), 1.03], "scale": 0.62} for x, y, *_ in carts[1::3]] + shops,
                  shops={p.stem: str(p) for p in sorted((DATA / "shops").glob("*.png"))}, **light())
     level = side.side_level()
-    level.update(name="九龙寨城", chapter="第一章", encounters=ENCOUNTERS, scenes=SCENES, voices=str(DATA / "voice"))
+    level.update(name="九龙寨城", chapter="第一章", encounters=ENCOUNTERS, scenes=SCENES, voices=str(DATA / "voice"), recover=RECOVER)
     keep = {k: v for k, v in game["fighters"].items() if k in ("jin", "yan", "bram", "kade", "tie")}
-    keep["tie"].update(name="铁叔", title="修伞人")
+    keep["yan"].update(hp=1350)
+    keep["tie"].update(name="铁叔", title="修伞人", hp=1400, phases=[{"below": 0.5, "hazard": {"every": 165, "warn": 66, "r": 1.4, "damage": 55}}])
     keep["jin"].update(name="金 Jin", title="潮掌")
     keep["yan"].update(name="燕翎 Yan", title="千羽")
     keep["bram"].update(name="布拉姆", title="铸铁蛮牛")
@@ -265,7 +278,7 @@ def main() -> None:
     hero_moves(game["movesets"])
     chars = {k: v for k, v in game["chars"].items() if k in {f["char"] for f in keep.values()}}
     game.update(title="Sealbreaker 破印", subtitle="第一章 · 还伞", arena=arena, level=level, fighters={**keep, **FOES},
-                movesets={**{k: v for k, v in game["movesets"].items() if k != "thug"}, **MOVESETS},
+                movesets={**{k: v for k, v in game["movesets"].items() if k != "thug"}, **soften(MOVESETS)},
                 chars={**chars, **{f["char"]: f"kits/web/chars/{f['char']}.json" for f in FOES.values()}},
                 music={cue: [str(DATA / "music_sb" / f"{t}.mp3") for t in takes] for cue, takes in MUSIC.items()},
                 panels={p.stem: str(p) for p in sorted((DATA / "panels").glob("*.png"))})

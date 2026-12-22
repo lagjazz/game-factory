@@ -43,6 +43,7 @@ bpy.context.view_layer.objects.active = arm
 bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
 
 advanced = "Chest_M" in arm.data.bones
+biped = any(b.name.startswith("Bip") and b.name.endswith("Pelvis") for b in arm.data.bones)
 if advanced:
     # AdvancedSkeleton puts a helper bone between elbow and wrist: gone, its skin to the forearm, so the hand hangs off
     # the forearm as in Mixamo's rig (the bake shares the forearm's roll between those two)
@@ -69,6 +70,17 @@ if advanced:
 names = to_mixamo([b.name for b in arm.data.bones])
 for old, new in names.items():
     arm.data.bones[old].name = new  # vertex groups are renamed with their bones
+
+if biped:
+    # 3ds Max hangs a biped's legs off its spine and its collarbones off the neck: back to where Mixamo has them, or a
+    # turn of the spine swings the legs with it
+    bpy.ops.object.mode_set(mode="EDIT")
+    eb = arm.data.edit_bones
+    for child, parent in (("LeftUpLeg", "Hips"), ("RightUpLeg", "Hips"), ("LeftShoulder", "Spine2"), ("RightShoulder", "Spine2")):
+        if child in eb and parent in eb:
+            eb[child].use_connect = False
+            eb[child].parent = eb[parent]
+    bpy.ops.object.mode_set(mode="OBJECT")
 
 bpy.ops.object.mode_set(mode="POSE")
 for pb in arm.pose.bones:

@@ -121,6 +121,14 @@
     "act_laugh": {
       "fbx": "lib:anims/mixamo_act/laugh.fbx",
       "loop": true
+    },
+    "act_stand": {
+      "fbx": "lib:anims/mixamo_act/stand.fbx",
+      "loop": true
+    },
+    "act_kneel": {
+      "fbx": "lib:anims/mixamo_act/kneel.fbx",
+      "loop": true
     }
   }
 }

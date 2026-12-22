@@ -125,8 +125,40 @@ def advanced_to_mixamo(names: list[str]) -> dict[str, str]:
     return out
 
 
+# 3ds Max Biped ("Bip01 L UpperArm"; the Population System people): two finger joints and a nub, clavicles off the neck
+_BIP_FIXED = {"Pelvis": "Hips", "Spine": "Spine", "Spine1": "Spine1", "Spine2": "Spine2", "Neck": "Neck", "Head": "Head"}
+_BIP_LIMB = {"Clavicle": "Shoulder", "UpperArm": "Arm", "Forearm": "ForeArm", "Hand": "Hand", "Thigh": "UpLeg", "Calf": "Leg", "Foot": "Foot", "Toe0": "ToeBase"}
+_BIP_FINGER = ("Thumb", "Index", "Middle", "Ring", "Pinky")
+
+
+def _is_biped(names: list[str]) -> bool:
+    return any(re.fullmatch(r"Bip\d+ Pelvis(\.\d+)?", n) for n in names)
+
+
+def biped_to_mixamo(names: list[str]) -> dict[str, str]:
+    """{bone name as given: Mixamo name} for a 3ds Max Biped."""
+    out: dict[str, str] = {}
+    for original in names:
+        m = re.fullmatch(r"Bip\d+ (?:([LR]) )?(\w+?)(?:\.\d+)?", original)
+        if not m:
+            continue
+        side, part = m.groups()
+        if side is None:
+            if part in _BIP_FIXED:
+                out[original] = _BIP_FIXED[part]
+            continue
+        f = re.fullmatch(r"Finger([0-4])([12]?)", part)
+        if part in _BIP_LIMB:
+            out[original] = _SIDE[side.lower()] + _BIP_LIMB[part]
+        elif f:
+            out[original] = f"{_SIDE[side.lower()]}Hand{_BIP_FINGER[int(f[1])]}{int(f[2] or 0) + 1}"
+    return out
+
+
 def to_mixamo(names: list[str]) -> dict[str, str]:
-    """Mixamo names for an Unreal Mannequin, a Kimodo SOMA, a HumanIK or an AdvancedSkeleton rig, whichever this is."""
+    """Mixamo names for an Unreal Mannequin, a Kimodo SOMA, a HumanIK, a 3ds Max Biped or an AdvancedSkeleton rig, whichever this is."""
+    if _is_biped(names):
+        return biped_to_mixamo(names)
     if _is_advanced({_bare(n) for n in names}):
         return advanced_to_mixamo(names)
     if _is_soma({_bare(n) for n in names}):

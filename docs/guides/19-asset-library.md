@@ -98,6 +98,7 @@ gf assets add /tmp/anims --kind anim --name 名字 --license bought --source "�
 - 报告里 `failed` 不为空就是没完成：看错误（"not an Unreal Mannequin skeleton" = 不是小白人骨架，转不了）。
 - `gf ue-export` 的 `skeletons` 不是 `SK_Mannequin` / `UE4_Mannequin_Skeleton`：是包自己的骨架，`gf ue-anim` 可能转不了，先拿一个试。
 - 资产互相找不到（报告 `exported` 很少、日志里 "Failed to load"）：加 `--under 目录名`，即包原来在 /Game 下的目录。
+- `gf ue-mixamo` 还认 AdvancedSkeleton（Maya，`Root_M`、`Elbow_R`）和 3ds Max Biped（`Bip01 L UpperArm`）的人物骨架：前者把肘腕之间的辅助骨并进小臂、把掌心转朝下，后者把挂在脊椎上的大腿改挂到骨盆。
 - 用 Root Motion 的动作人会走出原地；我们的游戏用原地（In Place / IP）版本。
 - UE5 自带的死亡动作只有开头，后面靠布娃娃：游戏里用包里完整倒地的那种。
 

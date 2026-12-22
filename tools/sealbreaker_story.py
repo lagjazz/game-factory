@@ -28,9 +28,9 @@ def over(x: float) -> dict:
     return shot("hero", (-1.5, -1.1, 1.75), (x, 0.1, 1.45), fov=26)
 
 
-def face(key: str, side: int = -1, near: float = 1.9, low: float = 1.5, to: float | None = None) -> dict:
+def face(key: str, side: int = -1, near: float = 1.9, low: float = 1.5, to: float | None = None, eyes: float = 1.52) -> dict:
     """A close shot of a fighter from in front and a little to one side; side -1: he faces west."""
-    return shot(key, (side * near, -near * 0.62, low), (0, 0, 1.52), to=(side * (to or near), -(to or near) * 0.55, low) if to else None, fov=25, sec=6)
+    return shot(key, (side * near, -near * 0.62, low), (0, 0, eyes), to=(side * (to or near), -(to or near) * 0.55, low) if to else None, fov=25, sec=6)
 
 
 SCENES: dict[str, list[dict]] = {
@@ -63,9 +63,9 @@ SCENES: dict[str, list[dict]] = {
         {"who": "npc", "as": "阿豹", "say": "没有人撞。……门，是从里面开的。", "voice_as": "bao", "shot": shot("hero", (2.4, -2.0, 1.4), (0, 0, 1.5), to=(1.2, -0.9, 1.55), fov=24, sec=5)},
     ],
     "meet:1": [
-        {"who": "butcher", "as": "屠夫荣", "say": "你师父每个月来我这儿，买两斤排骨。从来不还价。", "voice_as": "wing", "shot": face("butcher", near=2.6, low=1.2)},
+        {"who": "butcher", "as": "屠夫荣", "say": "你师父每个月来我这儿，买两斤排骨。从来不还价。", "voice_as": "wing", "shot": face("butcher", near=2.6, low=1.3, eyes=1.72)},
         {**H, "say": "荣叔。那你还站在那边。", "shot": over(5), "act": {"hero": "act_stand"}},
-        {"who": "butcher", "as": "屠夫荣", "say": "他们知道我三个孩子，在哪间学校念书。", "voice_as": "wing", "shot": face("butcher", near=1.8, low=1.7, to=1.5)},
+        {"who": "butcher", "as": "屠夫荣", "say": "他们知道我三个孩子，在哪间学校念书。", "voice_as": "wing", "shot": face("butcher", near=2.1, low=1.7, to=1.8, eyes=1.78)},
         {"who": "butcher", "as": "屠夫荣", "say": "……对不住了。", "voice_as": "wing"},
     ],
     "after:1": [
@@ -103,8 +103,8 @@ SCENES: dict[str, list[dict]] = {
         {"who": "npc", "as": "凯德", "say": "去吧……他就在后面。等了你，一整夜。", "voice_as": "kade", "shot": shot("hero", (-2.2, -2.2, 0.8), (2.0, 0.3, 1.2), to=(-2.8, -2.0, 1.8), look_to=(6, 0.6, 1.4), fov=30, sec=6)},
     ],
     "meet:5": [
-        {"who": "tie", "as": "", "say": "", "wait": 2.8, "cue": "music:finale", "shot": shot("tie", (-7, -5.5, 3.0), (0, 0, 1.1), to=(-3.4, -2.8, 1.3), look_to=(0, 0, 1.2), fov=30, sec=3.5), "act": {"tie": "act_old"}},
-        {"who": "tie", "as": "铁叔", "say": "长这么高了。", "voice_as": "tie", "shot": face("tie", near=1.8, low=1.5, to=1.5)},
+        {"who": "tie", "as": "", "say": "", "wait": 2.8, "cue": "music:finale", "shot": shot("tie", (-7, -5.5, 3.0), (0, 0, 1.1), to=(-3.4, -2.8, 1.3), look_to=(0, 0, 1.2), fov=30, sec=3.5), "act": {"tie": ""}},
+        {"who": "tie", "as": "铁叔", "say": "长这么高了。", "voice_as": "tie", "act": {"tie": "act_stand"}, "shot": face("tie", near=1.8, low=1.5, to=1.5)},
         {**H, "say": "……是你开的门。", "shot": shot("hero", (1.4, -1.0, 1.5), (0, 0, 1.58), fov=22), "act": {"hero": "act_stand"}},
         {"who": "tie", "as": "铁叔", "say": "是我。", "voice_as": "tie", "shot": face("tie", near=1.6)},
         {**H, "say": "师父拿你当兄弟！", "shot": shot("hero", (1.1, -0.8, 1.5), (0, 0, 1.6), fov=21), "act": {"hero": "act_angry"}},
@@ -125,13 +125,31 @@ SCENES: dict[str, list[dict]] = {
     ],
 }
 
+FALLEN = {"after:0": "boxer_a", "after:1": "butcher", "after:3": "bram", "after:4": "kade", "after:5": "tie"}  # who speaks from his knees
+
+
+def _stage() -> None:
+    """Nobody talks with his guard up: before a fight the ones who speak stand easy; after it the loser is on his knees
+    in front of the hero, where the shots look for him."""
+    for key, lines in SCENES.items():
+        first = lines[0]
+        if key.startswith("meet"):
+            who = {"hero" if x["who"] == "jin" else x["who"] for x in lines} - {"narrator", "npc"}
+            first["act"] = {**{w: "act_stand" for w in sorted(who)}, **first.get("act", {})}
+        if key in FALLEN:
+            first["place"] = {FALLEN[key]: [1.6, 0.2]}
+            first["act"] = {FALLEN[key]: "act_kneel", "hero": "act_stand", **first.get("act", {})}
+
+
+_stage()
+
 # who speaks each part (Qwen3-TTS preset speakers) and how. The hero's lines are made once per hero.
 VOICES: dict[str, tuple[str, str]] = {
     "tie_vo": ("Uncle_Fu", "一位七十岁老人在回忆往事，声音低沉沙哑，语速很慢，平静里带着悔意，像在自言自语"),
     "tie": ("Uncle_Fu", "七十岁老人，声音低沉沙哑，语速慢，克制，心里有愧，但很温和"),
     "granny": ("Serena", "六十多岁的市井老婆婆，声音略哑，压低声音说话，心疼又害怕，语速慢"),
     "bao": ("Dylan", "街头混混，二十多岁，吊儿郎当，嚣张"),
-    "wing": ("Eric", "四十多岁的屠夫，嗓音粗厚低沉，疲惫，内疚，语速慢"),
+    "wing": ("Uncle_Fu", "四十多岁的壮汉屠夫，嗓音粗、中气足，直来直去，疲惫，内疚"),
     "glove": ("Aiden", "斯文的帮派管事，声音冷静，礼貌但有威胁"),
     "bram": ("Ryan", "身材巨大的打手，声音粗重低沉，带着嘲弄"),
     "kade": ("Aiden", "冷漠的杀手，声音很低，懒洋洋的，不带感情"),

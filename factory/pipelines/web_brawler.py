@@ -635,7 +635,7 @@ def _check_scenes(game: dict[str, Any], scenes: Any, groups: int) -> None:
                 raise BrawlerSpecError(f"{where}.say: the words, not empty")
 
 
-FILM = ("shot", "act", "panel", "cue", "wait", "title", "voice_as")  # what makes a line a film's (scenes.js, cinema.js)
+FILM = ("shot", "act", "place", "panel", "cue", "wait", "title", "voice_as")  # what makes a line a film's (scenes.js, cinema.js)
 
 
 def _check_film(game: dict[str, Any], where: str, line: dict[str, Any]) -> None:
@@ -652,6 +652,9 @@ def _check_film(game: dict[str, Any], where: str, line: dict[str, Any]) -> None:
     for key in line.get("act", {}):
         if key != "hero" and key not in game["fighters"]:
             raise BrawlerSpecError(f"{where}.act.{key}: \"hero\" or a fighter, with the clip to play")
+    for key, at in line.get("place", {}).items():
+        if key not in game["fighters"] or not _xy(at):
+            raise BrawlerSpecError(f"{where}.place.{key}: a fighter and where he is, [dx, dy] metres from the hero")
     if line.get("panel") and line["panel"] not in game.get("panels", {}):
         raise BrawlerSpecError(f"{where}.panel {line['panel']!r} is not in panels")
     if "wait" in line and not (_num(line["wait"]) and 0 < line["wait"] <= 20):

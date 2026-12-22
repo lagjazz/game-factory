@@ -32,6 +32,16 @@ describe("a cutscene shot like a film", () => {
     expect(w.fighters[1].clip).toBe("idle");
   });
 
+  it("brings whom it needs before the hero, face to face, even one who has fallen", () => {
+    const w = world([{ who: "narrator", hold: 30, place: { tie: [1.6, 0] }, act: { tie: "kneel" } }]);
+    w.fighters[1].state = "ko";
+    beginScene(w, "start");
+    expect([w.fighters[1].x, w.fighters[1].y]).toEqual([4.6, 1]);
+    expect(Math.abs(w.fighters[1].yaw)).toBeCloseTo(Math.PI);
+    expect(w.fighters[1].acting).toBe("kneel");
+    expect(w.player.yaw).toBeCloseTo(0);
+  });
+
   it("without a hold a line waits for the button, as before", () => {
     const w = world([{ who: "narrator", say: "…" }]);
     beginScene(w, "start");

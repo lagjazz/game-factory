@@ -23,12 +23,13 @@ export function makeScars(scene) {
             float len = (0.45 + h(n + 20.0) * 0.55) * grow;
             float bend = sin(r * (9.0 + h(n + 3.0) * 8.0) + h(n + 7.0) * 6.0) * 0.10 + sin(r * 31.0 + n) * 0.03;
             float d = abs(atan(sin(a - dir - bend), cos(a - dir - bend))) * r;
-            float w = 0.022 * (1.0 - r / max(len, 0.01)) + 0.002;
-            crack = max(crack, smoothstep(w, w * 0.35, d) * step(r, len));
+            float w = max(0.002, 0.022 * (1.0 - r / max(len, 0.01)) + 0.002);
+            crack = max(crack, (1.0 - smoothstep(w * 0.35, w, d)) * step(r, len));
           }
-          float pit = smoothstep(0.24, 0.0, r + 0.05 * sin(a * 7.0 + uSeed)) * 0.75;
-          float dark = max(crack, pit) * smoothstep(uLife, uLife - 1.5, uT);
+          float pit = (1.0 - smoothstep(0.0, 0.24, r + 0.05 * sin(a * 7.0 + uSeed))) * 0.75;
+          float dark = max(crack, pit) * (1.0 - smoothstep(uLife - 1.5, uLife, uT));
           float hot = max(crack, pit) * exp(-uT * 5.0);
+          if (r > 1.0 || dark + hot < 0.01) discard;
           gl_FragColor = vec4(mix(vec3(0.05, 0.04, 0.035), uHot, clamp(hot, 0.0, 1.0)), clamp(dark * 0.8 + hot, 0.0, 1.0));
         }`,
     });

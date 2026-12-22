@@ -216,7 +216,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; }
 /* a cutscene (scenes.js): black bars close in, the line at the bottom */
 .bw-scene { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
 .bw-scene.on { opacity: 1; }
-.bw-scene .bar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; transition: transform 0.35s ease-out; }
+.bw-scene .bar { position: absolute; left: 0; right: 0; height: 13vh; background: #000; transition: transform 0.35s ease-out; }
 .bw-scene .bar.top { top: 0; transform: translateY(-100%); }
 .bw-scene .bar.bottom { bottom: 0; transform: translateY(100%); }
 .bw-scene.on .bar { transform: none; }
@@ -244,8 +244,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; }
 .bw-brush { position: absolute; transform: translate(-50%, -100%) rotate(-6deg); pointer-events: none; white-space: nowrap;
   font: 900 54px "Ma Shan Zheng", "STXingkai", "KaiTi", "Noto Serif CJK SC", serif; color: #fff6e0; -webkit-text-stroke: 1px rgba(20, 12, 8, 0.5);
   text-shadow: 0 0 14px rgba(255, 140, 40, 0.85), 0 3px 0 rgba(20, 10, 6, 0.75); animation: bw-brush 0.85s cubic-bezier(0.1, 0.9, 0.2, 1) both; }
-.bw-brush.big { left: 72%; top: 62%; font-size: min(24vw, 300px); animation: bw-brush-big 1.5s cubic-bezier(0.1, 0.9, 0.2, 1) both; color: #17100c; -webkit-text-stroke: 3px #ffdf9c; text-shadow: 0 0 46px rgba(255, 170, 60, 0.9); }
+.bw-brush.big { left: 80%; top: 47%; font-size: min(15vw, 190px); animation: bw-brush-big 1.5s cubic-bezier(0.1, 0.9, 0.2, 1) both; color: #17100c; -webkit-text-stroke: 3px #ffdf9c; text-shadow: 0 0 46px rgba(255, 170, 60, 0.9); }
 @keyframes bw-brush { 0% { opacity: 0; clip-path: inset(0 100% 0 0); letter-spacing: 0.5em; } 22% { opacity: 1; clip-path: inset(0 -20% 0 0); letter-spacing: 0.05em; } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -130%) rotate(-6deg); } }
 @keyframes bw-brush-big { 0% { opacity: 0; clip-path: inset(0 100% 0 0); } 16% { opacity: 0.95; clip-path: inset(-10% -20% -10% 0); } 74% { opacity: 0.95; } 100% { opacity: 0; transform: translate(-46%, -100%) rotate(-6deg) scale(1.06); } }
 .bw-moves .tune button { font: inherit; padding: 6px 14px; color: #2a1a0c; background: #e9bd72; border: 0; border-radius: 4px; cursor: pointer; }
 .bw-moves .tune span { opacity: 0.75; margin-left: 10px; }
+.bw-film > :not(.bw-scene):not(.bw-panel):not(.bw-chapter):not(.bw-screen):not(.bw-moves) { visibility: hidden; }
+.bw-map { transform: scale(0.72); transform-origin: right bottom; }
+.bw-zh .bw-super { display: none; } /* the brush says it */

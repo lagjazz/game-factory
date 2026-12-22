@@ -88,12 +88,15 @@ def aim(arm, names):
     for eb in ebs:
         eb.use_connect = False
     up = (arm.matrix_world.to_3x3().inverted() @ Vector((0, 0, 1))).normalized()
+    tall = max((b.head.dot(up) for b in ebs), default=1.0) - min((b.head.dot(up) for b in ebs), default=0.0)
     order = sorted((b for b in names if b in ebs), key=lambda b: len(list(ebs[b].parent_recursive)))
     aimed = 0
     for b in order:
         eb = ebs[b]
         child = CHILD.get(b)
-        if child and child in ebs and (ebs[child].head - eb.head).length > 1e-6:
+        if b == "Hips" and child in ebs and (ebs[child].head - eb.head).length < 0.02 * tall:
+            way = up  # a biped's pelvis and spine start at one point: no line between them, so straight up
+        elif child and child in ebs and (ebs[child].head - eb.head).length > 1e-6:
             way = (ebs[child].head - eb.head).normalized()
         elif b == "Head":
             way = up

@@ -25,7 +25,7 @@ function swinger(i, stiff = 9, damp = 0.9) {
 }
 
 // ---- painted signboards --------------------------------------------------------------------------------------------
-function signTexture({ text, size: [w, h], bg = "#8c1f1a", ink = "#f6d98a", sub }) {
+function signCanvas({ text, size: [w, h], bg = "#8c1f1a", ink = "#f6d98a", sub }) {
   const c = document.createElement("canvas");
   const k = 256 / Math.max(w, h);
   c.width = Math.max(64, Math.round(w * k));
@@ -58,31 +58,65 @@ function signTexture({ text, size: [w, h], bg = "#8c1f1a", ink = "#f6d98a", sub 
     g.fillStyle = i % 2 ? "rgba(30,20,14,0.16)" : "rgba(255,240,210,0.10)";
     g.fillRect(hash(i * 1.3 + w) * c.width, hash(i * 2.1) * c.height, 1 + hash(i) * 5, 1 + hash(i + 9) * 3);
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
+  return c;
 }
 
+const CELL = 256; // pixels a side of one board's place in the shared picture
+/** Every board in one mesh with one picture (a draw call, not nine a board): each hangs from its bar and swings, its
+ * corners worked out here each frame. */
 function signs(scene, rows) {
-  const metal = new THREE.MeshStandardMaterial({ color: 0x3a3430, roughness: 0.7, metalness: 0.5 });
-  return rows.map((r, i) => {
+  if (!rows.length) return [];
+  const cols = Math.ceil(Math.sqrt(rows.length));
+  const atlas = document.createElement("canvas");
+  atlas.width = atlas.height = cols * CELL;
+  const pen = atlas.getContext("2d");
+  const N = 24; // corners of a box
+  const pos = new Float32Array(rows.length * N * 3);
+  const nor = new Float32Array(rows.length * N * 3);
+  const uv = new Float32Array(rows.length * N * 2);
+  const index = [];
+  const hung = rows.map((r, i) => {
     const [w, h] = r.size;
-    const face = new THREE.MeshStandardMaterial({ map: signTexture(r), roughness: 0.62, metalness: 0.05 });
-    const board = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.09).translate(0, -h / 2 - 0.14, 0), [metal, metal, metal, metal, face, face]);
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, w * 1.1, 6).rotateZ(Math.PI / 2), metal);
-    const links = [-1, 1].map((s) => new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 5).translate(s * w * 0.4, -0.08, 0), metal));
-    const hang = new THREE.Group();
-    hang.add(board, ...links);
-    const g = new THREE.Group();
-    g.add(bar, hang);
-    g.position.copy(v3(...r.at));
-    g.rotation.y = THREE.MathUtils.degToRad(r.yaw ?? 0);
-    board.castShadow = board.receiveShadow = true;
-    scene.add(g);
+    const [cx, cy] = [(i % cols) * CELL, Math.floor(i / cols) * CELL];
+    pen.drawImage(signCanvas(r), cx, cy, CELL, CELL);
+    const box = new THREE.BoxGeometry(w, h, 0.09).translate(0, -h / 2 - 0.1, 0);
+    const face = box.attributes.uv;
+    for (let k = 0; k < N; k++) {
+      const front = k >= 16; // the two broad faces show the board, the edges a dark speck of its frame
+      const [u, v] = front ? [face.getX(k) * 0.98 + 0.01, face.getY(k) * 0.98 + 0.01] : [0.012, 0.5];
+      uv.set([(cx + u * CELL) / atlas.width, 1 - (cy + (1 - v) * CELL) / atlas.height], (i * N + k) * 2);
+    }
+    index.push(...Array.from(box.index.array, (k) => k + i * N));
+    const at = v3(...r.at);
+    const turn = new THREE.Matrix4().makeRotationY(THREE.MathUtils.degToRad(r.yaw ?? 0)).setPosition(at);
     const s = swinger(i, 14, 0.7);
-    return { at: r.at, s, step: (dt, t, wind) => (hang.rotation.x = s.step(dt, t, wind * 0.5)) };
+    const m = new THREE.Matrix4();
+    const p = new THREE.Vector3();
+    const place = (angle) => {
+      m.makeRotationX(angle).premultiply(turn);
+      for (let k = 0; k < N; k++) {
+        p.fromBufferAttribute(box.attributes.position, k).applyMatrix4(m).toArray(pos, (i * N + k) * 3);
+        p.fromBufferAttribute(box.attributes.normal, k).transformDirection(m).toArray(nor, (i * N + k) * 3);
+      }
+    };
+    place(0);
+    return { at: r.at, s, step: (dt, t, wind) => ((geo.attributes.position.needsUpdate = geo.attributes.normal.needsUpdate = true), place(s.step(dt, t, wind * 0.5))) };
   });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  const map = new THREE.CanvasTexture(atlas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map, roughness: 0.62, metalness: 0.05 }));
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  const bars = mergeGeometries(rows.map((r) => new THREE.CylinderGeometry(0.022, 0.022, r.size[0] * 1.12, 6).rotateZ(Math.PI / 2)
+    .rotateY(THREE.MathUtils.degToRad(r.yaw ?? 0)).translate(r.at[0], r.at[2], -r.at[1])));
+  scene.add(mesh, new THREE.Mesh(bars, new THREE.MeshStandardMaterial({ color: 0x3a3430, roughness: 0.7, metalness: 0.5 })));
+  return hung;
 }
 
 // ---- washing on a line: one shader moves every sheet ------------------------------------------------------------------
@@ -312,14 +346,20 @@ function fans(scene, rows) {
   const mat = new THREE.MeshStandardMaterial({ color: 0x53585a, roughness: 0.5, metalness: 0.6, side: THREE.DoubleSide });
   const blade = mergeGeometries([0, 1, 2, 3].map((k) => new THREE.PlaneGeometry(0.16, 0.36).rotateY(0.5).translate(0, 0.21, 0).rotateZ((k * Math.PI) / 2)));
   const cage = mergeGeometries([new THREE.TorusGeometry(0.44, 0.03, 6, 24), new THREE.TorusGeometry(0.24, 0.01, 5, 20).translate(0, 0, 0.1), new THREE.BoxGeometry(0.86, 0.015, 0.015).translate(0, 0, 0.1), new THREE.BoxGeometry(0.015, 0.86, 0.015).translate(0, 0, 0.1)]);
-  return rows.map((r, i) => {
-    const g = new THREE.Group();
-    const spin = new THREE.Mesh(blade, mat);
-    g.add(spin, new THREE.Mesh(cage, mat), new THREE.Mesh(new THREE.CircleGeometry(0.44, 24).translate(0, 0, -0.06), new THREE.MeshStandardMaterial({ color: 0x0d0c0b })));
-    g.position.copy(v3(...r.at));
-    scene.add(g);
-    return (dt) => (spin.rotation.z -= dt * (7 + (i % 3) * 4));
-  });
+  if (!rows.length) return [];
+  const put = (g, r) => g.clone().translate(r.at[0], r.at[2], -r.at[1]);
+  const back = new THREE.CircleGeometry(0.44, 24).translate(0, 0, -0.06);
+  scene.add(new THREE.Mesh(mergeGeometries(rows.map((r) => put(cage, r))), mat), new THREE.Mesh(mergeGeometries(rows.map((r) => put(back, r))), new THREE.MeshStandardMaterial({ color: 0x0d0c0b })));
+  const spin = new THREE.InstancedMesh(blade, mat, rows.length);
+  spin.frustumCulled = false;
+  scene.add(spin);
+  const m = new THREE.Matrix4();
+  let t = 0;
+  return [(dt) => {
+    t += dt;
+    rows.forEach((r, i) => spin.setMatrixAt(i, m.makeRotationZ(-t * (7 + (i % 3) * 4)).setPosition(r.at[0], r.at[2], -r.at[1])));
+    spin.instanceMatrix.needsUpdate = true;
+  }];
 }
 
 // ---- papers along the ground, dust in the light ---------------------------------------------------------------------------

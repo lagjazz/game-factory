@@ -41,6 +41,13 @@ function say(sim) {
     const a = key === "hero" ? p : nearest(sim, key) ?? sim.fighters.find((x) => x.key === key);
     if (a?.char.clips[clip]) Object.assign(a, { acting: clip, actT: 0 });
   }
+  // place: {fighter key: [dx, dy]} metres from the hero: he is brought there, the two face to face
+  for (const [key, [dx, dy]] of Object.entries(line.place ?? {})) {
+    const a = sim.fighters.find((x) => x.key === key);
+    if (!a) continue;
+    Object.assign(a, { x: p.x + dx, y: p.y + dy, z: 0, yaw: Math.atan2(-dy, -dx) });
+    p.yaw = Math.atan2(dy, dx);
+  }
   sim.events.push({ type: "line", line, who: hero ? p.key : line.who, say: line.by?.[p.key] ?? line.say ?? "", name, f, i: sim.scene.i,
     of: sim.scene.lines.length, frame: sim.frame });
 }

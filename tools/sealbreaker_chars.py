@@ -66,6 +66,7 @@ STYLES: dict[str, dict] = {
                 "backhand": blow(KB, "m_Backswing_R", "rfist", BIG), "quake": blow(ST, "GroundPound", "lfist", HUGE),
                 "charge": blow(KB, "m_Hook_R"), "throw": blow(KB, "m_ElbowRound_R", "relbow")},
 }
+ACTS = {"act_stand": {"fbx": "lib:anims/mixamo_act/stand.fbx", "loop": True}, "act_kneel": {"fbx": "lib:anims/mixamo_act/kneel.fbx", "loop": True}}  # for scenes
 OUTFITS = {"runner": {"teal": 1.68, "red": 1.72}, "boxer": {"mustard": 1.8, "green": 1.8}, "masked": {"black": 1.86},
            "sport": {"green": 1.82, "orange": 1.82}, "fem": {"crimson": 1.7, "violet": 1.7}, "suit": {"black": 1.84, "wine": 1.84},
            "butcher": {"": 2.02}}
@@ -77,7 +78,7 @@ def main() -> None:
         for look, height in outfits.items():
             name = f"{style}_{look}".strip("_")
             spec = {"name": f"brawler_sb_{name}", "model": f"lib:chars/sb_{name}.glb", "height": height, "faces": 40000, "hold": "fist",
-                    "clips": {**{k: base[k] for k in COMMON}, **STYLES[style]}}
+                    "clips": {**{k: base[k] for k in COMMON}, **STYLES[style], **ACTS}}
             (CHARS / f"brawler_sb_{name}.json").write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
 
 

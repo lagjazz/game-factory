@@ -2,9 +2,12 @@
 // Each ghost shares the body's geometry and owns a copy of its bone matrices, so nothing is skinned twice on the CPU.
 import * as THREE from "three";
 
-const POOL = 6; // ghosts a body may have out at once
+const POOL = 4; // ghosts a body may have out at once
+const PARTS = 4; // a body's biggest parts make its shape; eyes, teeth and cords are not missed
 
-const matOf = () => new THREE.ShaderMaterial({
+// a dropped ghost's material waits here for the next: thrown away, its shader would be built again mid-fight
+const spare = [];
+const matOf = () => spare.pop() ?? new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
   uniforms: { uColor: { value: new THREE.Color() }, uK: { value: 0 } },
   vertexShader: `#include <common>
@@ -30,7 +33,8 @@ export function makeGhosts(scene) {
   const ghostsOf = (body) => {
     if (sets.has(body)) return sets.get(body);
     const skins = [];
-    body.traverse((o) => o.isSkinnedMesh && o.geometry.attributes.position.count > 400 && skins.push(o));
+    body.traverse((o) => o.isSkinnedMesh && skins.push(o));
+    skins.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count).splice(PARTS);
     const pool = Array.from({ length: POOL }, () => {
       const mat = matOf();
       const parts = skins.map((src) => {
@@ -90,7 +94,7 @@ export function makeGhosts(scene) {
       if (!set) return;
       for (const g of set.pool) {
         for (const { m } of g.parts) (scene.remove(m), m.skeleton.boneTexture?.dispose());
-        g.mat.dispose();
+        spare.push(g.mat);
         const at = live.indexOf(g);
         if (at >= 0) live.splice(at, 1);
       }

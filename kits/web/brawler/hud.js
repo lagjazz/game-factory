@@ -18,6 +18,8 @@ export class Hud {
     this.root = root;
     this.game = game;
     document.title = game.title;
+    this.zh = /[\u3400-\u9fff]/.test(game.level?.name ?? ""); // a chapter named in Chinese speaks Chinese
+    root.classList.toggle("bw-zh", this.zh);
     const p = game.fighters[game.player];
     root.innerHTML = `
       <div class="bw-me">
@@ -102,10 +104,11 @@ export class Hud {
     if (!el) {
       el = document.createElement("div");
       el.className = "bw-scene";
-      el.innerHTML = `<i class="bar top"></i><i class="bar bottom"></i><div class="say"><b></b><p></p><span>Ⓐ / any attack next · View / Tab skip</span></div>`;
+      el.innerHTML = `<i class="bar top"></i><i class="bar bottom"></i><div class="say"><b></b><p></p><span>${this.zh ? "Ⓐ 或任意攻击键 下一句 · View / Tab 跳过" : "Ⓐ / any attack next · View / Tab skip"}</span></div>`;
       this.root.append(el);
     }
     el.classList.toggle("on", !!e);
+    this.root.classList.toggle("bw-film", !!e); // bars, map and banners stay off a film's picture
     if (!e) return this.panel("");
     if (e.line?.panel !== undefined) this.panel(e.line.panel);
     if (e.line?.title) this.chapterCard(e.line.title);
@@ -236,7 +239,7 @@ export class Hud {
     if (e.type === "cleared") {
       const lv = this.game.level;
       this.q("[data-wavebar]").textContent = `${lv.name ?? "Chapter"} · ${e.wave + 1} / ${lv.encounters.length}`;
-      this.banner(`<small>${esc(e.name ?? "")}</small><b>CLEARED</b><p>ONWARD</p>`);
+      this.banner(`<small>${esc(e.name ?? "")}</small><b>${this.zh ? "打完收工" : "CLEARED"}</b><p>${this.zh ? "往前走" : "ONWARD"}</p>`);
     }
     if (e.type === "ko" && (e.last || e.o === p || e.o.def.boss)) {
       const k = this.q("[data-ko]");
@@ -265,7 +268,7 @@ export class Hud {
   wave(e) {
     const p = this.game.fighters[this.game.player];
     const n = fightsOf(this.game).length;
-    const word = e.encounter ? "Fight" : "Trial";
+    const word = this.zh ? "第" : e.encounter ? "Fight" : "Trial";
     this.q("[data-wavebar]").textContent = e.encounter ? `${this.game.level.name ?? "Chapter"} · ${word} ${e.wave + 1} / ${n}` : `${word} ${e.wave + 1} / ${n}`;
     const b = this.q("[data-banner]");
     b.className = "bw-banner";
@@ -275,7 +278,7 @@ export class Hud {
         <div class="r"><b>${esc(e.boss.name)}</b><span>${esc(e.boss.title ?? "")}</span></div></div>${e.name !== e.boss.title ? `<p class="small">${esc(e.name)}</p>` : ""}`;
       b.classList.add("on", "boss");
     } else {
-      b.innerHTML = `<small>${word} ${e.wave + 1}</small><b>${esc(e.name)}</b><p>FIGHT</p>`;
+      b.innerHTML = `<small>${word} ${e.wave + 1}${this.zh ? " 战" : ""}</small><b>${esc(e.name)}</b><p>${this.zh ? "开打" : "FIGHT"}</p>`;
       b.classList.add("on");
     }
   }

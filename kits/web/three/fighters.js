@@ -130,7 +130,7 @@ export function makeBody(src, f, scene) {
       o.frustumCulled = false;
       o.material = o.material.clone();
       if (f.def.tint) o.material.color.multiply(new THREE.Color(f.def.tint));
-      o.material.envMapIntensity = 1.8;
+      o.material.envMapIntensity = f.team === "player" ? 2.7 : 1.8; // the hero reads first, in shade too
       o.material.emissive.set(0xffffff);
       o.material.emissiveMap = null;
       o.material.emissiveIntensity = 0;

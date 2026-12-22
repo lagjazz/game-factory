@@ -103,7 +103,7 @@ function washed(mat) {
         vec2 f = fract(g);
         float joint = smoothstep(0.0, 0.022, f.x) * smoothstep(1.0, 0.978, f.x) * smoothstep(0.0, 0.03, f.y) * smoothstep(1.0, 0.97, f.y);
         float one = sh1(floor(g));
-        vec3 c = mix(vec3(1.25, 1.08, 0.84), vec3(1.70, 1.52, 1.24), one);
+        vec3 c = mix(vec3(1.08, 0.93, 0.72), vec3(1.48, 1.31, 1.06), one);
         c = mix(c, vec3(0.92, 0.62, 0.45), step(0.90, one) * 0.6);
         c *= mix(0.45, 1.0, joint);
         c *= 0.80 + 0.32 * sn(vSt * 0.35 + 3.0);

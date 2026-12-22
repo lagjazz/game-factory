@@ -1,7 +1,7 @@
 {
   "name": "brawler_tie",
-  "model": "lib:chars/mx_peasant_man.glb",
-  "height": 1.72,
+  "model": "lib:chars/sb_uncle_tie.glb",
+  "height": 1.76,
   "faces": 40000,
   "hold": "fist",
   "clips": {
@@ -103,6 +103,10 @@
     },
     "act_kneel": {
       "fbx": "lib:anims/mixamo_act/kneel.fbx",
+      "loop": true
+    },
+    "act_stand": {
+      "fbx": "lib:anims/mixamo_act/stand.fbx",
       "loop": true
     }
   }

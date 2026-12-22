@@ -134,6 +134,14 @@
     "act_shrug": {
       "fbx": "lib:anims/mixamo_act/shrug.fbx",
       "loop": true
+    },
+    "act_stand": {
+      "fbx": "lib:anims/mixamo_act/stand.fbx",
+      "loop": true
+    },
+    "act_kneel": {
+      "fbx": "lib:anims/mixamo_act/kneel.fbx",
+      "loop": true
     }
   }
 }

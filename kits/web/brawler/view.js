@@ -31,7 +31,7 @@ const LOOK = {
   golden: { sun: 0xffc48a, power: 5.0, sky: 0.7, fog: 0xe0b48c, dense: 0.0085, exposure: 1.0, from: 230, up: 22 },
   noon: { sun: 0xfff2e0, power: 4.2, sky: 0.8, fog: 0xbfd0de, dense: 0.006, exposure: 0.95, from: 215, up: 52 },
   // late afternoon in a narrow street: the sun low along it from the west, warm on what it touches, blue in the shade
-  sunset: { sun: 0xffb066, power: 6.4, sky: 0.78, fog: 0xdcae84, dense: 0.0105, exposure: 1.16, from: 203, up: 31, grade: 1, warm: 0xffc987, bloom: [1.0, 0.86] },
+  sunset: { sun: 0xffb066, power: 6.4, sky: 0.68, fog: 0xd8a67c, dense: 0.0105, exposure: 1.08, from: 203, up: 31, grade: 1, warm: 0xffc987, bloom: [1.0, 0.86] },
   overcast: { sun: 0xdfe6f0, power: 1.4, sky: 1.15, fog: 0x9aa4ae, dense: 0.012, exposure: 1.0, from: 200, up: 50 },
   moonlit: { sun: 0x9db8ff, power: 2.4, sky: 1.0, fog: 0x1a2436, dense: 0.02, exposure: 1.3, from: 205, up: 40 },
   // a rainy night in a walled yard: a faint cold moon from high up; the signs and lamps do the lighting
@@ -387,6 +387,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   const street = arena.style === "street";
   say("Sky");
   await skyOf(arena, scene, renderer, look);
+  if (look.grade) scene.background = new THREE.Color(look.fog); // the street's ends melt into the haze, not into a sky photo
   if (look.night) scene.background = new THREE.Color(look.night); // walled in at night: no sky to see
   scene.fog = new THREE.FogExp2(look.fog, look.dense);
   const sun = new THREE.DirectionalLight(look.sun, look.power);
@@ -529,7 +530,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       if (left > 0) return void trail.set(f.id, left);
       const strong = f.move?.kind === "super" || f.move?.kind === "follow";
       ghosts.leave(b.group, vfx.colorOf(f).map((c) => c * 0.42), strong ? 0.42 : 0.24, strong ? 1.1 : f.move?.kind === "special" ? 0.85 : 0.5);
-      trail.set(f.id, 0.045);
+      trail.set(f.id, 0.06);
     },
     scene,
     camera,
@@ -733,7 +734,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         cy = py * 0.6 + my * 0.4;
         spread = Math.max(...near.map((f) => Math.hypot(f.x - p.x, f.y - p.y)));
       }
-      let wantD = cam.distance + Math.min(2.6, Math.max(0, spread - 3.4) * 0.5); // bodies stay big on screen
+      let wantD = cam.distance + Math.min(1.8, Math.max(0, spread - 3.6) * 0.45); // bodies stay big on screen
       let wantPitch = THREE.MathUtils.degToRad(cam.pitch);
       if (close && time < close.until) {
         cx = close.f.x;

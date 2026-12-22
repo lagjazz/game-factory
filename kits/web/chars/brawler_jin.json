@@ -1,6 +1,6 @@
 {
   "name": "brawler_jin",
-  "model": "lib:chars/mx_brute.glb",
+  "model": "lib:chars/sb_lan.glb",
   "height": 1.82,
   "faces": 40000,
   "hold": "fist",
@@ -208,6 +208,10 @@
     },
     "act_angry": {
       "fbx": "lib:anims/mixamo_act/angry.fbx",
+      "loop": true
+    },
+    "act_kneel": {
+      "fbx": "lib:anims/mixamo_act/kneel.fbx",
       "loop": true
     }
   }

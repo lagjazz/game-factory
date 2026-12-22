@@ -6,7 +6,8 @@ import { gltf } from "../three/environment.js";
 import { makePeople, setOf, stepPeople } from "./crowdplan.js";
 
 const DIR = "./assets/crowd/";
-const MOST = 26;
+const MOST = 18;
+const SHADED = 6.5; // metres from the middle of the picture within which people throw a shadow
 const FAR = 21; // metres along the street beyond which nobody is drawn
 const FADE = 0.25;
 
@@ -54,7 +55,9 @@ export async function makeCrowd(scene, rows, { mobile = false } = {}) {
     group.visible = false;
     scene.add(group);
     const mixer = new THREE.AnimationMixer(model);
-    return { group, mixer, playing: null, name: null, late: 0 };
+    const skins = [];
+    model.traverse((o) => o.isMesh && skins.push(o));
+    return { group, skins, mixer, playing: null, name: null, late: 0 };
   });
   const play = (p, b) => {
     const clip = clips[p.set][p.clip] ?? clips[p.set].idle1;
@@ -90,6 +93,7 @@ export async function makeCrowd(scene, rows, { mobile = false } = {}) {
         if (!b.group.visible) continue;
         b.group.position.set(q.x, 0, -q.y);
         b.group.rotation.y = q.yaw; // the models look along +x at rest
+        for (const m of b.skins) m.castShadow = Math.abs(q.x - focus.x) < SHADED;
         play(q, b);
         b.late += dt;
         if (Math.abs(q.x - focus.x) > 11 && (tick + q.i) % 2) continue; // the far ones move at half the rate

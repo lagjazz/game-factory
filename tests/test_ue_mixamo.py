@@ -185,3 +185,12 @@ def test_advanced_skeleton_bones_get_mixamo_names():
     assert (got["Hip_R"], got["Knee_R"], got["Ankle_R"], got["Toes_R"]) == ("RightUpLeg", "RightLeg", "RightFoot", "RightToeBase")
     assert got["IndexFinger1_R"] == "RightHandIndex1"
     assert "ElbowPart1_L" not in got and "Knife_A_R" not in got
+
+
+def test_biped_bones_get_mixamo_names():
+    from factory.workers.ue_names import to_mixamo
+
+    got = to_mixamo(["Bip01", "Bip01 Pelvis", "Bip01 Spine1", "Bip01 L Clavicle", "Bip01 L UpperArm", "Bip01 R Hand", "Bip01 R Toe0", "Bip01 L Finger0",
+                     "Bip01 L Finger01", "Bip01 L Finger1Nub", "Bip01 HeadNub"])
+    assert got == {"Bip01 Pelvis": "Hips", "Bip01 Spine1": "Spine1", "Bip01 L Clavicle": "LeftShoulder", "Bip01 L UpperArm": "LeftArm",
+                   "Bip01 R Hand": "RightHand", "Bip01 R Toe0": "RightToeBase", "Bip01 L Finger0": "LeftHandThumb1", "Bip01 L Finger01": "LeftHandThumb2"}
