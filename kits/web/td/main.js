@@ -226,7 +226,9 @@ export async function run(whole, gf, loading = { say() {}, done() {} }) {
       e.model = show === kind ? e.model : show;
     }
   }
-  Object.assign(gf, { sim, view, ui, level, clock: 0, ready: true });
+  loading.say("Warming up");
+  const { uses, ...warmed } = await view.warm();
+  Object.assign(gf, { sim, view, ui, level, clock: 0, uses, warmed, ready: true });
   const help = matchMedia("(pointer: coarse)").matches ? "Tap a card to pick a weapon, tap the ground to see its range, tap again to build\nDrag to move the map, pinch to zoom, twist two fingers to turn it" : "Number keys or cards pick a weapon, left click builds, right click cancels\nDrag to move the map, right-drag to turn it (R: back), wheel to zoom.  Space: next wave  Q: air strike  F: speed  P: pause";
   loading.done();
   if (count > 1) hud.levels(names, reached(whole, store), level, goTo, stars(whole, store));

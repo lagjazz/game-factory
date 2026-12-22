@@ -21,6 +21,17 @@ export async function cardDone(gl, patience = PATIENCE) {
   gl.deleteSync(sync);
 }
 
+/** Everything in the scene made to draw, hidden, empty and out of view alike; returns what puts it back. */
+export function standAll(scene) {
+  const undo = [];
+  scene.traverse((o) => {
+    if (!o.visible) (undo.push(() => (o.visible = false)), (o.visible = true));
+    if (o.isInstancedMesh && o.count === 0) (undo.push(() => (o.count = 0)), (o.count = 1));
+    if (o.frustumCulled) (undo.push(() => (o.frustumCulled = true)), (o.frustumCulled = false)); // out of the camera's view things are skipped, and so would their shaders be
+  });
+  return () => undo.forEach((f) => f());
+}
+
 /** Things to draw split so that each batch brings at most `few` keys not seen in one before: [[item, ...], ...].
  *  keysOf(item): the shaders it needs. An item whose keys are all known already joins no batch. */
 export function batches(items, keysOf, few = FEW) {
@@ -132,6 +143,7 @@ export async function warmUp({ renderer, scene, camera, draw, stand, canvas = nu
   await timed("everything", draw);
   await timed("again", draw); // what the first whole frame put off
   away();
+  await timed("as it begins", draw); // with only what is there at the start, in its own order
   uses.taken(); // all of that is behind us
   slow.sort((a, b) => b[1] - a[1]);
   return { ms: Math.round(performance.now() - t0), shaders: renderer.info.programs?.length ?? 0, textures: pictures.size, batches: list.length, ways: uses.size, slow: slow.slice(0, 12), uses };

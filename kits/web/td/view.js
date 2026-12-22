@@ -1,4 +1,6 @@
 // Top-down 3D view of a Td. Do not edit: change game.json instead.
+import { makeQuality } from "../core/quality.js";
+import { standAll, warmUp } from "../core/warm.js";
 import * as THREE from "three";
 import { BloomEffect, BrightnessContrastEffect, EffectComposer, EffectPass, HueSaturationEffect, KernelSize, RenderPass, SMAAEffect, TiltShiftEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { N8AOPostPass } from "n8ao";
@@ -175,11 +177,30 @@ export async function createView(stage, game, first, env, say = () => {}) {
   // fires burning up on the ridge at the back
   const far = [0.2, 0.62].map((k, i) => ({ x: x0 + (x1 - x0) * k, y: y1 - 2.5 - i * 1.5, due: i * 0.3 }));
 
+  let warming = false;
+  const sharp = renderer.getPixelRatio();
+  const quality = navigator.webdriver ? null : makeQuality(); // a slow card gets fewer pixels; the gates look at the full picture
   return {
     renderer, camera, fx, ground, scene,
+    /** Before play: one of every vehicle and gun there may be, drawn once under the loading screen (core/warm.js). */
+    async warm() {
+      warming = true;
+      units.begin();
+      for (const d of [...Object.values(game.enemies), ...Object.values(game.towers)]) for (const m of [d.model].flat()) units.add(m, { x: 0, y: 0, yaw: 0, color: OURS });
+      units.end();
+      const took = await warmUp({ renderer, scene, camera, stand: () => standAll(scene), say, canvas: composer.inputBuffer, draw: () => composer.render(0.016) });
+      warming = false;
+      return took;
+    },
     onFrame(cb) {
       let last = performance.now();
       renderer.setAnimationLoop((now) => {
+        if (warming) return void (last = now);
+        const less = quality?.frame((now - last) / 1000);
+        if (less) {
+          renderer.setPixelRatio(sharp * less.scale);
+          resize();
+        }
         cb(Math.min(0.1, Math.max(0, (now - last) / 1000)));
         last = now;
       });

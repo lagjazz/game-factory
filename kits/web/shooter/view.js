@@ -12,7 +12,7 @@ import { dressWith, loadUnits } from "../td/realunits.js";
 import { HIGH, LOW, THICK } from "./map.js";
 import { feel } from "./feel.js";
 import { makeQuality } from "../core/quality.js";
-import { warmUp } from "../core/warm.js";
+import { standAll, warmUp } from "../core/warm.js";
 import { makeAmbience } from "./ambience.js";
 import { makeGunFx } from "./gunfx.js";
 import { makeWarFx } from "./warfx.js";
@@ -281,23 +281,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     const guns = Object.values(troops.guns).filter((g) => !g.parent);
     for (const g of guns) scene.add(g);
     // show it all; the game loop stands still meanwhile (warming), or it would hide things again
-    const stand = () => {
-      const hidden = [];
-      const counts = [];
-      const culled = []; // out of the camera's view things are skipped, and so would their shaders be
-      scene.traverse((o) => {
-        if (!o.visible) (hidden.push(o), (o.visible = true));
-        if (o.isInstancedMesh && o.count === 0) (counts.push(o), (o.count = 1));
-        if (o.frustumCulled) (culled.push(o), (o.frustumCulled = false));
-      });
-      return () => {
-        for (const o of hidden) o.visible = false;
-        for (const o of counts) o.count = 0;
-        for (const o of culled) o.frustumCulled = true;
-      };
-    };
     warming = true;
-    const took = await warmUp({ renderer, scene, camera, stand, say, canvas: composer.inputBuffer, draw: () => composer.render(0.016) });
+    const took = await warmUp({ renderer, scene, camera, stand: () => standAll(scene), say, canvas: composer.inputBuffer, draw: () => composer.render(0.016) });
     warming = false;
     for (const g of guns) scene.remove(g);
     for (const t of extra) t.remove();
