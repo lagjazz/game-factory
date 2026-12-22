@@ -14,27 +14,37 @@ export function eyeOf(sim, u) {
  * angle 2*pi*i/out.length (counter-clockwise from +x), at most `reach`. `skip`: a wall the shooter fires over.
  */
 export function sightFan(solids, x, y, z, out, reach, skip = null) {
-  const near = solids.walls.filter((w) => w !== skip && z < w.top && segNear(w, x, y, reach + THICK));
+  const near = solids.walls.filter((w) => w !== skip && z < w.top && distance(w, x, y) < reach + THICK);
   const rounds = solids.rounds.filter((c) => Math.hypot(c.x - x, c.y - y) < reach + c.r);
-  for (let i = 0; i < out.length; i++) {
-    const a = (i / out.length) * Math.PI * 2;
-    const [qx, qy] = [x + Math.cos(a) * reach, y + Math.sin(a) * reach];
-    let t = 1;
-    for (const w of near) {
-      const h = crossAt(x, y, qx, qy, w.ax, w.ay, w.bx, w.by, THICK / 2);
-      if (h !== null && h < t) t = h;
+  const n = out.length;
+  out.fill(1);
+  // each wall is tried only on the rays that can meet it: those between the angles of its ends, widened by its thickness
+  const sweep = (from, to, hit) => {
+    for (let k = Math.floor((from / TURN) * n); k <= Math.ceil((to / TURN) * n); k++) {
+      const i = ((k % n) + n) % n;
+      const a = (i / n) * TURN;
+      const h = hit(x + Math.cos(a) * reach, y + Math.sin(a) * reach);
+      if (h !== null && h < out[i]) out[i] = h;
     }
-    for (const c of rounds) {
-      const h = circleAt(x, y, qx, qy, c.x, c.y, c.r);
-      if (h !== null && h < t) t = h;
-    }
-    out[i] = t * reach;
+  };
+  for (const w of near) {
+    const a = Math.atan2(w.ay - y, w.ax - x);
+    let turn = Math.atan2(w.by - y, w.bx - x) - a;
+    turn -= TURN * Math.round(turn / TURN);
+    const d = distance(w, x, y);
+    const wide = d > THICK ? Math.asin(Math.min(1, (THICK * 0.75) / d)) : Math.PI; // standing at the wall: every ray
+    const [from, to] = [Math.min(a, a + turn) - wide, Math.max(a, a + turn) + wide];
+    sweep(from, Math.min(to, from + TURN * (1 - 1 / n)), (qx, qy) => crossAt(x, y, qx, qy, w.ax, w.ay, w.bx, w.by, THICK / 2));
   }
+  for (const c of rounds) sweep(0, TURN * (1 - 1 / n), (qx, qy) => circleAt(x, y, qx, qy, c.x, c.y, c.r));
+  for (let i = 0; i < n; i++) out[i] *= reach;
   return out;
 }
 
-function segNear(w, x, y, r) {
+const TURN = Math.PI * 2;
+
+function distance(w, x, y) {
   const [dx, dy] = [w.bx - w.ax, w.by - w.ay];
   const t = Math.max(0, Math.min(1, ((x - w.ax) * dx + (y - w.ay) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(w.ax + dx * t - x, w.ay + dy * t - y) < r;
+  return Math.hypot(w.ax + dx * t - x, w.ay + dy * t - y);
 }

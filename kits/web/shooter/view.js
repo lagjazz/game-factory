@@ -11,7 +11,9 @@ import { makeUnits, weathered } from "../td/units.js";
 import { dressWith, loadUnits } from "../td/realunits.js";
 import { HIGH, LOW, THICK } from "./map.js";
 import { feel } from "./feel.js";
+import { makeAmbience } from "./ambience.js";
 import { makeGunFx } from "./gunfx.js";
+import { makeWarFx } from "./warfx.js";
 import { FUSE, MUZZLE } from "./sim.js";
 import { makeSoldiers } from "./soldiers.js";
 import { loadTroops, makeTroop } from "./troops.js";
@@ -69,6 +71,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const gunfx = makeGunFx(scene, fx, (x, y) => ground.groundAt(x, y), hooks);
   const [x0, y0, x1, y1] = ground.slab;
   const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game: { waves: [0] }, ground, backdrop, air: SKIES[env.lighting]?.air, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
+  const war = makeWarFx(scene, { map: game.map, lift, fx, mood });
+  const ambience = makeAmbience(scene, { map: game.map, lift, war, mood, sky: SKIES[env.lighting] });
   say("Vehicles and soldiers");
   const units = makeUnits(scene, await loadUnits("./assets/units/", dressWith(weathered)));
   const troops = await loadTroops(game);
@@ -190,6 +194,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   composer.addPass(new RenderPass(scene, camera));
   const ao = new N8AOPostPass(scene, camera);
   Object.assign(ao.configuration, { aoRadius: 1.2, distanceFalloff: 1, intensity: 2.2, halfRes: true, gammaCorrection: false });
+  ao.autoDetectTransparency = ao.configuration.transparencyAware = false; // or it draws every leaf, spark and puff of the scene twice more
   composer.addPass(ao);
   composer.addPass(new EffectPass(camera, sight, new BloomEffect({ intensity: 0.9, luminanceThreshold: 1.0, luminanceSmoothing: 0.2, mipmapBlur: true }), new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), mood.grade, new HueSaturationEffect({ saturation: -0.06 }), new BrightnessContrastEffect({ contrast: 0.1 }), new VignetteEffect({ darkness: 0.55, offset: 0.26 }), new SMAAEffect()));
 
@@ -324,7 +329,10 @@ export async function createView(stage, game, sim, env, say = () => {}) {
           shake = Math.max(shake, heavy ? 0.35 : handle.kick * 0.25);
         }
       }
-      if (e.type === "impact" && !e.weapon.splash) gunfx.impact(e.at, e.what, e.yaw);
+      if (e.type === "impact" && !e.weapon.splash) {
+        gunfx.impact(e.at, e.what, e.yaw);
+        war.strike(e.at, e.what, e.yaw, (e.weapon.damage ?? 0) > 40);
+      }
       if (e.type === "alert" && e.call) calls.push({ x: e.u.x, y: e.u.y, t: 0 });
       if (e.type === "hit" && e.by === p && !e.u.def.vehicle && shown(e.u)) {
         // our hit lands: a burst at the body, a second one when it kills
@@ -337,7 +345,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
         }
       }
       if (e.type === "boom") {
-        fx.boom(e.at, e.r * 0.55);
+        fx.boom(e.at, e.r * 0.72);
+        war.boom(e.at, e.r);
         mood.flash([e.at[0], lift(e.at[0], e.at[1]) + 1, -e.at[1]], e.r * 0.6);
         shake = Math.max(shake, 0.9 * close(e.at));
       }
@@ -470,6 +479,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       if (exit) exit.visible = sim.fights.every((f) => f.state === "clear");
       fx.update(dt);
       gunfx.update(dt);
+      war.update(dt);
+      ambience.update(dt, p.x, p.y);
       ground.update(dt);
       mood.update(dt, { wave: 0, rest: null }, []);
       renderer.info.reset();
@@ -478,6 +489,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     reset(next) {
       sim = next;
       fx.clear();
+      war.clear();
       mood.reset();
       soldiers.clear();
       calls.length = 0;

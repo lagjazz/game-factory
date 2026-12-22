@@ -5,6 +5,8 @@ import { feel } from "./feel.js";
 import { weathered } from "../td/units.js";
 import { makeTroop } from "./troops.js";
 
+const FAR = 34; // metres from the player: past the edge of the picture
+const IDLE = 0.1; // seconds between two steps of a body nobody sees
 const NEW_PER_FRAME = 3; // real soldiers made in one frame at most: each is a copy of a rigged body
 
 const LOOK = {
@@ -78,8 +80,17 @@ export function makeSoldiers(scene, troops = { kits: {}, guns: {} }) {
             made += 1;
             real.set(u.id, (t = makeTroop(scene, kit, troops.guns, u)));
           }
-          t.draw(sim, dt, lift);
-          t.g.visible = shown(u);
+          // what is hidden or out of the picture moves its limbs only now and then, and its bones leave the scene
+          const p = sim.player;
+          const seenNow = shown(u) && Math.hypot(u.x - p.x, u.y - p.y) < FAR;
+          t.owed = (t.owed ?? 0) + dt;
+          if (seenNow !== t.g.visible) {
+            t.g.visible = seenNow;
+            if (seenNow) scene.add(t.g);
+            else scene.remove(t.g);
+          } else if (!seenNow && t.owed < IDLE) continue;
+          t.draw(sim, Math.min(t.owed, 0.1), lift);
+          t.owed = 0;
           continue;
         }
         let s = parts.get(u.id);

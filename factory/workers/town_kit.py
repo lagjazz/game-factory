@@ -31,7 +31,7 @@ SURFACES = {
     "setts": "cobblestone_floor_08",
     "cobble": "cobblestone_05",
     "slabs": "cracked_concrete",
-    "weeds": "sparse_grass",
+    "weeds": "leafy_grass",
 }
 _SCRIPT = Path(__file__).with_name("townkit_blender.py")
 

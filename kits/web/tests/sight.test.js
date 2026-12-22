@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { solidsOf } from "../shooter/map.js";
+import { THICK, crossAt, solidsOf } from "../shooter/map.js";
 import { eyeOf, sightFan } from "../shooter/sight.js";
 import { Shooter } from "../shooter/sim.js";
 
@@ -17,6 +17,26 @@ describe("the sight fan", () => {
     expect(at(sightFan(solids, 0, 0, 1.4, new Float32Array(360), 30), Math.PI)).toBe(30);
     expect(at(sightFan(solids, 0, 0, 0.8, new Float32Array(360), 30), Math.PI)).toBeLessThan(4.15);
   });
+});
+
+it("the fan is what trying every wall on every ray gives, wherever one stands", () => {
+  let k = 7;
+  const rnd = () => (k = (k * 16807) % 2147483647) / 2147483647;
+  const cover = Array.from({ length: 60 }, () => {
+    const [x, y, l] = [rnd() * 50 - 25, rnd() * 50 - 25, 1 + rnd() * 8];
+    return rnd() < 0.5 ? [x, y, x + l, y, "wall"] : [x, y, x, y + l, "wall"];
+  });
+  const many = solidsOf({ size: [-40, -40, 40, 40], cover });
+  for (let t = 0; t < 40; t++) {
+    const [x, y] = [rnd() * 50 - 25, rnd() * 50 - 25];
+    const fan = sightFan(many, x, y, 1.4, new Float32Array(180), 30);
+    for (let i = 0; i < 180; i++) {
+      const a = (i / 180) * Math.PI * 2;
+      let want = 1;
+      for (const w of many.walls) want = Math.min(want, crossAt(x, y, x + Math.cos(a) * 30, y + Math.sin(a) * 30, w.ax, w.ay, w.bx, w.by, THICK / 2) ?? 1);
+      expect(Math.abs(fan[i] - want * 30)).toBeLessThan(1e-3);
+    }
+  }
 });
 
 describe("can the player hit him", () => {
