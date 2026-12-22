@@ -166,6 +166,10 @@ gf web-serve $P                # 4. 自己玩
 
 `[{"x": 0, "look": "mist"}, {"x": 80, "look": "forenoon", "over": 26}, ...]`：走到哪儿就是几点，灯光、雾、水色、曝光在到达前 `over` 米内慢慢变过去。灯光表在 `brawler/looks.js`。
 
+有 `hours` 的场景会自动画天（`kits/web/brawler/sky.js`，一次绘制）：地平线用雾色，屋脊才能融进去；头顶用 `looks.js` 里的 `zenith`；太阳周围的亮度用 `glow`；再加几道长云。云用正弦叠加，不用噪声格子（拉长以后会看出方块）。
+
+`arena.seen`（4–40，整数）是同时画出来的路人上限，离镜头近的优先，其余从场景里摘掉，不再更新骨骼。第一章用 16，第二章用 26。
+
 ## 穿戴、龙灯、挂灯（`factory/pipelines/brawler_fair.py`）
 
 - 人物写 `"wear"`：`mask_red`、`mask_black`、`mask_gold` 挂在脸上；`lion` 是狮头加布身子，后面自动跟一个弓着腰的舞者（`wear.js`）。
@@ -376,6 +380,10 @@ CUDA_VISIBLE_DEVICES=0 TEXT_ENCODER_DEVICE=cpu HF_HOME=/mnt/ai/hf_cache /mnt/ai/
 - 每个样本先画成火柴人逐帧看，进游戏后再用侧面近景看。
 
 Mixamo 的动作头尾有很长的站姿，烘焙自动按出拳的快慢切掉；`windup` / `recover` 是留在出拳前后的秒数。找不到出拳时（报 "no blow found"）：动作太慢就加 `speed`；`limb` 写错了手（Mixamo 有的招是左手）会把向后蓄力认成出拳，去掉 `limb` 或改成另一只手，再看烘焙出的 `hits[0].window` 那几帧拳头是不是在往前、往上走。
+
+## 几章合成一个游戏（`factory/pipelines/web_chapters.py`）
+
+项目里放 `chapters.json`：`{"title": "Sealbreaker 破印", "chapters": [{"dir": "one", "number": "第一章", "name": "还伞", "about": "...", "picture": "/图.png"}, ...]}`，每个 `dir` 是一个完整的游戏项目（自己的 `game.json`）。`gf web-build 项目` 把每章都构建好放进 `dist/`，入口是选章页（`kits/web/chapters/index.html`）。构建时把下一章写进 `game.json` 的 `next`，打通后按 Ⓐ 直接过去，主角不变。`gf web-check 项目` 逐章跑门禁。
 
 ## 门禁查什么（`kits/web/brawler/check.mjs`）
 

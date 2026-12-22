@@ -1,6 +1,6 @@
 // A tiny static file server for the checks.
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { extname, join, resolve, sep } from "node:path";
 
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".webp": "image/webp", ".ogg": "audio/ogg", ".glb": "model/gltf-binary" };
@@ -10,8 +10,9 @@ export function serve(root) {
     const path = resolve(root, "." + decodeURIComponent(new URL(q.url, "http://x").pathname));
     if (path !== root && !path.startsWith(root + sep)) return s.writeHead(403).end();
     try {
-      const file = path === root ? join(root, "index.html") : path;
-      s.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));
+      const file = statSync(path).isDirectory() ? join(path, "index.html") : path; // a chapter of several has its own
+      const body = readFileSync(file);
+      s.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }).end(body);
     } catch {
       s.writeHead(404).end();
     }

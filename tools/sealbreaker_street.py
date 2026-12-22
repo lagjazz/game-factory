@@ -270,7 +270,7 @@ def main() -> None:
     pics = ["tea", "herbs", "roast", "umbrella", "hardware", "barber"]
     shops = [{"kind": "shop", "at": [d[0], round(d[1] + 0.3, 2), 0.0], "pic": pics[(i * 5 + i // 6) % 6]} for i, d in enumerate(sorted(doors))]
     carts = [p["at"] for p in arena["props"] if p["model"].endswith("food_cart.glb")]
-    arena.update(lighting="sunset", wet="puddles", storm=True, crowd=people(), camera={"distance": 8.1, "pitch": 15, "lift": 1.7},
+    arena.update(seen=16, lighting="sunset", wet="puddles", storm=True, crowd=people(), camera={"distance": 8.1, "pitch": 15, "lift": 1.7},
                  alive=living() + [{"kind": "wok", "at": [round(x + 0.1, 2), round(y - 0.1, 2), 1.02]} for x, y, *_ in carts[::2]]
                  + [{"kind": "cat", "at": [round(x + 0.62, 2), round(y - 0.3, 2), 1.03], "scale": 0.62} for x, y, *_ in carts[1::3]] + shops,
                  shops={p.stem: str(p) for p in sorted((DATA / "shops").glob("*.png"))}, **light())

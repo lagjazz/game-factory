@@ -697,6 +697,7 @@ def test_a_street_may_live():
     ({"crowd": [{"who": "granny01", "at": [0, 0], "do": "walk"}]}, "needs path"),
     ({"shafts": [[1, 2]]}, "shafts"),
     ({"wet": "soaked"}, "puddles"),
+    ({"seen": 400}, "seen"),
 ])
 def test_what_lives_in_a_street_is_checked(arena, words):
     with pytest.raises(wb.BrawlerSpecError, match=words):

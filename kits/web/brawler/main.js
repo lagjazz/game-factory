@@ -18,6 +18,7 @@ import { withHero } from "./heroes.js";
 const SPEEDS = [0.05, 0.1, 0.25, 0.5, 1];
 
 const query = new URLSearchParams(location.search);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const HIT_SOUND = { light: "light", medium: "medium", heavy: "heavy", crit_finisher: "crit" };
 
 export async function run(game, gf, loading = { say() {}, done() {} }) {
@@ -194,6 +195,17 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     }
     const lines = `Trials cleared ${s.cleared} / ${fightsOf(game).length} · Longest combo ${s.maxCombo} · Supers ${s.supers} · Throws ${s.throws}`;
     if (result === "won") {
+      // one chapter of several (factory/pipelines/web_chapters.py): remembered as won, and on to the next
+      if (game.chapter) {
+        const won = new Set(JSON.parse(localStorage.getItem("chapters-cleared") ?? "[]"));
+        localStorage.setItem("chapters-cleared", JSON.stringify([...won.add(game.chapter)]));
+      }
+      if (game.chapter) {
+        const on = game.next ? `Ⓐ 或点击：${esc(game.next.name)}` : "Ⓐ 或点击：回到选章";
+        await hud.screen(`<h2>${esc(game.subtitle ?? "")} · 完</h2><p class="stats">${lines}</p><p class="go">${on}</p>`);
+        location.href = game.next ? `${game.next.url}?hero=${encodeURIComponent(game.player)}` : "../";
+        return;
+      }
       await hud.screen(`<h2>Trial complete</h2><p class="stats">${lines}<br>Boons: ${sim.taken.map((id) => game.boons.find((b) => b.id === id)?.name).join(" · ") || "none"}</p><p class="go">Click or Ⓐ to fight again</p>`);
       sim = gf.sim = new BrawlSim(game, chars, ++seed, { autoplay: false, scenes });
       view.reset(sim);

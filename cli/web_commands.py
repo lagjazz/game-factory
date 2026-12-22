@@ -9,7 +9,7 @@ from pathlib import Path
 import click
 import httpx
 
-from factory.pipelines import web_game, web_shooter
+from factory.pipelines import web_chapters, web_game, web_shooter
 from factory.pipelines.scene_spec import SceneSpecError
 from factory.workers.char_worker import CharSpecError, bake_character
 
@@ -68,11 +68,29 @@ def web_char(spec: Path, out_dir: Path):
 @click.command("web-build")
 @click.argument("project", type=DIR)
 def web_build(project: Path):
-    """game.json -> PROJECT/dist, a folder any web server can host."""
+    """game.json -> PROJECT/dist, a folder any web server can host. With chapters.json: every chapter, and a page to choose."""
     try:
-        _show(web_game.build_game(project))
+        _show(_build(project))
     except USER_ERRORS as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+def _build(project: Path) -> dict:
+    if (project / "chapters.json").is_file():
+        return web_chapters.build(project.resolve(), web_game.build_game)
+    return web_game.build_game(project)
+
+
+def _check_chapters(project: Path) -> dict:
+    """The gate for each chapter by itself, the built games as they stand in the whole."""
+    out: dict = {"kind": "chapters", "ok": True, "problems": [], "chapters": {}}
+    for row in web_chapters.load(project)["chapters"]:
+        chapter = project / row["dir"]
+        got = run_check(chapter, chapter / "shots")
+        out["chapters"][row["dir"]] = got
+        out["ok"] = out["ok"] and got["ok"]
+        out["problems"] += [f"{row['dir']}: {p}" for p in got["problems"]]
+    return out
 
 
 def _node(project: Path, part: str, args: list[str], timeout: int = 900) -> dict:
@@ -123,7 +141,11 @@ def web_check(project: Path, build: bool, quick: bool):
     """Gate: build, win it with a bot, run it in real Chrome, take pictures. Exit code 1 = not done."""
     project = project.resolve()
     try:
-        built = web_game.build_game(project) if build else {}
+        built = _build(project) if build else {}
+        if (project / "chapters.json").is_file():
+            report = {**built, **_check_chapters(project)}
+            _show(report)
+            raise SystemExit(0 if report["ok"] else 1)
         if not build and (newer := stale_dist(project)) is not None:  # a build that just ran either worked or raised
             raise click.ClickException(f"{newer} is newer than {project / 'dist'}: the last build failed or is missing; run gf web-build {project} and fix what it says")
         report = {**built, **run_check(project, project / "shots", quick)}

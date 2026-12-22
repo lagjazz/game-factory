@@ -17,6 +17,7 @@ import { groundOf } from "./level.js";
 import { chunkKey } from "./lamps.js";
 import { makeBuns, makeDebris } from "./debris.js";
 import { makeArmory } from "./armory.js";
+import { makeSky } from "./sky.js";
 import { makeStilts } from "./stilts.js";
 import { makeWear } from "./wear.js";
 import { makeDragon } from "./dragon.js";
@@ -455,6 +456,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   const lightWay = wayOf(look);
   const alive = arena.alive || arena.shafts ? makeAlive(scene, arena.alive ?? [], { dir: lightWay, dirAt: (x) => wayOf(lightAt(arena.hours, x, look)), warm: look.warm ?? 0xfff0d8, beams: arena.shafts ?? [], roofs: arena.shade ?? [],
     fire: (at, k, dt) => vfx.fire(at, k, dt), pop: (at) => vfx.pop(at), height: () => renderer.domElement.height }) : null;
+  const sky = arena.hours ? makeSky(scene) : null;
+  sky?.light(look, lightWay);
   const canal = arena.water?.length ? makeCanal(scene, arena, look, lightWay, [...floats.values()]) : null;
   const armory = await makeArmory(scene, game.arms);
   const stilts = makeStilts(scene);
@@ -462,7 +465,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   const dragon = game.dragon ? await makeDragon(scene, game.dragon.url, { ...game.dragon, fire: (at, k, dt) => vfx.fire(at, k, dt) }) : null;
   await alive?.ready;
   say("People");
-  const crowd = await makeCrowd(scene, arena.crowd, { mobile });
+  const crowd = await makeCrowd(scene, arena.crowd, { mobile, most: arena.seen });
   canal?.mirror(camera);
   const grade = new Grade(look.grade ?? 0);
 
@@ -708,6 +711,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       scars.update(dt);
       alive?.update(dt, time, focus, s);
       canal?.update(dt, time);
+      sky?.update(time);
       blow(time);
       crowd?.draw(dt, focus, s);
       weather.rain += (weather.want - weather.rain) * Math.min(1, dt * 0.8);
@@ -737,6 +741,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       renderer.toneMappingExposure = look.exposure;
       grade.set("uCool", look.grade ?? 0);
       canal?.light(look, wayOf(look));
+      sky?.light(look, wayOf(look));
     },
     /** A cutscene's own camera, in place of the play one. */
     film(dt) {

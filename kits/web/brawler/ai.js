@@ -256,7 +256,7 @@ function think(sim, f) {
     b.next = sim.frame + THINK + Math.floor(sim.rand() * 6);
     b.plan = plan(sim, f, o, d, skill, aggro);
   }
-  const p = b.plan;
+  const p = (b.plan ??= { range: 1.3 });
   if (p.move && rested(sim, f, p.move) && sim.canStart(f, f.moves[p.move], p.move) && d <= reachOf(f, p.move) + 0.1) {
     b.plan = { ...p, move: null };
     it.move = p.move;

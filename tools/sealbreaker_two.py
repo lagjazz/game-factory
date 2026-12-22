@@ -125,11 +125,11 @@ def hall(alive: list[dict], who: People) -> list[list[float]]:
         props.append({"model": "lib:props/lt_drum.glb", "at": [x, y, 0], "yaw": 0})
     props.append({"model": "lib:props/lt_gong.glb", "at": [255.6, 7.8, 0], "yaw": 12})
     for x0, x1 in ((229, 251), (273, 295)):
-        for r, y in enumerate((7.8, 8.7, 9.6)):
+        for r, y in enumerate((7.8, 8.8)):
             x = x0 + r * 0.4
             while x < x1:
                 who.put(x + rnd.uniform(-0.12, 0.12), y + rnd.uniform(-0.1, 0.1), -90 + rnd.uniform(-22, 22) + (12 if x < cx else -12), "watch", 10.6)
-                x += 1.05
+                x += 1.18
         for x in range(int(x0) + 1, int(x1) - 1, 3):
             town("chair03_stool", x, 6.6, yaw=rnd.uniform(-8, 8), scale=1.7)
     for x0, x1 in ((230, 246), (278, 294)):
@@ -254,7 +254,7 @@ def main() -> None:
                       "kinds": ["pole", "bamboo", "bench", "umbrella"], "chance": 0.55},
              "river": [{"x": [-22, YARD + 2], "y": [w.NEAR + 0.9, w.BANK - 0.9], "n": 20}, {"x": [DECK[0], DECK[1]], "y": [4.2, 11.8], "n": 12}, {"x": [SQUARE + 5, END + 24], "y": [RIVER[0] + 0.7, RIVER[1] - 0.8], "n": 60}],
              "dragon": {"home": [318, 11.0, 3.7], "from": SQUARE + 14},
-             "shade": slats,
+             "shade": slats, "seen": 26,
              "shafts": [[x, y, k, s] for x, y, k, s in ((9, 1, 3, .55), (24, -1, 2.6, .45), (45, 1.4, 3.2, .55), (61, 0, 3, .5), (94, 0.5, 3, .35), (118, 1, 3, .35), (239, 0.4, 3, .95), (251, 1.6, 2.4, .85), (263, 0.2, 3.4, 1.05), (275, 1.4, 2.6, .9), (287, 0, 3, .9))]}
     fighters = {k: v for k, v in game["fighters"].items() if k in ("jin", "yan")}
     fighters.update(tough({key: {**FOES[src], "name": name, **own} for key, (src, name, own) in CAST.items()}))

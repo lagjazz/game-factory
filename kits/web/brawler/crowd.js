@@ -10,7 +10,7 @@ import { makePeople, setOf, stepPeople } from "./crowdplan.js";
 const FAR_SIDE = 9.5; // metres across: people beyond a canal cast no shadow of their own
 
 const DIR = "./assets/crowd/";
-const MOST = 18;
+const MOST = 18; // unless the arena says (seen)
 const SHADED = 6.5; // metres from the middle of the picture within which people throw a shadow
 const FAR = 21; // metres along the street beyond which nobody is drawn
 const FADE = 0.25;
@@ -33,7 +33,7 @@ function inPlace(clip) {
   return c;
 }
 
-export async function makeCrowd(scene, rows, { mobile = false } = {}) {
+export async function makeCrowd(scene, rows, { mobile = false, most: seen = MOST } = {}) {
   if (!rows?.length) return null;
   const names = [...new Set(rows.map((r) => r.who))];
   const sets = [...new Set(names.map(setOf))];
@@ -44,7 +44,7 @@ export async function makeCrowd(scene, rows, { mobile = false } = {}) {
     ...sets.map(async (s) => (clips[s] = Object.fromEntries((await gltf.loadAsync(`${DIR}clips_${s}.glb`)).animations.map((a) => [a.name, inPlace(a)])))),
   ]);
   const people = makePeople(rows);
-  const most = mobile ? 10 : MOST;
+  const most = mobile ? 10 : seen;
   const bodies = people.map((p) => {
     const group = new THREE.Group();
     const model = clone(models[p.who]);
@@ -94,7 +94,12 @@ export async function makeCrowd(scene, rows, { mobile = false } = {}) {
       for (const q of people) {
         const b = bodies[q.i];
         b.group.visible = on.has(q.i);
-        if (!b.group.visible) continue;
+        // out of sight, out of the scene: two hundred skeletons would be worked out every frame for nobody
+        if (!b.group.visible) {
+          if (b.group.parent) scene.remove(b.group);
+          continue;
+        }
+        if (!b.group.parent) scene.add(b.group);
         b.group.position.set(q.x, lift(q.x, q.y), -q.y);
         b.group.rotation.y = q.yaw; // the models look along +x at rest
         for (const m of b.skins) m.castShadow = Math.abs(q.x - focus.x) < SHADED && Math.abs(q.y + focus.z) < FAR_SIDE;
@@ -108,7 +113,10 @@ export async function makeCrowd(scene, rows, { mobile = false } = {}) {
     /** Everyone on screen for the shader warm-up; returns what puts them back. */
     stand() {
       const was = bodies.map((b) => b.group.visible);
-      bodies.forEach((b, i) => (b.group.visible = i < 3));
+      bodies.forEach((b, i) => {
+        b.group.visible = i < 3;
+        if (i < 3) scene.add(b.group);
+      });
       return () => bodies.forEach((b, i) => (b.group.visible = was[i]));
     },
   };

@@ -307,18 +307,22 @@ function pigeons(scene, rows) {
 // ---- the small gold cat that waves -------------------------------------------------------------------------------------
 function cats(scene, rows) {
   const gold = new THREE.MeshStandardMaterial({ color: 0xf0b93a, roughness: 0.28, metalness: 0.75 });
-  const red = new THREE.MeshStandardMaterial({ color: 0xc4261c, roughness: 0.6 });
+  const coat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.32, metalness: 0.65 });
+  const dyed = (geo, hex) => {
+    const c = new THREE.Color(hex);
+    return geo.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: geo.attributes.position.count }, () => c.toArray()).flat(), 3));
+  };
   return rows.map((r, i) => {
     const g = new THREE.Group();
     const still = mergeGeometries([new THREE.SphereGeometry(0.11, 16, 12).scale(1, 1.15, 0.9).translate(0, 0.12, 0), new THREE.SphereGeometry(0.085, 16, 12).translate(0, 0.29, 0.01),
       new THREE.ConeGeometry(0.03, 0.06, 4).translate(-0.05, 0.375, 0), new THREE.ConeGeometry(0.03, 0.06, 4).translate(0.05, 0.375, 0), new THREE.SphereGeometry(0.03, 8, 6).translate(-0.06, 0.03, 0.08), new THREE.SphereGeometry(0.03, 8, 6).translate(0.06, 0.03, 0.08)]);
     const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.026, 0.12, 4, 8).translate(0, 0.08, 0), gold);
     arm.position.set(0.1, 0.2, 0.02);
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.012, 6, 16).rotateX(Math.PI / 2).translate(0, 0.215, 0), red);
-    g.add(new THREE.Mesh(still, gold), arm, collar);
+    const collar = new THREE.TorusGeometry(0.07, 0.012, 6, 16).rotateX(Math.PI / 2).translate(0, 0.215, 0);
+    g.add(new THREE.Mesh(mergeGeometries([dyed(still, 0xf0b93a), dyed(collar, 0xc4261c)]), coat), arm);
     g.position.copy(v3(...r.at));
     g.scale.setScalar(r.scale ?? 1.3);
-    g.traverse((o) => (o.castShadow = true));
+    g.children[0].castShadow = true; // a cat a foot high: its body's shadow is enough
     scene.add(g);
     return (t, joy) => (arm.rotation.x = Math.sin(t * (2.6 + joy * 9) + i) * 0.62 + 0.25);
   });

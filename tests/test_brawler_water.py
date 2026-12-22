@@ -54,12 +54,13 @@ def test_a_splash_is_two_takes_that_die_away(tmp_path, monkeypatch):
 
 
 def test_the_hours_are_lights_the_runtime_knows():
+    import re
     from pathlib import Path
 
     from factory.pipelines.brawler_water import HOURS
 
     js = (Path(__file__).parents[1] / "kits/web/brawler/looks.js").read_text(encoding="utf-8")
-    assert all(f"  {h}: {{ sun:" in js for h in HOURS)
+    assert all(re.search(rf"^  {h}: {{.*\bsun: 0x", js, re.M) for h in HOURS)
 
 
 def test_a_gong_blooms_and_rings_long():

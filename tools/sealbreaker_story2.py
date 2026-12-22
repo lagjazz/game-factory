@@ -24,7 +24,7 @@ SCENES: dict[str, list[dict]] = {
          "shot": shot("hero", (10, -9.5, 6.5), (6, 6, 1.6), to=(1.5, -6.4, 2.2), look_to=(1.2, 2.0, 1.4), fov=34, sec=5)},
         {**NPC, "as": "洗衣的阿婆", "say": "后生，别往前走了。今天是上元，凤家班收灯。", "voice_as": "granny", "shot": shot("hero", (-1.6, -1.6, 1.6), (2.6, 2.6, 1.3), fov=28), "act": {"hero": "act_stand"}},
         {**H, "say": "这盏灯上，折了一个角。是谁扎的？", "shot": shot("hero", (1.6, -1.9, 1.5), (0, 0, 1.5), fov=25)},
-        {**NPC, "as": "洗衣的阿婆", "say": "灯场里那个小姑娘。手巧得很。就是……从来不说话。", "voice_as": "granny", "shot": shot("hero", (0.4, -1.0, 1.7), (3.4, 5.0, 0.2), fov=26)},
+        {**NPC, "as": "洗衣的阿婆", "say": "灯场里那个小姑娘。手巧得很。就是……从来不说话。", "voice_as": "granny", "shot": shot("hero", (-2.4, 1.2, 1.5), (-1.2, 6.6, -0.9), to=(-1.8, 1.7, 1.2), look_to=(-0.9, 6.4, -1.0), fov=30, sec=6)},
     ],
     "meet:0": [
         {"who": "boat_a", "as": "撑船的阿水", "say": "水路旱路，都是凤家班的。看灯，晚上再来。", "voice_as": "boat", "shot": over(6)},
@@ -46,7 +46,7 @@ SCENES: dict[str, list[dict]] = {
     "after:4": [
         {**NPC, "as": "扎灯的老师傅", "say": "你来晚了。昨天夜里，她就给带上船了。", "voice_as": "wing", "shot": shot("hero", (-1.4, -1.8, 1.7), (1.8, 3.6, 1.2), fov=28), "act": {"hero": "act_look"}},
         {**NPC, "as": "扎灯的老师傅", "say": "桌上就剩这个。我们扎灯，不用这种竹子。", "voice_as": "wing"},
-        {**H, "say": "……这是伞骨。", "shot": shot("hero", (1.3, -1.0, 1.4), (0, 0, 1.4), to=(1.0, -0.75, 1.45), fov=22, sec=5), "act": {"hero": "act_sad"}},
+        {**H, "say": "……这是伞骨。", "shot": shot("hero", (1.7, -1.3, 1.25), (0, 0, 1.45), to=(1.35, -1.0, 1.3), fov=25, sec=5), "act": {"hero": "act_sad"}},
         {**MAN, "say": "扎一条龙，要三百六十根竹篾。少一根，它就站不起来。"},
         {**MAN, "say": "我少放了一根。", "shot": shot("hero", (4.0, -6.0, 3.0), (1.0, 6.0, 2.4), to=(2.5, -7.0, 2.2), look_to=(0, 5, 2.4), fov=34, sec=6)},
     ],
@@ -102,11 +102,11 @@ FALLEN = {"after:2": "mask", "after:6": "boat_a", "after:7": "nuo_red", "after:8
 
 
 def _stage() -> None:
-    """As in chapter one: easy before a fight, the loser on his knees after it. One with a weapon keeps his guard."""
+    """As in chapter one: easy before a fight, the loser on his knees after it. One with a weapon in his hands keeps his guard."""
     for key, lines in SCENES.items():
         first = lines[0]
         if key.startswith("meet"):
-            who = {"hero" if x["who"] == "jin" else x["who"] for x in lines} - {"narrator", "npc", "mistress", "nuo_red", "pole", "stilt"}
+            who = {"hero" if x["who"] == "jin" else x["who"] for x in lines} - {"narrator", "npc", "nuo_red", "pole", "stilt"}
             first["act"] = {**{w: "act_stand" for w in sorted(who)}, **first.get("act", {})}
         if key in FALLEN:
             first["place"] = {FALLEN[key]: [1.6, 0.2]}

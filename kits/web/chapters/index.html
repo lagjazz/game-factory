@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>chapters</title>
+<style>
+  :root { --ink: #14110d; --paper: #efe4cd; --seal: #b3241c; --gold: #d9a74a; }
+  * { box-sizing: border-box; margin: 0; }
+  body { min-height: 100vh; background: var(--ink); color: var(--paper); font-family: "Songti SC", "Noto Serif SC", "SimSun", serif; display: grid; grid-template-rows: auto 1fr auto; overflow-x: hidden; }
+  header { padding: 5vh 6vw 2vh; }
+  h1 { font-size: clamp(2.2rem, 5vw, 4.4rem); font-weight: 600; letter-spacing: 0.06em; }
+  h1 em { font-style: normal; color: var(--seal); margin-left: 0.4em; }
+  main { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(280px, 1fr); gap: 2vw; padding: 1vh 6vw 3vh; align-items: stretch; }
+  a { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 50vh; padding: 1.6rem 1.8rem; color: inherit; text-decoration: none; background: #241c14 center / cover; border: 2px solid transparent; outline: none; overflow: hidden; }
+  a::before { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 40%, rgb(12 9 6 / 0.88)); }
+  a > * { position: relative; }
+  a:focus, a:hover { border-color: var(--gold); }
+  a b { font-size: clamp(1.5rem, 2.8vw, 2.5rem); font-weight: 600; }
+  a small { font-size: 1.05rem; opacity: 0.85; margin-bottom: 0.3rem; }
+  a p { margin-top: 0.5rem; line-height: 1.7; opacity: 0.9; max-width: 30em; }
+  a .done { position: absolute; top: 1.2rem; right: 1.2rem; width: 3.4rem; height: 3.4rem; display: none; place-items: center; background: var(--seal); font-size: 1.35rem; transform: rotate(-7deg); }
+  a.cleared .done { display: grid; }
+  footer { padding: 0 6vw 4vh; opacity: 0.7; font-size: 1rem; }
+  @media (max-width: 760px) { main { grid-auto-flow: row; } a { min-height: 34vh; } }
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1></header>
+<main id="chapters"></main>
+<footer>手柄：左右选择，Ⓐ 开始 · 键盘：← → 选择，回车开始</footer>
+<script type="application/json" id="data">/*CHAPTERS*/</script>
+<script>
+  const DATA = JSON.parse(document.getElementById("data").textContent);
+  const make = (tag, props) => Object.assign(document.createElement(tag), props);
+  const [name, ...rest] = DATA.title.split(" ");
+  document.title = DATA.title;
+  document.getElementById("title").append(name, make("em", { textContent: rest.join(" ") }));
+  const cleared = new Set(JSON.parse(localStorage.getItem("chapters-cleared") ?? "[]")); // brawler/main.js writes it
+  const cards = DATA.chapters.map((c) => {
+    const a = make("a", { href: `./${c.dir}/` });
+    if (c.picture) a.style.backgroundImage = `url("./${c.picture}")`;
+    a.append(make("small", { textContent: c.number }), make("b", { textContent: c.name }), make("p", { textContent: c.about ?? "" }), make("span", { className: "done", textContent: "已破" }));
+    a.classList.toggle("cleared", cleared.has(c.dir));
+    document.getElementById("chapters").append(a);
+    return a;
+  });
+  let at = Math.max(0, DATA.chapters.findIndex((c) => !cleared.has(c.dir)));
+  const go = (n) => cards[(at = (n + cards.length) % cards.length)].focus();
+  go(at);
+  addEventListener("keydown", (e) => {
+    if (e.code === "ArrowRight") go(at + 1);
+    if (e.code === "ArrowLeft") go(at - 1);
+  });
+  // the first gamepad: stick or d-pad picks, A starts
+  let was = null;
+  let stick = 0;
+  (function poll() {
+    const gp = [...(navigator.getGamepads?.() ?? [])].find((g) => g?.connected);
+    if (gp) {
+      const now = gp.buttons.map((b) => b.pressed);
+      const side = Math.abs(gp.axes[0]) > 0.6 ? Math.sign(gp.axes[0]) : 0;
+      const fresh = (i) => was && now[i] && !was[i];
+      if (fresh(15) || (side === 1 && stick !== 1)) go(at + 1);
+      if (fresh(14) || (side === -1 && stick !== -1)) go(at - 1);
+      if (fresh(0)) cards[at].click();
+      was = now;
+      stick = side;
+    }
+    requestAnimationFrame(poll);
+  })();
+</script>
+</body>
+</html>

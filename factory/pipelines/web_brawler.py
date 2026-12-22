@@ -387,6 +387,9 @@ def _check_living(arena: dict[str, Any]) -> None:
                 raise BrawlerSpecError(f"{where}.{k} is a point [x, y, z]")
     _points(arena, "shafts", 4, "x, y, width, strength: a sunbeam's foot")
     _points(arena, "shade", 6, "x0, y0, z0, x1, y1, z1: a roof out of the picture that throws its shade")
+    seen = arena.get("seen", 18)
+    if not isinstance(seen, int) or isinstance(seen, bool) or not 4 <= seen <= 40:
+        raise BrawlerSpecError("arena.seen (how many of the crowd are drawn at once, each a few draws) must be 4 to 40")
     for i, p in enumerate(arena.get("crowd", [])):
         where = f"arena.crowd[{i}]"
         if not isinstance(p, dict) or not isinstance(p.get("who"), str) or not _xy(p.get("at")):
@@ -870,5 +873,5 @@ def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]
         return {**packed, "style": "street", "bounds": arena["bounds"], "yard": arena.get("yard", arena["bounds"]),
                 "lights": arena.get("lights", []), "cables": arena.get("cables", []), "steam": arena.get("steam", []),
                 "rain": arena.get("rain", 0), "wet": arena.get("wet", True), "blocks": arena.get("blocks", []),
-                **{k: arena[k] for k in ("alive", "shafts", "shade", "crowd", "storm", "river", "arms", "hours") if k in arena}}
+                **{k: arena[k] for k in ("alive", "shafts", "shade", "crowd", "storm", "river", "arms", "hours", "seen") if k in arena}}
     return {**packed, "style": "terrace", "radius": arena["radius"], "cliff": arena.get("cliff", 30)}
