@@ -310,7 +310,38 @@ def splashes(lib: Path) -> dict[str, list[Path]]:
     return {"water_splash": made}
 
 
+def gong(seconds: float = 4.0, base: float = 92.0, seed: int = 3) -> np.ndarray:
+    """A big temple gong, synthesised: a soft mallet's thump, the low tones at once, the shimmer blooming a third of a
+    second later and dying first; its pitch sinks a little as it settles. Peak -1 dBFS."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(int(seconds * SR)) / SR
+    sink = 1 + 0.018 * np.exp(-t * 5)
+    out = np.zeros_like(t)
+    for k in range(46):
+        ratio = 1.0 if k == 0 else 1 + 0.37 * k ** 1.18 + rng.uniform(-0.12, 0.12)
+        f = base * ratio
+        if f > 5200:
+            break
+        bloom = 1 - np.exp(-t * (30 if k < 4 else 9 / (1 + k * 0.06)))
+        gain = (1.0 if k < 4 else 0.62) / (1 + k * 0.11)
+        out += gain * bloom * np.exp(-t * (0.75 + 0.085 * k)) * np.sin(2 * np.pi * np.cumsum(f * sink) / SR + rng.uniform(0, 6.28))
+    out += 1.6 * np.exp(-t * 26) * np.sin(2 * np.pi * 58 * t)
+    fade = int(0.5 * SR)
+    out[-fade:] *= np.linspace(1, 0, fade)
+    return out * (10 ** (-1 / 20) / np.abs(out).max())
+
+
+def gongs(lib: Path) -> dict[str, list[Path]]:
+    """temple_gong_NN.wav in lib: two sizes."""
+    made = []
+    for k, (base, seed) in enumerate(((92.0, 3), (78.0, 11))):
+        path = lib / f"temple_gong_{k + 1:02d}.wav"
+        sf.write(path, gong(base=base, seed=seed).astype(np.float32), SR, subtype="PCM_16")
+        made.append(path)
+    return {"temple_gong": made}
+
+
 if __name__ == "__main__":
     lib = Path(sys.argv[1]) if len(sys.argv) > 1 else PATHS.sound_library
-    for name, paths in {**build(lib), **{f"hit_{t}": p for t, p in hits(lib).items()}, **{f"whiff_{t}": p for t, p in whiffs(lib).items()}, **cuts(lib), **wood_takes(lib), **smashes(lib), **splashes(lib)}.items():
+    for name, paths in {**build(lib), **{f"hit_{t}": p for t, p in hits(lib).items()}, **{f"whiff_{t}": p for t, p in whiffs(lib).items()}, **cuts(lib), **wood_takes(lib), **smashes(lib), **splashes(lib), **gongs(lib)}.items():
         print(name, len(paths))

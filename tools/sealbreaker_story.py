@@ -159,10 +159,10 @@ VOICES: dict[str, tuple[str, str]] = {
 HEROES = ("jin", "yan")
 
 
-def spoken() -> list[dict]:
+def spoken(scenes: dict = SCENES, voices: dict = VOICES) -> list[dict]:
     """Every line to be voiced: {file, speaker, how, text}."""
     rows = []
-    for key, lines in SCENES.items():
+    for key, lines in scenes.items():
         for i, line in enumerate(lines):
             text = line.get("say", "")
             if not text or not text.strip("…"):
@@ -170,9 +170,9 @@ def spoken() -> list[dict]:
             stem = f"{key.replace(':', '_')}_{i:02d}"
             if line["who"] == "jin":
                 for hero in HEROES:
-                    rows.append({"file": f"{stem}_{hero}", "speaker": VOICES[hero][0], "how": VOICES[hero][1], "text": line.get("by", {}).get(hero, text)})
+                    rows.append({"file": f"{stem}_{hero}", "speaker": voices[hero][0], "how": voices[hero][1], "text": line.get("by", {}).get(hero, text)})
                 continue
-            who = VOICES[line["voice_as"]]
+            who = voices[line["voice_as"]]
             rows.append({"file": stem, "speaker": who[0], "how": who[1], "text": text})
             for hero, words in line.get("by", {}).items():
                 rows.append({"file": f"{stem}_{hero}", "speaker": who[0], "how": who[1], "text": words})

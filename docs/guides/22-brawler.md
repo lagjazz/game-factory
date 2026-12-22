@@ -166,6 +166,13 @@ gf web-serve $P                # 4. 自己玩
 
 `[{"x": 0, "look": "mist"}, {"x": 80, "look": "forenoon", "over": 26}, ...]`：走到哪儿就是几点，灯光、雾、水色、曝光在到达前 `over` 米内慢慢变过去。灯光表在 `brawler/looks.js`。
 
+## 穿戴、龙灯、挂灯（`factory/pipelines/brawler_fair.py`）
+
+- 人物写 `"wear"`：`mask_red`、`mask_black`、`mask_gold` 挂在脸上；`lion` 是狮头加布身子，后面自动跟一个弓着腰的舞者（`wear.js`）。
+- `arena.dragon: {"home": [x, y, z], "from": x}`：一条龙灯在那儿盘旋，走过 `from` 才出现（`dragon.js`）。头目的 `phases` 里 `"hazard": {"kind": "dragon", "every", "warn", "r", "damage"}` 会叫它从主角站的那条线冲过来，先敲锣（`gong`），侧移或跳起能躲。
+- `arena.alive` 的 `{"kind": "hung", "model": "lt_fish_carp", "at", "size", "yaw"}`：挂着的灯模型，重击会晃。`arena.river` 可以是几段河的列表。
+- 双刀：`"arm": "blades"`，人物要烘 `dual_*` 动作；没有这些动作的人捡到就当一把刀用。必杀写 `"armed": true` 就按武器长度算。
+
 ## 过场像电影（`cinema.js`）
 
 `level.scenes` 的一句可以带：`shot: {on, from, to, look, lookTo, fov, sec}`（镜头相对某人的位置，x 东、y 北、z 上，米）、`act: {hero 或角色: 动作}`、`panel`（全屏插画，图在 `panels`；`""` 收起）、`cue`（`rain` / `clear` / `memory` / `now` / `music:名字`）、`title`（`大字|小字`）、`wait`（没台词的停顿，秒）。`who: "npc"` 是路人或已经倒下的敌人。带这些的句子会自己往下走：有配音就等配音说完，没有就按字数。

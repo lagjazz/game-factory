@@ -11,29 +11,40 @@ export const ARMS = {
   bench: { len: 0.55, swing: 76, smash: 135, uses: 4, r: 0.26 },
   umbrella: { len: 0.7, swing: 46, smash: 82, uses: 8, r: 0.15 },
   spear: { len: 1.45, swing: 78, smash: 128, uses: Infinity, r: 0.15 },
+  blades: { len: 0.66, swing: 54, smash: 96, uses: Infinity, r: 0.17, pair: true, set: "dual" }, // one in each fist, with clips of their own
 };
 export const PICK = { reach: 0.95, frames: 16 };
 const SEEK = 6.5; // metres a foe will go for one
 const CARE = 1.1; // not when the hero stands this near
-const CLIPS = { idle: "arm_idle", walk: "arm_walk", walk_back: "arm_walk", run: "arm_run" };
+const CLIPS = { idle: "idle", walk: "walk", walk_back: "walk", run: "run" };
+
+/** The set of clips f uses for this kind: the weapon's own if f was baked with them, else the common ones. */
+export function setOf(f, kind) {
+  const own = ARMS[kind]?.set;
+  return own && f.char.clips[`${own}_swing`] ? own : "arm";
+}
 const LETS_GO = new Set(["knockdown", "launched", "ko"]);
 
 /** Can this character hold one (its clips were baked with a stick in the hands)? */
-export const canArm = (f) => !!f.char.clips.arm_swing && !!f.char.clips.arm_smash;
+export const canArm = (f, kind) => !!f.char.clips[`${setOf(f, kind)}_swing`] && !!f.char.clips[`${setOf(f, kind)}_smash`];
 
 /** The clip a fighter plays for `clip`, with something in its hands. */
-export const armedClip = (f, clip) => (f.arm && CLIPS[clip] && f.char.clips[CLIPS[clip]] ? CLIPS[clip] : clip);
+export function armedClip(f, clip) {
+  const held = f.arm && CLIPS[clip] && `${setOf(f, f.arm.kind)}_${CLIPS[clip]}`;
+  return held && f.char.clips[held] ? held : clip;
+}
 
 /** The moves of a fighter with `kind` in hand: the weapon's two instead of its punches; the hero keeps kicks,
- *  specials and supers, a foe only what the weapon does and what it had without fists. */
-export function armedMoves(base, kind, hero, tough = 1) {
+ *  specials and supers, a foe only what the weapon does, its rushes, and the specials it does with the weapon
+ *  ("armed": true on the move: they reach as far as it does). */
+export function armedMoves(base, kind, hero, tough = 1, set = "arm") {
   const a = ARMS[kind];
-  const kept = Object.entries(base).filter(([, m]) => (hero ? !["LP", "HP"].includes(m.input) : m.kind === "special" && !m.projectile && (m.travel ?? 0) >= 2));
+  const kept = Object.entries(base).filter(([, m]) => (hero ? !["LP", "HP"].includes(m.input) : m.kind === "special" && (m.armed || (!m.projectile && (m.travel ?? 0) >= 2))));
   const of = (m) => ({ kind: "normal", tip: a.len, strike_r: a.r, armed: true, ...m });
   return {
-    arm_swing: of({ clip: "arm_swing", input: "LP", damage: Math.round(a.swing * tough), tier: "medium", guard: "high", on_hit: "stun", travel: 0.35, push: 1.3, cancel: hero ? ["normal", "special", "super"] : [] }),
-    arm_smash: of({ clip: "arm_smash", input: "HP", damage: Math.round(a.smash * tough), tier: "heavy", guard: "overhead", on_hit: "knockdown", travel: 0.7, cancel: hero ? ["super"] : [] }),
-    ...Object.fromEntries(kept),
+    arm_swing: of({ clip: `${set}_swing`, input: "LP", damage: Math.round(a.swing * tough), tier: "medium", guard: "high", on_hit: "stun", travel: 0.35, push: 1.3, cancel: hero ? ["normal", "special", "super"] : [] }),
+    arm_smash: of({ clip: `${set}_smash`, input: "HP", damage: Math.round(a.smash * tough), tier: "heavy", guard: "overhead", on_hit: "knockdown", travel: 0.7, cancel: hero ? ["super"] : [] }),
+    ...Object.fromEntries(kept.map(([k, m]) => [k, m.armed ? { ...m, tip: a.len, strike_r: a.r } : m])),
   };
 }
 

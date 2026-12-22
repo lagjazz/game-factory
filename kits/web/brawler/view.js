@@ -18,6 +18,8 @@ import { chunkKey } from "./lamps.js";
 import { makeBuns, makeDebris } from "./debris.js";
 import { makeArmory } from "./armory.js";
 import { makeStilts } from "./stilts.js";
+import { makeWear } from "./wear.js";
+import { makeDragon } from "./dragon.js";
 import { makeCanal } from "./canal.js";
 import { blow, buildMasonry } from "./masonry.js";
 import { layGround, lift, stand } from "./ground.js";
@@ -456,6 +458,9 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   const canal = arena.water?.length ? makeCanal(scene, arena, look, lightWay, [...floats.values()]) : null;
   const armory = await makeArmory(scene, game.arms);
   const stilts = makeStilts(scene);
+  const wear = await makeWear(scene, game.wear, files);
+  const dragon = game.dragon ? await makeDragon(scene, game.dragon.url, { ...game.dragon, fire: (at, k, dt) => vfx.fire(at, k, dt) }) : null;
+  await alive?.ready;
   say("People");
   const crowd = await makeCrowd(scene, arena.crowd, { mobile });
   canal?.mirror(camera);
@@ -695,6 +700,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       }
       armory.draw(s, bodies);
       stilts.draw(s, bodies);
+      wear.draw(s, bodies, dt);
+      dragon?.update(dt, time, s, focus);
       brella.draw(dt, s, bodies, s.frame);
       vfx.update(dt, s);
       ghosts.update(dt);

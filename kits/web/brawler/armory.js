@@ -1,6 +1,7 @@
 // The things of arms.js in the picture: lying on the street, or in the right fist of whoever took them. A few copies of
 // each kind stand ready, so nothing is loaded or built mid-fight. A model lies along +z, the fist at its origin.
 import * as THREE from "three";
+import { ARMS, setOf } from "./arms.js";
 import { stand } from "./ground.js";
 import { gltf } from "../three/environment.js";
 
@@ -9,13 +10,13 @@ const SEEN = 22; // metres from the hero within which one lying about is drawn
 const REST = { bench: 0.17, umbrella: 0.06 }; // metres its middle lies above the street
 const Z = new THREE.Vector3(0, 0, 1);
 
-/** The right hand of a body, the root of its middle finger, and the turn that lays +z along the closed fist, tip toward
+/** The right or left hand of a body, the root of its middle finger, and the turn that lays +z along the closed fist, tip toward
  *  the thumb. The models rest in a T-pose, palms down, facing +z: there the thumb points where the body faces. */
-function gripOf(group) {
+function gripOf(group, side) {
   let hand = null;
   let skin = null;
   group.traverse((o) => {
-    if (o.isBone && /RightHand$/.test(o.name)) hand ??= o;
+    if (o.isBone && o.name.endsWith(`${side}Hand`)) hand ??= o;
     if (o.isSkinnedMesh) skin ??= o;
   });
   if (!hand || !skin) return null;
@@ -76,17 +77,18 @@ export async function makeArmory(scene, models) {
     held(sim, bodies, next) {
       for (const f of sim.fighters) {
         const body = f.arm && !f.drowned ? bodies.get(f.id) : null;
-        const g = body && next(f.arm.kind);
-        if (!g) continue;
-        if (!grips.has(body.group)) grips.set(body.group, gripOf(body.group));
-        const grip = grips.get(body.group);
-        if (!grip) continue;
+        if (!body) continue;
+        if (!grips.has(body.group)) grips.set(body.group, ["Right", "Left"].map((side) => gripOf(body.group, side)));
         body.group.updateMatrixWorld(true);
-        g.visible = true;
-        shade(g, true);
-        grip.hand.getWorldPosition(a);
-        g.position.copy(grip.finger.getWorldPosition(b)).lerp(a, 0.4);
-        grip.hand.getWorldQuaternion(g.quaternion).multiply(grip.turn);
+        for (const grip of grips.get(body.group).slice(0, ARMS[f.arm.kind].pair && setOf(f, f.arm.kind) !== "arm" ? 2 : 1)) {
+          const g = grip && next(f.arm.kind);
+          if (!g) continue;
+          g.visible = true;
+          shade(g, true);
+          grip.hand.getWorldPosition(a);
+          g.position.copy(grip.finger.getWorldPosition(b)).lerp(a, 0.4);
+          grip.hand.getWorldQuaternion(g.quaternion).multiply(grip.turn);
+        }
       }
     },
     /** For the warm-up: one of each as if held, so its shadow's shader is built too. */

@@ -2,6 +2,7 @@
 // that blows, pigeons that burst up as the hero comes, woks that flare, a string of firecrackers a blow sets off, a
 // waving lucky cat, fans, papers that skitter, dust in the sunbeams. Everything answers the fight: gust(at, dir, k)
 // is a blow's wind. Nothing here is solid.
+import { hangLanterns } from "./hung.js";
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
@@ -208,7 +209,7 @@ function lanterns(scene, rows) {
     m.compose(l.p, q.setFromEuler(e.set(a * 0.5, 0, -a)), one);
     balls.setMatrixAt(i, m);
     trims.setMatrixAt(i, m);
-    if (i === all.length - 1) balls.instanceMatrix.needsUpdate = trims.instanceMatrix.needsUpdate = true;
+    balls.instanceMatrix.needsUpdate = trims.instanceMatrix.needsUpdate = true; // only those near are stepped: any may be the last
   } }));
 }
 
@@ -489,7 +490,8 @@ function shade(scene, rows) {
  */
 export function makeAlive(scene, rows = [], { dir, dirAt = () => dir, warm = 0xffd9a0, beams = [], roofs = [], pics = "./assets/shops/", fire = () => {}, pop = () => {}, height = () => 900 } = {}) {
   const of = (kind) => rows.filter((r) => r.kind === kind);
-  const hung = [...signs(scene, of("sign")), ...lanterns(scene, of("lanterns"))];
+  const paper = hangLanterns(scene, of("hung"), swinger);
+  const hung = [...signs(scene, of("sign")), ...lanterns(scene, of("lanterns")), ...paper.all];
   const cloth = washing(scene, of("washing"));
   const flock = pigeons(scene, of("pigeons"));
   const wave = cats(scene, of("cat"));
@@ -505,6 +507,8 @@ export function makeAlive(scene, rows = [], { dir, dirAt = () => dir, warm = 0xf
   let joy = 0;
   let loud = null;
   return {
+    /** Resolves when the lanterns that are models have come. */
+    ready: paper.ready,
     /** The wind of a blow at `at` going dir: what hangs near it swings, papers fly, crackers go off. */
     gust(at, way, k) {
       wind += Math.cos(way) * k * 0.6;

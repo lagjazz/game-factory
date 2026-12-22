@@ -8,7 +8,7 @@ from typing import Any
 from factory.asset_lib import AssetLibError, resolve
 from factory.workers.char_worker import _web_glb
 
-KINDS = ("pole", "bamboo", "bench", "umbrella", "spear")  # arms.js ARMS; models lib:weapons/arm_KIND.glb
+KINDS = ("pole", "bamboo", "bench", "umbrella", "spear", "blades")  # arms.js ARMS; models lib:weapons/arm_KIND.glb
 
 
 def _xy(v: Any) -> bool:

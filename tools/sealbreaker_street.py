@@ -247,8 +247,8 @@ SOFTER = 0.7  # the gang's blows against the sheet above: many foes at once, the
 RECOVER = 0.4  # a share of health back after each fight
 
 
-def soften(sets: dict) -> dict:
-    return {name: {k: {**m, "damage": round(m["damage"] * SOFTER)} for k, m in moves.items()} for name, moves in sets.items()}
+def soften(sets: dict, by: float = SOFTER) -> dict:
+    return {name: {k: {**m, "damage": round(m["damage"] * by)} for k, m in moves.items()} for name, moves in sets.items()}
 
 
 def tough(fighters: dict) -> dict:

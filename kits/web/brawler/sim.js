@@ -13,10 +13,10 @@ import { chapterFlow, enterSection } from "./chapter.js";
 import { walkOf } from "./level.js";
 import { beginScene, sceneStep, holdActs } from "./scenes.js";
 import { BUMP, WALL, flying, splat, struckBy } from "./bump.js";
-import { PICK, armedClip, armedMoves, canArm, letsGo, scatter, within } from "./arms.js";
+import { PICK, setOf, armedClip, armedMoves, canArm, letsGo, scatter, within } from "./arms.js";
 import { SPLASH, goOver, heightOf, plunge, sink } from "./water.js";
 import { breakablesOf, bumpInto, damage, dropOf, eat, pushOut, struck, underFoot } from "./breakables.js";
-import { SIGN, covers, falls, hazardFor, phaseOf, soak, tick } from "./umbrella.js";
+import { SIGN, covers, falls, hazardFor, phaseOf, soak, tick , DRAGON, gored } from "./umbrella.js";
 import { COUNTER_STUN, EX, JUMP_IN, PUNISH_STUN, RUSH, THEN_AFTER, canRush, exOf, lateEx, startRush } from "./combo.js";
 
 const RECOVER = 0.35; // share of health back between trials (game.json "recover")
@@ -27,8 +27,8 @@ const STICK_DEAD = 0.35; // a stick pushed less than this aims nowhere: the lock
 const STICK_CONE = Math.PI / 3; // a foe within 60 degrees of the stick is the one it points at
 const STICK_REACH = 6;
 const FREE = new Set(["idle", "walk", "run", "crouch", "block"]);
-const LOOPS = new Set(["idle", "arm_idle", "crouch", "block", "block_low", "dizzy"]);
-const STEPS = new Set(["walk", "walk_back", "run", "arm_walk", "arm_run"]); // clips the body plays by ground covered (three/fighters.js)
+const LOOPS = new Set(["idle", "arm_idle", "dual_idle", "crouch", "block", "block_low", "dizzy"]);
+const STEPS = new Set(["walk", "walk_back", "run", "arm_walk", "arm_run", "dual_walk", "dual_run"]); // clips the body plays by ground covered (three/fighters.js)
 const AIRBORNE = new Set(["jump", "launched"]);
 
 const LEG = 0.15; // metres above the top of a stilt that still count as the leg
@@ -161,7 +161,7 @@ export class BrawlSim {
     f.stilts = def.stilts ?? 0; // metres of stilt under its feet, till a leg is swept from under it (hit)
     f.bare = moves; // its moves with nothing in its hands
     f.arm = null;
-    if (def.arm && canArm(f)) this.take(f, { id: ++this.armId, kind: def.arm, uses: Infinity }, true);
+    if (def.arm && canArm(f, def.arm)) this.take(f, { id: ++this.armId, kind: def.arm, uses: Infinity }, true);
     this.fighters.push(f);
     return f;
   }
@@ -710,10 +710,18 @@ export class BrawlSim {
       if (h) {
         f.lastHazard = this.frame;
         this.hazards.push(h);
-        this.events.push({ type: "hazard_warn", at: h.at, r: h.r, fall: h.fall, f, frame: this.frame });
+        this.events.push({ type: h.dragon ? "dragon_warn" : "hazard_warn", h, at: h.at, r: h.r, fall: h.fall, f, frame: this.frame });
       }
     }
     if (!this.hazards.length) return;
+    for (const h of this.hazards) {
+      if (!h.dragon) continue;
+      for (const o of gored(h, this.frame, this.fighters)) {
+        h.done.add(o.id);
+        if (!this.untouchable(o)) this.hit(h.by, o, { ...DRAGON, damage: h.damage }, [o.x, o.y, o.z + 1.1], 0, true);
+      }
+    }
+    this.hazards = this.hazards.filter((h) => !h.dragon || h.fall > this.frame);
     const due = this.hazards.filter((h) => h.fall <= this.frame);
     this.hazards = this.hazards.filter((h) => h.fall > this.frame);
     for (const h of due) {
@@ -790,7 +798,7 @@ export class BrawlSim {
   /** `item` is in f's hands: its moves change with it. own: it came with it. */
   take(f, item, own = false) {
     f.arm = { ...item, own };
-    f.moves = armedMoves(f.bare, item.kind, f === this.player || f.team === "player", f.def.arm_power ?? 1);
+    f.moves = armedMoves(f.bare, item.kind, f === this.player || f.team === "player", f.def.arm_power ?? 1, setOf(f, item.kind));
     this.newHands(f);
   }
 

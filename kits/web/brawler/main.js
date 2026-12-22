@@ -117,6 +117,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       say(e.shield ? "knock" : "block", e.shield ? 0.95 : 0.75, e.at, 0.05, e.shield ? 0.75 : 1); // a blow on the iron umbrella: a low dull clang
       if (e.broke) say("heavy", 0.8, e.at, 0.05, 0.7);
     }
+    if (e.type === "dragon_warn") (say("gong", 1, null, 0.3), say("warn", 0.7, [e.at[0], e.at[1], 3], 0.1));
     if (e.type === "hazard_warn") say("warn", 0.6, [e.at[0], e.at[1], 3], 0.1);
     if (e.type === "hazard_fall") {
       say("smash", 1, e.at, 0.05, 0.85);

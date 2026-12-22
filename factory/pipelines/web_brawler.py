@@ -17,6 +17,7 @@ from factory.asset_lib import AssetLibError
 from factory.asset_lib import resolve as resolve_ref
 from factory.config import PATHS
 from factory.pipelines.brawler_arms import arms_problems
+from factory.pipelines.brawler_fair import fair_problems
 from factory.pipelines.brawler_walk import route_break
 from factory.pipelines.brawler_water import water_problems
 from factory.workers.blender_worker import _run_blender_script
@@ -58,6 +59,7 @@ SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what
     "crowd_cheer": "crowd_cheer",  # the street's people at a great blow (crowd.js)
     "wings": "pigeon_wings",  # a flock going up (alive.js)
     "cracker": "firecracker",
+    "gong": "temple_gong",  # the dragon is called (umbrella.js pass; fight_sfx.gongs)
     "splash": "water_splash",  # a body going into the canal (fight_sfx.splashes)
     "smash": "prop_smash",  # a crate bursting (fight_sfx.smashes): a dark wooden thud, then its pieces
     "knock": "prop_knock",  # a blow that only shakes it
@@ -368,7 +370,7 @@ def _check_street(arena: dict[str, Any], chapter: bool = False) -> None:
 
 # what lives in a street (kits/web/brawler/alive.js): kind -> the keys it needs
 ALIVE: dict[str, tuple[str, ...]] = {"sign": ("at", "text", "size"), "washing": ("at", "to"), "lanterns": ("at", "to"), "pigeons": ("at",),
-                                     "cat": ("at",), "fan": ("at",), "wok": ("at",), "crackers": ("at",), "shop": ("at", "pic")}
+                                     "cat": ("at",), "fan": ("at",), "wok": ("at",), "crackers": ("at",), "shop": ("at", "pic"), "hung": ("at", "model")}
 DOINGS = ("talk", "stand", "watch", "walk")  # kits/web/brawler/crowdplan.js
 
 
@@ -596,7 +598,10 @@ def _check_phases(where: str, phases: Any) -> None:
             raise BrawlerSpecError(f"{where}[{i}]: below (a share of health under 1, falling phase by phase) and hazard")
         last = p["below"]
         if "hazard" in p:
-            _check_ranges(f"{where}[{i}].hazard", p["hazard"], HAZARD_KEYS)
+            hazard = p["hazard"]
+            if isinstance(hazard, dict) and hazard.get("kind", "sign") not in ("sign", "dragon"):
+                raise BrawlerSpecError(f"{where}[{i}].hazard.kind is sign (falls on the hero) or dragon (flies down his lane)")
+            _check_ranges(f"{where}[{i}].hazard", {k: v for k, v in hazard.items() if k != "kind"} if isinstance(hazard, dict) else hazard, HAZARD_KEYS)
 
 
 SCENE_AT = re.compile(r"^(start|(meet|after):(\d+))$")
@@ -750,7 +755,7 @@ def validate(game: dict[str, Any]) -> None:
     if not isinstance(recover, (int, float)) or not 0 <= recover <= 1:
         raise BrawlerSpecError("recover (share of health back between trials) must be 0 to 1")
     _check_arena(game["arena"], "level" in game)
-    for wrong in arms_problems(game)[:1]:
+    for wrong in [*arms_problems(game), *fair_problems(game)][:1]:
         raise BrawlerSpecError(wrong)
     if "waves" in game:
         _check_waves(game)

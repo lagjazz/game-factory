@@ -66,10 +66,23 @@ STYLES: dict[str, dict] = {
                 "backhand": blow(KB, "m_Backswing_R", "rfist", BIG), "quake": blow(ST, "GroundPound", "lfist", HUGE),
                 "charge": blow(KB, "m_Hook_R"), "throw": blow(KB, "m_ElbowRound_R", "relbow")},
 }
+# with something in the hands (kits/web/brawler/arms.js): what lies in the street, a spear, a pair of blades. "armed": how
+# far each hand rolls onto the grip, measured on each pack
+SP, OS, DU = "lib:anims/ue_rpg_spear/Frank_RPG_Spear_{}.fbx", "lib:anims/ue_oriental_spear/OrientalSpear_Anim_{}.fbx", "lib:anims/ue_rpg_dual/Frank_RPG_Dual_{}.fbx"
+FRANK, ORIENT, PAIR = [-85, 0], [-64, 42], [-85, 85]
+ARMED = {"arm_idle": {"fbx": OS.format("idle"), "loop": True, "armed": ORIENT}, "arm_walk": {"fbx": SP.format("Walk"), "loop": True, "armed": FRANK},
+         "arm_run": {"fbx": SP.format("Equip_Run01"), "loop": True, "armed": FRANK}, "arm_swing": blow(SP, "Attack01", armed=FRANK), "arm_smash": blow(SP, "Attack05", armed=FRANK)}
+STYLES["nuo"] = {**STYLES["suit"], "dual_idle": {"fbx": DU.format("Idle"), "loop": True, "armed": PAIR}, "dual_walk": {"fbx": DU.format("Walk"), "loop": True, "armed": PAIR},
+                 "dual_run": {"fbx": DU.format("Run01"), "loop": True, "armed": PAIR}, "dual_swing": blow(DU, "Combo01_1_IP", armed=PAIR),
+                 "dual_smash": blow(DU, "Combo04_3_IP", None, BIG, armed=PAIR), "dual_whirl": blow(DU, "Skill01_WhirlWind_IP", armed=PAIR)}
+STYLES["mistress"] = {**STYLES["fem"], "idle": MX.format("fighting_idle"), "run": "lib:anims/ue_action_female/A_Female_Custom_Run.fbx",
+                      "walk": "lib:anims/ue_action_female/A_Female_ThirdPersonWalk.fbx",
+                      "spear_flurry": blow(SP, "Skill01", armed=FRANK), "arm_smash": blow(OS, "attack05", armed=ORIENT), "spear_moon": blow(OS, "attack12", armed=ORIENT), "spear_sweep": blow(SP, "Combo03_1", None, BIG, armed=FRANK)}
 ACTS = {"act_stand": {"fbx": "lib:anims/mixamo_act/stand.fbx", "loop": True}, "act_kneel": {"fbx": "lib:anims/mixamo_act/kneel.fbx", "loop": True}}  # for scenes
 OUTFITS = {"runner": {"teal": 1.68, "red": 1.72}, "boxer": {"mustard": 1.8, "green": 1.8}, "masked": {"black": 1.86},
            "sport": {"green": 1.82, "orange": 1.82}, "fem": {"crimson": 1.7, "violet": 1.7}, "suit": {"black": 1.84, "wine": 1.84},
-           "butcher": {"": 2.02}}
+           "butcher": {"": 2.02}, "nuo": {"": 1.84}, "mistress": {"": 1.76}}
+BODY = {"nuo": "lib:chars/sb_suit_black.glb"}  # a style that borrows another's model: its face is behind a mask
 
 
 def main() -> None:
@@ -77,8 +90,8 @@ def main() -> None:
     for style, outfits in OUTFITS.items():
         for look, height in outfits.items():
             name = f"{style}_{look}".strip("_")
-            spec = {"name": f"brawler_sb_{name}", "model": f"lib:chars/sb_{name}.glb", "height": height, "faces": 40000, "hold": "fist",
-                    "clips": {**{k: base[k] for k in COMMON}, **STYLES[style], **ACTS}}
+            spec = {"name": f"brawler_sb_{name}", "model": BODY.get(style, f"lib:chars/sb_{name}.glb"), "height": height, "faces": 40000, "hold": "fist",
+                    "clips": {**{k: base[k] for k in COMMON}, **({} if style == "butcher" else ARMED), **STYLES[style], **ACTS}}
             (CHARS / f"brawler_sb_{name}.json").write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
 
 

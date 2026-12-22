@@ -139,6 +139,26 @@ def spear():
     save("arm_spear")
 
 
+def blade():
+    """柳叶刀, one of a pair: a broad curved blade, a disc of a guard, red cloth at the pommel."""
+    fresh()
+    steel, brass, grip, red = mat("steel", (0.6, 0.62, 0.64), 0.25, 1.0), mat("brass", (0.6, 0.42, 0.14), 0.35, 1.0), mat("grip", (0.16, 0.05, 0.04), 0.8), mat("cloth", (0.55, 0.03, 0.02), 0.9)
+    lathe("grip", [(-0.1, 0.014), (-0.08, 0.017), (0.07, 0.016)], grip)
+    lathe("guard", [(0.065, 0.02), (0.075, 0.06), (0.085, 0.06), (0.095, 0.02)], brass, 14)
+    n, verts = 9, []
+    for i in range(n + 1):
+        t = i / n
+        z, back = 0.09 + 0.57 * t, -0.018 + 0.05 * t * t
+        w = 0.042 + 0.03 * math.sin(t * 2.3) if i < n else 0.0
+        verts += [(back, 0.004, z), (back, -0.004, z), (back + w, 0.0, z - (0.05 * t if i < n else 0))]
+    solid("blade", verts, [(i * 3 + a, i * 3 + b, (i + 1) * 3 + b, (i + 1) * 3 + a) for i in range(n) for a, b in ((0, 1), (1, 2), (2, 0))], steel, smooth=False)
+    for s in (-1, 1):
+        a = [Vector((s * 0.004, 0.0, -0.1)), Vector((s * 0.03, 0.02, -0.2)), Vector((s * 0.05, -0.01, -0.3))]
+        solid("cloth", [a[0] + Vector((0.012, 0, 0)), a[0] - Vector((0.012, 0, 0)), a[1] + Vector((0.018, 0, 0)), a[1] - Vector((0.018, 0, 0)), a[2] + Vector((0.02, 0, 0)), a[2] - Vector((0.02, 0, 0))],
+              [(0, 1, 3, 2), (2, 3, 5, 4), (2, 3, 1, 0), (4, 5, 3, 2)], red)
+    save("arm_blades")
+
+
 def borrowed(src, name, lo, hi, flip=False):
     """A pack's model with its long side turned to z, from lo to hi."""
     fresh()
@@ -164,5 +184,6 @@ def borrowed(src, name, lo, hi, flip=False):
 bamboo()
 umbrella()
 spear()
+blade()
 borrowed(POLE, "arm_pole", -0.85, 0.95)
 borrowed(STOOL, "arm_bench", -0.32, 0.56)

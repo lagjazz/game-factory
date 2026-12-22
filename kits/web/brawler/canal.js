@@ -166,7 +166,7 @@ export function makeCanal(scene, arena, look, sunWay, floats) {
   surface.position.y = z;
   const u = surface.material.uniforms;
   scene.add(surface);
-  const drift = arena.river ? lanternsOf(scene, arena.river, z) : () => {};
+  const drifts = [arena.river ?? []].flat().map((r) => lanternsOf(scene, r, z));
   const drops = dropsOf(scene);
   const mist = mistOf(scene, arena.water, look);
   const seen = arena.water.reduce((b, { rect }) => Math.max(b, rect[3]), -Infinity);
@@ -208,7 +208,7 @@ export function makeCanal(scene, arena, look, sunWay, floats) {
     update(dt, t) {
       u.uTime.value = t;
       for (const r of u.uRings.value) r.z += dt;
-      drift(dt, t);
+      for (const d of drifts) d(dt, t);
       drops.update(dt);
       mist.move(t);
       floats.forEach(({ prop, parts }, n) => {

@@ -12,7 +12,7 @@ from typing import Any
 
 from factory import asset_lib
 from factory.config import PATHS, REPO_ROOT
-from factory.pipelines import brawler_arms, web_brawler, web_fps, web_shooter, web_td
+from factory.pipelines import brawler_arms, brawler_fair, web_brawler, web_fps, web_shooter, web_td
 from factory.workers import shooter_props
 from factory.workers.char_worker import SPRITE_PRESETS, bake_character
 from factory.workers.td_env import build_td_env
@@ -342,6 +342,7 @@ def build_game(project: Path) -> dict[str, Any]:
             report["crowd"] = web_brawler.pack_crowd(game["arena"], project, assets / "crowd")
             web_brawler.pack_shops(game["arena"], assets / "shops")
             out["arms"] = brawler_arms.pack_arms(game, assets / "arms")
+            out |= brawler_fair.pack_fair(game, assets)
             out |= web_brawler.pack_film(game, assets)
         except web_brawler.BrawlerSpecError as exc:
             raise GameSpecError(str(exc)) from exc

@@ -30,6 +30,10 @@ class Handler(SimpleHTTPRequestHandler):
             return
         size = int(self.headers.get("Content-Length") or 0)
         if size > MAX_REPORT:
+            # taken off the wire first, or the sender may see a broken pipe instead of the answer
+            left = min(size, 40 * MAX_REPORT)
+            while left > 0 and (got := self.rfile.read(min(left, 65536))):
+                left -= len(got)
             self.send_error(413)
             return
         try:

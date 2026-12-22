@@ -13,6 +13,10 @@ def test_a_lane_by_a_canal_passes():
     assert water_problems(LEVEL, ARENA) == []
 
 
+def test_several_rivers_pass():
+    assert water_problems(LEVEL, {"river": [{"x": [0, 9], "y": [4, 9]}, {"x": [20, 60], "y": [4, 9], "n": 5}]}) == []
+
+
 def test_a_chapter_without_water_passes():
     assert water_problems({}, {"props": [{}]}) == []
 
@@ -56,3 +60,11 @@ def test_the_hours_are_lights_the_runtime_knows():
 
     js = (Path(__file__).parents[1] / "kits/web/brawler/looks.js").read_text(encoding="utf-8")
     assert all(f"  {h}: {{ sun:" in js for h in HOURS)
+
+
+def test_a_gong_blooms_and_rings_long():
+    x = fight_sfx.gong(seconds=3)
+    assert 0.8 < np.abs(x).max() <= 0.9
+    late = np.sqrt((x[fight_sfx.SR : 2 * fight_sfx.SR] ** 2).mean())
+    assert late > 0.02
+    assert np.abs(x[-20:]).max() < 0.01

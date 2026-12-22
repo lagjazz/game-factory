@@ -43,6 +43,46 @@
         3.5
       ]
     },
+    "arm_idle": {
+      "fbx": "lib:anims/ue_oriental_spear/OrientalSpear_Anim_idle.fbx",
+      "loop": true,
+      "armed": [
+        -64,
+        42
+      ]
+    },
+    "arm_walk": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Walk.fbx",
+      "loop": true,
+      "armed": [
+        -85,
+        0
+      ]
+    },
+    "arm_run": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Equip_Run01.fbx",
+      "loop": true,
+      "armed": [
+        -85,
+        0
+      ]
+    },
+    "arm_swing": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack01.fbx",
+      "attack": true,
+      "armed": [
+        -85,
+        0
+      ]
+    },
+    "arm_smash": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack05.fbx",
+      "attack": true,
+      "armed": [
+        -85,
+        0
+      ]
+    },
     "idle": "lib:anims/ue_martial/idle01.fbx",
     "run": "lib:anims/ue_martial/Run_Front.fbx",
     "backfist": {
@@ -114,11 +154,6 @@
     "act_kneel": {
       "fbx": "lib:anims/mixamo_act/kneel.fbx",
       "loop": true
-    },
-    "arm_idle": {"fbx": "lib:anims/ue_oriental_spear/OrientalSpear_Anim_idle.fbx", "loop": true, "armed": [-64, 42]},
-    "arm_walk": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Walk.fbx", "loop": true, "armed": [-85, 0]},
-    "arm_run": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Equip_Run01.fbx", "loop": true, "armed": [-85, 0]},
-    "arm_swing": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack01.fbx", "attack": true, "armed": [-85, 0]},
-    "arm_smash": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack05.fbx", "attack": true, "armed": [-85, 0]}
+    }
   }
 }

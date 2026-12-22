@@ -24,7 +24,7 @@ Object.assign(LOOK, {
   // the sun going down through the slats of the stage roof
   amber: { sun: 0xffb45e, power: 6.2, sky: 0.45, fog: 0xe7bd86, dense: 0.0125, exposure: 0.98, from: 214, up: 27, grade: 0.95, warm: 0xffc67c, bloom: [0.85, 0.92], water: 0x33402c },
   // the last light, and then the candles: a violet sky, everything warm comes from paper
-  dusk: { sun: 0xff8a52, power: 2.3, sky: 0.42, fog: 0x8f5f74, dense: 0.0135, exposure: 1.16, from: 203, up: 13, grade: 0.9, warm: 0xffa860, bloom: [1.15, 0.8], water: 0x1c1d30 },
+  dusk: { sun: 0xff8a52, power: 1.9, sky: 0.3, fog: 0x8f5f74, dense: 0.0135, exposure: 1.16, from: 203, up: 13, grade: 0.9, warm: 0xffa860, bloom: [1.15, 0.8], water: 0x1c1d30 },
 });
 
 const COLOURS = ["sun", "fog", "warm", "water"];

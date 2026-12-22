@@ -57,10 +57,11 @@ def _river(level: dict[str, Any], arena: dict[str, Any]) -> list[str]:
         return wrong
     if not level.get("water"):
         wrong.append("arena.river (lanterns drifting) needs level.water to drift on")
-    if not isinstance(river, dict) or not _nums(river.get("x"), 2) or not _nums(river.get("y"), 2):
-        return [*wrong, "arena.river is {x: [from, to], y: [from, to], n}"]
-    if not isinstance(river.get("n", 14), int) or not 1 <= river.get("n", 14) <= MAX_LANTERNS:
-        wrong.append(f"arena.river.n must be 1 to {MAX_LANTERNS} lanterns")
+    for r in river if isinstance(river, list) else [river]:
+        if not isinstance(r, dict) or not _nums(r.get("x"), 2) or not _nums(r.get("y"), 2):
+            return [*wrong, "arena.river is {x: [from, to], y: [from, to], n}, or a list of them"]
+        if not isinstance(r.get("n", 14), int) or not 1 <= r.get("n", 14) <= MAX_LANTERNS:
+            wrong.append(f"arena.river.n must be 1 to {MAX_LANTERNS} lanterns")
     return wrong
 
 

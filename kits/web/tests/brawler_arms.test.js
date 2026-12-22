@@ -147,3 +147,20 @@ describe("the moves in hand", () => {
   });
   it("frames per second of the fixture are what the sim reads", () => expect(FPS).toBe(30));
 });
+
+describe("a pair of blades", () => {
+  it("dropped by one who knew them, serves another as one sword, with the clips he has", () => {
+    const { sim, p, d } = yard({}, []);
+    sim.take(p, { id: 9, kind: "blades", uses: 9 });
+    expect(p.moves.arm_swing.clip).toBe("arm_swing");
+    d.x = 1.6;
+    expect(() => run(sim, 60, (i) => (i === 0 ? press("LP") : {}))).not.toThrow();
+  });
+  const sheet = { ...MOVES, whirl: { clip: "wheel", input: "214P", kind: "special", armed: true, damage: 90, tier: "heavy", guard: "mid", on_hit: "knockdown", travel: 1 } };
+  it("has its own clips, and lends its reach to the specials done with it", () => {
+    const m = armedMoves(sheet, "blades", false, 1, "dual");
+    expect(m.arm_swing.clip).toBe("dual_swing");
+    expect(m.whirl.tip).toBe(ARMS.blades.len);
+    expect(m.wheel.tip).toBeUndefined();
+  });
+});

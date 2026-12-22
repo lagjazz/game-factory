@@ -1,0 +1,181 @@
+{
+  "name": "brawler_sb_mistress",
+  "model": "lib:chars/sb_mistress.glb",
+  "height": 1.76,
+  "faces": 40000,
+  "hold": "fist",
+  "clips": {
+    "walk": "lib:anims/ue_action_female/A_Female_ThirdPersonWalk.fbx",
+    "walk_back": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Walk_B_IP.fbx",
+    "crouch": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_Idle.fbx",
+      "loop": true
+    },
+    "jump": "lib:anims/fighting_animset_pro/KB_Jump_Realistic.fbx",
+    "dodge": "lib:anims/fighting_animset_pro/KB_Dodge_L.fbx",
+    "block": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Block_Loop.fbx",
+      "loop": true
+    },
+    "block_low": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_Block_Loop.fbx",
+      "loop": true
+    },
+    "block_hit": "lib:anims/fighting_animset_pro/KB_Block_Single.fbx",
+    "hurt": "lib:anims/fighting_animset_pro/KB_Hit_p_HighFront_Weak.fbx",
+    "hurt_mid": "lib:anims/fighting_animset_pro/KB_Hit_m_MidFront_Med.fbx",
+    "hurt_heavy": "lib:anims/fighting_animset_pro/KB_Hit_m_HighFront_Stagger.fbx",
+    "hurt_left": "lib:anims/fighting_animset_pro/KB_Hit_m_HighLeft_Med.fbx",
+    "hurt_right": "lib:anims/fighting_animset_pro/KB_Hit_m_HighRight_Med.fbx",
+    "hurt_low": "lib:anims/fighting_animset_pro/KB_crouch_Hit_p_MidFront_Weak.fbx",
+    "knockdown": "lib:anims/fighting_animset_pro/KB_MidKO.fbx",
+    "launched": "lib:anims/fighting_animset_pro/KB_UpperKO_Flip.fbx",
+    "getup": "lib:anims/fighting_animset_pro/KB_GetUpBack.fbx",
+    "dizzy": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Idle_7.fbx",
+      "loop": true
+    },
+    "death": "lib:anims/fighting_animset_pro/KB_KO_Head.fbx",
+    "win": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_Stretch.fbx",
+      "trim": [
+        0,
+        3.5
+      ]
+    },
+    "arm_idle": {
+      "fbx": "lib:anims/ue_oriental_spear/OrientalSpear_Anim_idle.fbx",
+      "loop": true,
+      "armed": [
+        -64,
+        42
+      ]
+    },
+    "arm_walk": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Walk.fbx",
+      "loop": true,
+      "armed": [
+        -85,
+        0
+      ]
+    },
+    "arm_run": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Equip_Run01.fbx",
+      "loop": true,
+      "armed": [
+        -85,
+        0
+      ]
+    },
+    "arm_swing": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack01.fbx",
+      "attack": true,
+      "armed": [
+        -85,
+        0
+      ]
+    },
+    "arm_smash": {
+      "fbx": "lib:anims/ue_oriental_spear/OrientalSpear_Anim_attack05.fbx",
+      "attack": true,
+      "armed": [
+        -64,
+        42
+      ]
+    },
+    "idle": "lib:anims/mixamo_fight/fighting_idle.fbx",
+    "run": "lib:anims/ue_action_female/A_Female_Custom_Run.fbx",
+    "snap": {
+      "fbx": "lib:anims/ue_stylish_fighter/Attacks/Fighter_ComboA_5.fbx",
+      "attack": true,
+      "limb": "lfoot",
+      "timing": {
+        "startup": 9,
+        "active": 3,
+        "hold": 4,
+        "recovery": 14
+      }
+    },
+    "axe": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_AxeKick.fbx",
+      "attack": true,
+      "timing": {
+        "startup": 20,
+        "active": 4,
+        "hold": 9,
+        "recovery": 22
+      }
+    },
+    "high": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_m_RoundhouseKickRight.fbx",
+      "attack": true,
+      "limb": "rfoot",
+      "timing": {
+        "startup": 14,
+        "active": 4,
+        "hold": 6,
+        "recovery": 18
+      }
+    },
+    "sweep": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_LowKickRound_R.fbx",
+      "attack": true,
+      "limb": "rfoot"
+    },
+    "flip": {
+      "fbx": "lib:anims/ue_stylish_fighter/Attacks/Fighter_BackflipKick.fbx",
+      "attack": true,
+      "flying": true,
+      "limb": "lfoot"
+    },
+    "whirl": {
+      "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Skill04_IP.fbx",
+      "attack": true,
+      "flying": true,
+      "limb": "lfoot"
+    },
+    "throw": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_m_ElbowRound_R.fbx",
+      "attack": true,
+      "limb": "relbow"
+    },
+    "spear_flurry": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Skill01.fbx",
+      "attack": true,
+      "armed": [
+        -85,
+        0
+      ]
+    },
+    "spear_moon": {
+      "fbx": "lib:anims/ue_oriental_spear/OrientalSpear_Anim_attack12.fbx",
+      "attack": true,
+      "armed": [
+        -64,
+        42
+      ]
+    },
+    "spear_sweep": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Combo03_1.fbx",
+      "attack": true,
+      "armed": [
+        -85,
+        0
+      ],
+      "timing": {
+        "startup": 20,
+        "active": 4,
+        "hold": 9,
+        "recovery": 22
+      }
+    },
+    "act_stand": {
+      "fbx": "lib:anims/mixamo_act/stand.fbx",
+      "loop": true
+    },
+    "act_kneel": {
+      "fbx": "lib:anims/mixamo_act/kneel.fbx",
+      "loop": true
+    }
+  }
+}

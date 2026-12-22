@@ -1,6 +1,6 @@
 """Voices of SEALBREAKER's cutscenes, made on this machine with Qwen3-TTS (GPU0).
 
-usage: python tools/sealbreaker_voices.py OUTDIR     (skips lines already said; delete a file to say it again)
+usage: python tools/sealbreaker_voices.py OUTDIR [STORY]     (STORY: the module with spoken(), sealbreaker_story by default; skips lines already said; delete a file to say it again)
 
 The model is called directly, in the Python environment of ComfyUI's TTS-Audio-Suite: that node hides a crash of its
 worker and hands back one second of silence instead. Here a line that comes out silent, or far too short or long for
@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from importlib import import_module
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -53,7 +54,7 @@ def worker(jobs: str, out: str) -> None:
 
 
 def main() -> None:
-    from sealbreaker_story import spoken
+    spoken = import_module(sys.argv[2] if len(sys.argv) > 2 else "sealbreaker_story").spoken
 
     out = Path(sys.argv[1])
     out.mkdir(parents=True, exist_ok=True)

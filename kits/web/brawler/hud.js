@@ -370,7 +370,7 @@ export class Hud {
     }
     this.pick.hidden = !at;
     if (!at) return;
-    const text = `${gamepad() ? "Ⓧ" : "U"} 捡起${{ pole: "扁担", bamboo: "竹篙", bench: "条凳", umbrella: "油纸伞", spear: "红缨枪" }[it.kind] ?? ""}`;
+    const text = `${gamepad() ? "Ⓧ" : "U"} 捡起${{ pole: "扁担", bamboo: "竹篙", bench: "条凳", umbrella: "油纸伞", spear: "红缨枪", blades: "单刀" }[it.kind] ?? ""}`;
     if (this.pick.textContent !== text) this.pick.textContent = text;
     this.pick.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
   }
