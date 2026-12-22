@@ -20,6 +20,7 @@ import { loadTroops, makeTroop } from "./troops.js";
 import { loadProps, alongSegment, under } from "./props.js";
 import { buildTown, cutaway, cutDepth, occludersOf, setCuts, tagCut } from "./townview.js";
 import { CutPlan } from "./cutplan.js";
+import { openRiver } from "./placesview.js";
 import { SKIES } from "./skies.js";
 import { SightShade } from "./fog.js";
 import { Reveal } from "./reveal.js";
@@ -51,6 +52,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const ground = await buildScenery(scene, renderer, stand, env, false, { props: false });
   const light = { ...ground.look, ...SKIES[env.lighting]?.light };
   const lift = (x, y) => ground.groundAt(x, y);
+  openRiver(scene, renderer, game.map.town?.water ?? []); // before anything but the ground is there
   renderer.toneMappingExposure = light.exposure;
   const backdrop = voidBackground();
   scene.background = backdrop.texture;

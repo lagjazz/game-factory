@@ -28,6 +28,13 @@ export function furnish(town, cover) {
     const inner = innerDoors(b, walls);
     const free = (x, y, r) => [...doors, ...inner].every(([dx, dy]) => Math.hypot(dx - x, dy - y) > CLEAR + r) && mine.every((p) => Math.hypot(p.x - x, p.y - y) > r + p.w / 2 + 0.1);
     const mine = [];
+    if (b.kind === "church") {
+      // no furniture but the pews (map.cover): a red runner up the aisle
+      const [x0, y0, x1, y1] = b.foot;
+      const w = x1 - x0 - 3.2;
+      out.push({ kind: "runner", x: round((x0 + x1) / 2 - 0.4), y: round((y0 + y1) / 2), yaw: round(Math.PI / 2), w: round(w), d: 1.25, h: 0.012, toWall: 9, tint: 0 });
+      return;
+    }
     const big = b.kind === "warehouse" ? ["crates", "shelf"] : Object.keys(AGAINST);
     for (const [ax, ay, bx, by, kind] of walls) {
       const len = Math.hypot(bx - ax, by - ay);
@@ -212,6 +219,10 @@ const BUILD = {
     box("cloth", cloth, [w - 0.24, h, d - 0.24], [0, 0.004, 0]);
     box("cloth", [0.42, 0.36, 0.24], [w - 0.6, h, d - 0.6], [0, 0.008, 0]);
     box("cloth", cloth.map((v) => v * 0.8), [w - 0.72, h, d - 0.72], [0, 0.012, 0]);
+  },
+  runner(box, { w, d, h }) {
+    box("cloth", [0.36, 0.045, 0.04], [w, h, d], [0, 0, 0]);
+    for (const s of [-1, 1]) box("cloth", [0.5, 0.36, 0.12], [w, h, 0.07], [0, 0.003, s * (d / 2 - 0.12)]);
   },
   mattress(box, { w, d, h, tint }, paint, cloth) {
     box("cloth", [0.5, 0.47, 0.4], [w, h, d], [0, 0, 0]);

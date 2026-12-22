@@ -15,7 +15,7 @@ GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit",
 LEVEL = ("title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights")
 MAP = ("theme", "size", "cell", "roads", "ruins", "woods", "cover", "flat", "town", "props", "port")
 SCENERY = ("tree", "barrel", "tank")  # map.props on a hand-made map (gf map-dress, kits/web/shooter/level/redress.js)
-COVER_KINDS = ("low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire", "fence", "container")  # kits/web/shooter/map.js KINDS
+COVER_KINDS = ("low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire", "fence", "container", "hedge", "grave", "pew", "stall", "bank", "solid")  # kits/web/shooter/map.js KINDS
 UNIT = ("name", "hp", "speed", "weapon", "weapons", "weapon2", "grenades", "skill", "react", "armor", "patience",
         "vehicle", "radius", "height", "turn", "keep", "lock", "model", "sight", "char")
 WEAPON = ("name", "damage", "rate", "spread", "bloom", "recover", "range", "speed", "mag", "ammo", "reload", "pellets",

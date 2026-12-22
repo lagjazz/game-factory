@@ -41,7 +41,7 @@ export function seeThrough(material, { grey = false } = {}) {
           float t = clamp(dot(vXrayWorld - head, ray) / dot(ray, ray), 0.0, 1.0);
           float off = length(vXrayWorld - (head + ray * t));
           if (vXrayWorld.y > uPlayer.y + 1.3 && t > 0.02 && off < uHole) discard;
-          if (distance(vXrayWorld, uCamera) < uNear) discard; // a crane top right under the lens
+          if (vXrayWorld.y > uPlayer.y + 5.0 && distance(vXrayWorld, uCamera) < uNear) discard; // a crane top right under the lens
         }`);
     if (grey)
       // the texture's colour out, its shading kept: each copy is painted by its instance colour
@@ -65,7 +65,7 @@ export function aimXray(player, camera) {
 }
 
 /** Copies of a prop template as instanced meshes, see-through, each with its own colour when `colors` is given. */
-function instanced(scene, t, matrices, colors = null) {
+export function instanced(scene, t, matrices, colors = null) {
   const out = [];
   for (const part of t.parts) {
     const material = seeThrough(part.material.clone(), { grey: Boolean(colors) });
@@ -85,7 +85,7 @@ function instanced(scene, t, matrices, colors = null) {
 
 const UP = new THREE.Vector3(0, 1, 0);
 /** A world matrix: at game (x, y) and height z, turned yaw about up, scaled. */
-function place(x, y, z, yaw, sx = 1, sy = sx, sz = sx) {
+export function place(x, y, z, yaw, sx = 1, sy = sx, sz = sx) {
   return new THREE.Matrix4().compose(new THREE.Vector3(x, z, -y), new THREE.Quaternion().setFromAxisAngle(UP, yaw), new THREE.Vector3(sx, sy, sz));
 }
 

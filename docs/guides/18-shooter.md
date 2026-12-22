@@ -32,7 +32,7 @@ gf web-check $P/合集                         # 每一关都检查一遍，问�
 - 玩的时候：打赢一关，结束画面写 "Click for level 2: Old Town"，点一下进下一关（页面重新加载，地面、光照、城镇都换新的）。地址后加 `?level=2` 直接玩第 2 关。
 - 门禁截图按关分开：`shots/level1_fight_1.png`、`shots/level2_fight_1.png`……
 
-Ashfall 只留一个项目：`ashfall-campaign`，五关都在里面：Ashfall Street、Ashfall Town、Old Town、Night Quarter、Container Port（码头），另有战区。每关的布局源文件在 `ashfall-campaign/levels/`。以前单独做的 ashfall、ashfall-town、ashfall-route、ashfall-night 已经移到 `/mnt/ai/game-factory-data/archive/ashfall-variants/`。改了射击 kit，只测这一个项目。
+Ashfall 只留一个项目：`ashfall-campaign`，七关都在里面：Ashfall Street、Ashfall Town、Old Town、Night Quarter、Container Port（码头）、River Town、The Garrison，另有战区。每关的布局源文件在 `ashfall-campaign/levels/`。以前单独做的 ashfall、ashfall-town、ashfall-route、ashfall-night 已经移到 `/mnt/ai/game-factory-data/archive/ashfall-variants/`。改了射击 kit，只测这一个项目。
 
 ## 战区（反复玩）`operation`
 

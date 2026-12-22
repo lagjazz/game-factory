@@ -3,7 +3,7 @@
 import { TALL } from "../map.js";
 
 const PX = 8; // pixels per metre
-const COLOR = { wall: "#3b342e", high: "#4a3f36", sill: "#8a7a68", ruin: "#9b8b77", low: "#a9a39a", car: "#4d6a8a", sandbag: "#a08a5a", planter: "#6c8a4a", rubble: "#9a8f80", crate: "#5d6a40", wire: "#c03050", fence: "#b0a080" };
+const COLOR = { wall: "#3b342e", high: "#4a3f36", sill: "#8a7a68", ruin: "#9b8b77", low: "#a9a39a", car: "#4d6a8a", sandbag: "#a08a5a", planter: "#6c8a4a", rubble: "#9a8f80", crate: "#5d6a40", wire: "#c03050", fence: "#b0a080", hedge: "#3f7a34", grave: "#777", pew: "#7a5030", stall: "#c0503a", bank: "#30607a", solid: "#4a5136" };
 const PROP = { crater: ["#4a4038", 0.6], scorch: ["#222", 0.5], pole: ["#5b4a3a", 0.25], lamp: ["#3d4044", 0.2], barrel: ["#8a4a2a", 0.35], debris: ["#9a8f80", 0.15], tree: ["#4f7a3a", 1.2] };
 const ROUTE = ["#2fbf71", "#e0b030", "#c060d0"];
 
@@ -18,7 +18,12 @@ export function planSvg(game, report) {
   for (const r of t.lanes ?? []) out.push(rect(r, "#b5ad9a"));
   for (const r of t.yards ?? []) out.push(rect(r, "#bdb7a0"));
   for (const r of t.plazas ?? []) out.push(rect(r, "#d8d2c2"));
+  for (const r of t.lawns ?? []) out.push(rect(r, "#9db67c"));
+  for (const r of t.paths ?? []) out.push(rect(r, "#d8d2c2"));
   for (const r of t.streets ?? []) out.push(rect(r, "#77736c"));
+  for (const r of t.water ?? []) out.push(rect(r, "#6d9fb5"));
+  for (const r of t.bridges ?? []) out.push(rect(r, "#9a948a"));
+  for (const { at: [x, y], yaw, len, wide } of t.models ?? []) out.push(rect(Math.abs(Math.sin(yaw)) > 0.7 ? [x - wide / 2, y - len / 2, x + wide / 2, y + len / 2] : [x - len / 2, y - wide / 2, x + len / 2, y + wide / 2], "#7f8a5c"));
   for (const b of t.buildings ?? []) out.push(rect(b.foot, b.state === "ruin" ? "#c4b29a" : b.state === "breached" ? "#d9c7ab" : "#e6d6bb"));
   for (const [x, y, r] of t.rounds ?? []) out.push(`<circle cx="${X(x)}" cy="${Y(y)}" r="${r * PX}" fill="#6b655c"/>`);
   for (const p of t.props ?? []) {

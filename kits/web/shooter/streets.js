@@ -6,7 +6,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { metreUVs } from "./townkit.js";
 
 const KERB = 0.16; // metres wide
-const TOP = { road: 0.05, walk: 0.14, kerb: 0.16, lane: 0.03, yard: 0.035, garden: 0.04, plaza: 0.06 };
+const TOP = { road: 0.05, walk: 0.14, kerb: 0.16, lane: 0.03, yard: 0.035, garden: 0.04, plaza: 0.06, lawn: 0.055, path: 0.075 };
 const EPS = 1e-6;
 
 /** Rectangle a without what b covers: up to four rectangles. */
@@ -85,7 +85,9 @@ const KINDS = {
   plaza: { surface: "setts", tint: 0xd9d4cb, dust: 0.6, wet: 0.7 },
   lane: { surface: "cobble", tint: 0xb9b2a6, dust: 0.6, wet: 0.9 },
   yard: { surface: "slabs", tint: 0xc9c4ba, dust: 0.6, wet: 0.8 },
-  garden: { surface: "weeds", tint: 0xc6c4a8, dust: 0.25, wet: 0.3 },
+  garden: { surface: "weeds", tint: 0x9a9f8c, dust: 0.25, wet: 0.3 },
+  lawn: { surface: "weeds", tint: 0x8fa888, dust: 0.2, wet: 0.25 },
+  path: { surface: "pavers", tint: 0xf0e8d6, dust: 0.7, wet: 0.4 },
 };
 
 /** The scan `s` (townkit.js) as ground of this kind; wet 0-1: how much rain lies about; sky: what the puddles show. */
@@ -178,13 +180,16 @@ function laneOf({ box, along, mid, half, meets, long: near }) {
 export function buildStreets(scene, town, lift, kit, { wet = 0, sky = 0x000000 } = {}) {
   if (!kit?.surfaces.asphalt) return false;
   const plan = streetPlan(town.streets ?? []);
+  const rivers = town.water ?? [];
   const lists = {
     road: plan.roads.flatMap((r) => halves(r).map((p) => slab(p.box, TOP.road, 0.1, lift, laneOf(p)))),
     walk: plan.walks.map((b) => slab(b, TOP.walk, 0.2, lift)),
     kerb: plan.kerbs.map((b) => slab(b, TOP.kerb, 0.22, lift)),
-    lane: (town.lanes ?? []).map((b) => slab(b, TOP.lane, 0.1, lift)),
+    lane: cutAll(town.lanes ?? [], rivers).map((b) => slab(b, TOP.lane, 0.1, lift)),
     yard: (town.yards ?? []).map((b) => slab(b, TOP.yard, 0.1, lift)),
     garden: [...(town.gardens ?? []), ...(town.empty ?? [])].map((b) => slab(b, TOP.garden, 0.1, lift)),
+    lawn: (town.lawns ?? []).map((b) => slab(b, TOP.lawn, 0.1, lift)),
+    path: (town.paths ?? []).map((b) => slab(b, TOP.path, 0.1, lift)),
     plaza: (town.plazas ?? []).map((b) => slab(b, TOP.plaza, 0.1, lift)),
   };
   for (const [kind, list] of Object.entries(lists)) {

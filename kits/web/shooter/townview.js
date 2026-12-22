@@ -9,6 +9,7 @@ import { HIGH, LOW, THICK } from "./map.js";
 import { houseParts, kitMaterials } from "./townkit.js";
 import { alongSegment, overBox, standing } from "./props.js";
 import { litter } from "./interiors.js";
+import { LAID, buildPlaces } from "./placesview.js";
 import { buildStreets } from "./streets.js";
 
 const LOOK = {
@@ -246,6 +247,7 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null, models
   }
   for (const [ax, ay, bx, by, kind = "low"] of map.cover) {
     if (kind === "low" || kind === "high" || HOUSE.has(kind)) continue; // view.js draws barriers and yard walls
+    if (LAID.has(kind)) continue; // placesview.js: hedges, graves, stalls, tents, a river's banks
     if (kind === "container") continue; // portview.js draws the containers
     if (models && fitted(models, kind, ax, ay, bx, by, lift, rnd)) continue; // a detailed model over it
     if (kind === "car") {
@@ -271,6 +273,7 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null, models
   props(parts, t.props ?? [], lift, rnd, models);
   if (t.buildings && models) scatter(models, litter(t, map.cover), lift);
   for (const [x, y, r, kind] of t.rounds ?? []) {
+    if (kind === "tower" || (kind === "fountain" && kit)) continue; // placesview.js
     if (kind === "leg") continue; // a crane's leg: portview.js draws the crane
     if (models?.has(kind)) {
       const m = models.pick(kind, x * 7 + y);
@@ -288,6 +291,7 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null, models
     parts.round.push(g);
   }
   const out = [];
+  if (kit) buildPlaces(scene, map, lift, kit, models, weather);
   if (kit) {
     const mats = kitMaterials(kit, cutaway);
     for (const [k, list] of Object.entries(houseParts(map.cover, t, lift, kit, rnd))) {

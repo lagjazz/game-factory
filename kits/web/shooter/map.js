@@ -9,10 +9,11 @@ export const RUIN_FILL = 0.8; // a ruin stops what is inside this share of its c
 const GRID = 0.5;
 // kinds of cover (the fifth value of a map.cover segment). Tall ones stop everything; the rest stop what passes
 // below LOW: a sill is the wall under a window, a ruin a wall knocked down to knee height.
-// Wire stops nobody's bullets, only their feet: it is no cover. A fence is a garden wall, waist high.
-export const TALL = new Set(["high", "wall", "container"]);
-export const KINDS = ["low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire", "fence", "container"];
-export const topOf = (kind) => (TALL.has(kind) ? HIGH : kind === "wire" ? 0 : LOW);
+// A hedge, a gravestone, a pew, a market stall: low cover. "solid": tall, drawn by the model laid over it (town.models).
+// Wire and a river's bank stop nobody's bullets, only their feet: it is no cover. A fence is a garden wall, waist high.
+export const TALL = new Set(["high", "wall", "container", "solid"]);
+export const KINDS = ["low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire", "fence", "container", "hedge", "grave", "pew", "stall", "bank", "solid"];
+export const topOf = (kind) => (TALL.has(kind) ? HIGH : kind === "wire" || kind === "bank" ? 0 : LOW);
 
 /** Distance from (px, py) to the segment a-b, and where along it (0..1). */
 export function segDistance(ax, ay, bx, by, px, py) {

@@ -16,5 +16,12 @@
  "bricks": ["lib:props/mp_debris_el2.glb", "lib:props/mp_debris_el4.glb", "lib:props/mp_stone_detail3.glb"],
  "planks": ["lib:props/mp_garbage_wood3.glb", "lib:props/mp_garbage_wood1.glb"],
  "bag": ["lib:props/kw_clutter_trashbag_01.glb", "lib:props/kw_clutter_trashbag_02.glb"],
- "bin": ["lib:props/kw_clutter_trashbin_02_closed.glb"]
+ "bin": ["lib:props/kw_clutter_trashbin_02_closed.glb"],
+ "grave": ["lib:props/cem_sm_gravestone_09.glb", "lib:props/cem_sm_gravestone_031.glb", "lib:props/cem_sm_gravestone_035.glb", "lib:props/cem_sm_gravestone_041.glb"],
+ "slab": ["lib:props/cem_sm_tombstone_032.glb", "lib:props/cem_sm_tombstone_022.glb"],
+ "altar": ["lib:props/cem_sm_tombstone_040.glb"],
+ "tent": ["lib:buildings/mp_tent1.glb"],
+ "tower": ["lib:buildings/mp_guard_tower1.glb"],
+ "humvee": ["lib:vehicles/mp_humvee_m1114.glb"],
+ "truck": ["lib:vehicles/mp_truck_m923.glb"]
 }

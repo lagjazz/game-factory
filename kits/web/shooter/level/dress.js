@@ -4,6 +4,7 @@
 // Nothing is put in a doorway or a cross street. Solid things are map.cover segments; the rest, map.town.props.
 // See docs/guides/20-level-layout.md ("摆放规则").
 import { crossAt, segDistance, THICK } from "../map.js";
+import { OPEN } from "./places.js";
 import { CROSS, ROAD, STREET } from "./sizes.js";
 
 const OUT = { n: [0, 1], s: [0, -1], w: [-1, 0], e: [1, 0] };
@@ -31,10 +32,11 @@ function doorways(town) {
 function makeRules(town, zones, rnd) {
   const doors = doorways(town);
   const crossX = zones.slice(1).map((z) => z.x0);
-  const clear = (x, y, room = DOOR_CLEAR) => doors.every((d) => Math.hypot(d.x - x, d.y - y) > room) && crossX.every((cx) => Math.abs(cx - x) > CROSS + 0.8);
+  const wet = (x, y) => (town.water ?? []).some(([x0, y0, x1, y1]) => x > x0 - 1 && x < x1 + 1 && y > y0 && y < y1);
+  const clear = (x, y, room = DOOR_CLEAR) => !wet(x, y) && doors.every((d) => Math.hypot(d.x - x, d.y - y) > room) && crossX.every((cx) => Math.abs(cx - x) > CROSS + 0.8);
   const props = [];
   const cover = [];
-  const put = (kind, x, y, why, extra = {}) => props.push({ kind, at: [r2(x), r2(y)], why, ...extra });
+  const put = (kind, x, y, why, extra = {}) => !wet(x, y) && props.push({ kind, at: [r2(x), r2(y)], why, ...extra });
   // a gap narrower than a soldier the way-finding grid would still try to walk through, and he would stick there
   const walls = town.buildings.flatMap((b) => b.walls);
   const pinches = (s, met = []) => [...town.cover, ...cover, ...walls].some((c) => {
@@ -108,7 +110,7 @@ function rubble(town, k, rnd) {
 function street(town, zones, k, rnd) {
   for (const z of zones) {
     const [pn, ln] = [z.sy + STREET - 0.45, z.sy - STREET + 0.45];
-    if (z.type !== "square") for (let x = z.x0 + 4 + rnd() * 6; x < z.x1 - 3; x += POLE_EVERY * (0.85 + rnd() * 0.3)) if (k.clear(x, pn, 1.3)) k.put("pole", x, pn, "power line along the street");
+    if (!OPEN.has(z.type)) for (let x = z.x0 + 4 + rnd() * 6; x < z.x1 - 3; x += POLE_EVERY * (0.85 + rnd() * 0.3)) if (k.clear(x, pn, 1.3)) k.put("pole", x, pn, "power line along the street");
     for (let x = z.x0 + 3 + rnd() * 6; x < z.x1 - 3; x += LAMP_EVERY * (0.85 + rnd() * 0.3)) if (k.clear(x, ln, 1.3)) k.put("lamp", x, ln, "street lighting", { fallen: rnd() < (z.damage ?? 0.4) * 0.5 });
     const shelled = z.type === "square" ? 2 : Math.round((z.damage ?? 0.4) * 2 * rnd());
     for (let n = 0; n < shelled; n++) k.put("crater", z.x0 + 4 + rnd() * (z.x1 - z.x0 - 8), z.sy + (rnd() - 0.5) * 2 * ROAD, "shelling", { size: r2(1.2 + rnd() * 1.2) });

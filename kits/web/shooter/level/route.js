@@ -49,6 +49,11 @@ function mirrorTown(t, M) {
     lanes: t.lanes.map(M.rect),
     empty: t.empty.map(M.rect),
     pits: t.pits.map(M.pt),
+    lawns: t.lawns.map(M.rect),
+    paths: t.paths.map(M.rect),
+    water: t.water.map(M.rect),
+    bridges: t.bridges.map(M.rect),
+    models: t.models.map((o) => ({ ...o, at: M.pt(o.at), yaw: M.yaw(o.yaw) })),
     props: t.props.map((p) => ({ ...p, at: M.pt(p.at), ...(p.yaw !== undefined && { yaw: M.yaw(p.yaw) }) })),
     backdrop: t.backdrop.map(M.rect),
     zones: t.zones.map((z) => ({ ...z, x0: M.m(z.x1), x1: M.m(z.x0) })),
@@ -101,7 +106,7 @@ export function makeRoute(brief, units) {
   const n = bands.length;
   const rnd = seeded((brief.seed ?? 1) * 53 + 11);
   const M = mirrorer(X0, X1);
-  const town = { cover: [], rounds: [], buildings: [], cars: [], plazas: [], yards: [], gardens: [], streets: [], lanes: [], empty: [], pits: [], props: [], backdrop: [], zones: [] };
+  const town = { cover: [], rounds: [], buildings: [], cars: [], plazas: [], yards: [], gardens: [], streets: [], lanes: [], empty: [], pits: [], props: [], lawns: [], paths: [], water: [], bridges: [], models: [], backdrop: [], zones: [] };
   const made = { fights: [], supplies: [], pickups: [] };
   for (const band of bands) {
     // in the row's own frame the player comes from the west; the turn streets are left out at the ends

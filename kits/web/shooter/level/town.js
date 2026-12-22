@@ -8,6 +8,7 @@ import { segDistance } from "../map.js";
 
 import { CROSS, LANE, ROAD, STREET } from "./sizes.js";
 import { dressTown } from "./dress.js";
+import { OPEN, PLACES } from "./places.js";
 
 export { CROSS, LANE, ROAD, STOREY, STREET } from "./sizes.js";
 const DOOR = 2; // a doorway as the game needs it: a soldier (0.9 m) plus the wall's thickness eating into both jambs
@@ -124,7 +125,7 @@ export function building(foot, front, state, rnd, closed = {}) {
   let walls = [];
   for (const s of ["s", "n", "w", "e"]) if (s !== closed.open) walls.push(...sideWalls(...sides[s][0], ...sides[s][1], holes[s]));
   // a big house has two rooms: a wall across the middle, parallel to the street, with a doorway
-  if (d >= 8 && w >= 6) {
+  if (d >= 8 && w >= 6 && !closed.hall) {
     const my = (y0 + y1) / 2;
     walls.push(...sideWalls(x0, my, x1, my, openings(w, { door: 1 }, rnd)));
   }
@@ -315,17 +316,17 @@ export function makeTown(brief) {
   const [X0, Y0, X1, Y1] = brief.size;
   const zones = zonesOf(brief);
   const room = Math.max(0, Math.min(5, (Y1 - Y0) / 2 - STREET - LANE - 9)); // keep 9 m of block each side
-  const out = { cover: [], rounds: [], buildings: [], cars: [], plazas: [], yards: [], gardens: [], streets: [], lanes: [], empty: [], pits: [], props: [] };
+  const out = { cover: [], rounds: [], buildings: [], cars: [], plazas: [], yards: [], gardens: [], streets: [], lanes: [], empty: [], pits: [], props: [], lawns: [], paths: [], water: [], bridges: [], models: [] };
   for (const z of zones) {
     z.sy = round2(z.street ?? (Y0 + Y1) / 2 + (rnd() - 0.5) * 2 * room); // about the middle of the map (of a route's row)
     const west = z.index === 0 ? z.x0 + 1 : z.x0 + CROSS; // the end blocks keep off the edge of the map
     const east = z.index === zones.length - 1 ? z.x1 - 1 : z.x1 - CROSS;
     const north = [west, z.sy + STREET, east, Y1 - LANE].map(round2);
     const south = [west, Y0 + LANE, east, z.sy - STREET].map(round2);
-    const make = ZONES[z.type];
-    if (!make) throw new Error(`level.json: zone type ${JSON.stringify(z.type)} is not one of ${Object.keys(ZONES).join(", ")}`);
-    make(z, { rnd, out, north, south });
-    if (z.type !== "square") out.streets.push([z.x0, z.sy - STREET, z.x1, z.sy + STREET].map(round2));
+    const make = ZONES[z.type] ?? PLACES[z.type];
+    if (!make) throw new Error(`level.json: zone type ${JSON.stringify(z.type)} is not one of ${[...Object.keys(ZONES), ...Object.keys(PLACES)].join(", ")}`);
+    make(z, { rnd, out, north, south, size: brief.size, terrace, parked, building, sideWalls });
+    if (!OPEN.has(z.type)) out.streets.push([z.x0, z.sy - STREET, z.x1, z.sy + STREET].map(round2));
     if (z.index > 0) out.streets.push([z.x0 - CROSS, Y0, z.x0 + CROSS, Y1].map(round2));
   }
   out.lanes.push([X0, Y0, X1, Y0 + LANE], [X0, Y1 - LANE, X1, Y1]);
