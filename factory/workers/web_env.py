@@ -23,6 +23,7 @@ from factory.workers.blender_worker import _run_blender_script
 SKIES = {
     "noon": "kloofendal_48d_partly_cloudy_puresky",
     "golden": "belfast_sunset_puresky",
+    "sunset": "belfast_sunset_puresky",  # late sun low along a street (brawler)
     "overcast": "kloofendal_overcast_puresky",
     "moonlit": "kloppenheim_02_puresky",
     "neon": "kloppenheim_02_puresky",  # a rainy night lit by signs: the sky only feeds faint reflections

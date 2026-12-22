@@ -117,6 +117,10 @@
       "fbx": "lib:anims/fighting_animset_pro/KB_m_ElbowRound_R.fbx",
       "attack": true,
       "limb": "relbow"
+    },
+    "act_laugh": {
+      "fbx": "lib:anims/mixamo_act/laugh.fbx",
+      "loop": true
     }
   }
 }

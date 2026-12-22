@@ -10,7 +10,7 @@ import { TIERS, toWorld } from "./rules.js";
 const MAX_SPARKS = 900;
 const MAX_PUFFS = 160;
 const MAX_RINGS = 24;
-const RIBBON = 18; // points in a limb's ribbon
+const RIBBON = 26; // points in a limb's ribbon
 const v3 = (p) => new THREE.Vector3(p[0], p[2], -p[1]); // sim (x, y, z up) -> three
 
 /** Colours by who strikes: the hero's tide, the Foundry's molten iron, the Scythe's embers, the thugs' plain sparks, Yan's jade wind. */
@@ -186,13 +186,32 @@ function ringLayer(scene) {
 function ribbonOf(scene) {
   const g = new THREE.BufferGeometry();
   const pos = new Float32Array(RIBBON * 2 * 3);
-  const col = new Float32Array(RIBBON * 2 * 3);
+  const uv = Float32Array.from({ length: RIBBON * 4 }, (_, i) => (i % 2 ? Math.floor(i / 2) % 2 : Math.floor(i / 4) / (RIBBON - 1)));
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
-  g.setAttribute("color", new THREE.BufferAttribute(col, 3).setUsage(THREE.DynamicDrawUsage));
+  g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   const idx = [];
   for (let i = 0; i < RIBBON - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   g.setIndex(idx);
-  const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  // a brush stroke of light: white-hot along the fist, its colour behind, bristles tearing it open toward the tail.
+  // Premultiplied: it both covers and glows, so it reads against a sunlit wall, where adding light shows nothing
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, premultipliedAlpha: true,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    uniforms: { uColor: { value: new THREE.Color() }, uHeat: { value: 0 }, uLen: { value: 1 }, uSeed: { value: Math.random() * 9 } },
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `uniform vec3 uColor; uniform float uHeat; uniform float uLen; uniform float uSeed; varying vec2 vUv;
+      float h(float n) { return fract(sin(n * 91.7 + uSeed) * 43758.5); }
+      float n1(float x) { float i = floor(x); return mix(h(i), h(i + 1.0), smoothstep(0.0, 1.0, fract(x))); }
+      void main() {
+        float along = vUv.x / max(uLen, 0.05);        // 0 at the fist, 1 at the tail
+        float edge = 1.0 - vUv.y;                       // 1 on the fist's own path
+        float hair = n1(vUv.y * 22.0) * 0.6 + n1(vUv.y * 57.0) * 0.4;
+        float body = smoothstep(0.0, 0.10, edge) * (1.0 - along);
+        body *= smoothstep(along * 1.15 - 0.25, along * 1.15 + 0.05, hair + 0.25 * edge);
+        float core = pow(edge, 5.0) * (1.0 - along) * (1.0 - along);
+        float a = clamp(body * uHeat, 0.0, 1.0);
+        vec3 c = uColor * (0.55 + edge * 0.9) * a + vec3(1.9) * core * uHeat;
+        gl_FragColor = vec4(c, a * 0.78);
+      }` });
   const mesh = new THREE.Mesh(g, mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = 5;
@@ -292,6 +311,8 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
   }
 
   const vfx = {
+    /** The colour of f's light: its palette's hot tone. */
+    colorOf: (f) => tint(f).hot,
     /** One sim event, on the frame it happens. */
     event(e, sim) {
       if (e.type === "startup" && !isRush(e.move)) tele?.start(e.f, e.move); // a rush was marked when announced
@@ -360,6 +381,16 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         puff([e.f.x, e.f.y, 0.6], 10, 0.9);
         hitfx?.dust(new THREE.Vector3(e.f.x, 0.8, -e.f.y));
         burst(e.at, e.dir, "heavy", PALETTE.plain, 1.1);
+      } else if (e.type === "blast") {
+        const p = v3(e.at);
+        for (let i = 0; i < 26; i++) {
+          const a = Math.random() * 6.28;
+          const v = new THREE.Vector3(Math.cos(a) * (1 + Math.random() * 5), 1 + Math.random() * 5, Math.sin(a) * (1 + Math.random() * 4));
+          glow.emit(p, v, 0.3 + Math.random() * 0.35, 0.5, 1.5, i % 3 ? [3, 1.1, 0.2, 1] : [3.4, 2.6, 1.2, 1]);
+          dust.emit(p, v.clone().multiplyScalar(0.7), 1.4 + Math.random(), 0.7, 2.6, [0.16, 0.14, 0.13, 0.6]);
+        }
+        rings.spawn(new THREE.Vector3(p.x, 0.05, p.z), 0.4, e.r * 1.5, 0.45, [3, 1.8, 0.8], true, null, 0.12);
+        burst(e.at, 0, "crit_finisher", PALETTE.molten, 2.2);
       } else if (e.type === "smash") puff([e.b.x, e.b.y, 0.2], 8, 0.7);
       else if (e.type === "dash") puff([e.f.x, e.f.y, 0], 3, 0.45);
       else if (e.type === "dizzy") rings.spawn(new THREE.Vector3(e.f.x, 2.0, -e.f.y), 0.2, 0.6, 0.6, [2.2, 2.0, 0.6], true, null, 0.12);
@@ -406,7 +437,8 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
           let r = ribbons.get(id);
           if (!r) ribbons.set(id, (r = ribbonOf(scene)));
           r.color.set(tint(f).ribbon);
-          r.heat = { light: 0.55, medium: 0.8, heavy: 1.1, crit_finisher: 1.4 }[f.move.tier] ?? 0.6;
+          r.heat = { light: 0.75, medium: 1.0, heavy: 1.35, crit_finisher: 1.7 }[f.move.tier] ?? 0.8;
+          if (f.team !== "player") r.heat *= 0.7; // the hero's strokes are the bold ones
           const k = f.t * fps;
           const i = Math.min(track.length - 1, Math.floor(k));
           const j = Math.min(track.length - 1, i + 1);
@@ -415,7 +447,8 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
           const w = toWorld(f, p, f.scale);
           const tip = v3(w);
           // a ribbon is a short band: the limb and a point a little behind it toward the body
-          const back = v3(toWorld(f, [p[0] * 0.82, p[1] * 0.82, p[2] * 0.96 + 0.02], f.scale));
+          const wide = { light: 0.7, medium: 0.58, heavy: 0.42, crit_finisher: 0.3 }[f.move.tier] ?? 0.6; // the heavier, the broader
+          const back = v3(toWorld(f, [p[0] * wide, p[1] * wide, p[2] * (0.72 + wide * 0.28) + 0.25 * (1 - wide)], f.scale));
           r.pts.unshift([tip, back]);
           if (r.pts.length > RIBBON) r.pts.length = RIBBON;
         }
@@ -426,21 +459,22 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
           if (!r.pts.length) {
             scene.remove(r.mesh);
             r.mesh.geometry.dispose();
+            r.mesh.material.dispose();
             ribbons.delete(id);
             continue;
           }
         }
         const pos = r.mesh.geometry.attributes.position;
-        const col = r.mesh.geometry.attributes.color;
         for (let n = 0; n < RIBBON; n++) {
           const [a, b] = r.pts[Math.min(n, r.pts.length - 1)];
-          const fade = Math.max(0, 1 - n / Math.max(2, r.pts.length)) ** 1.6 * r.heat;
           pos.setXYZ(n * 2, a.x, a.y, a.z);
           pos.setXYZ(n * 2 + 1, b.x, b.y, b.z);
-          col.setXYZ(n * 2, r.color.r * fade * 1.6, r.color.g * fade * 1.6, r.color.b * fade * 1.6);
-          col.setXYZ(n * 2 + 1, r.color.r * fade * 0.25, r.color.g * fade * 0.25, r.color.b * fade * 0.25);
         }
-        pos.needsUpdate = col.needsUpdate = true;
+        const u = r.mesh.material.uniforms;
+        u.uColor.value.copy(r.color);
+        u.uHeat.value = r.heat;
+        u.uLen.value = Math.max(2, r.pts.length) / RIBBON;
+        pos.needsUpdate = true;
       }
     },
 
@@ -531,6 +565,23 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         untele();
         unhit();
       };
+    },
+
+    /** A wok's fire at `at` ([x, y, z]), k 0..1 of a full flare: called each frame it burns. */
+    fire(at, k, dt) {
+      if (Math.random() > dt * (14 + k * 60)) return;
+      const p = v3(at).add(new THREE.Vector3((Math.random() - 0.5) * 0.24, 0, (Math.random() - 0.5) * 0.18));
+      const s = 0.08 + k * 0.2;
+      glow.emit(p, new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.8 + k * 2.4, 0), 0.22 + k * 0.25, s, s * 0.35, [2.6, 0.95, 0.18, 1]);
+      if (k > 0.5 && Math.random() < 0.3) sparks.emit(p, new THREE.Vector3((Math.random() - 0.5) * 1.6, 2.5 + Math.random() * 2, (Math.random() - 0.5)), 0.6, 0.012, 1.5, [3, 1.4, 0.3], [0.9, 0.15, 0.02]);
+    },
+
+    /** One firecracker going off. */
+    pop(at) {
+      const p = v3(at);
+      glow.emit(p, new THREE.Vector3(), 0.07, 0.12, 0.42, [3, 2.6, 1.8, 1]);
+      dust.emit(p, new THREE.Vector3((Math.random() - 0.5), 0.4, (Math.random() - 0.5)), 0.9, 0.1, 0.5, [0.85, 0.83, 0.8, 0.35]);
+      for (let i = 0; i < 7; i++) sparks.emit(p, new THREE.Vector3((Math.random() - 0.5) * 7, Math.random() * 4, (Math.random() - 0.5) * 5), 0.35, 0.02, 4, [3, 1.8, 0.6], [1.4, 0.1, 0.05]);
     },
 
     reset() {

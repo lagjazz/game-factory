@@ -35,9 +35,13 @@ function say(sim) {
   const line = sim.scene.lines[sim.scene.i];
   const p = sim.player;
   const hero = heroesOf(sim.game).includes(line.who);
-  const f = line.who === "narrator" ? null : hero ? p : nearest(sim, line.who);
+  const f = line.who === "narrator" || line.who === "npc" ? null : hero ? p : nearest(sim, line.who);
   const name = hero && line.who !== p.key ? p.def.call ?? p.def.name : line.as ?? f?.def.name ?? "";
-  sim.events.push({ type: "line", who: hero ? p.key : line.who, say: line.by?.[p.key] ?? line.say, name, f, i: sim.scene.i,
+  for (const [key, clip] of Object.entries(line.act ?? {})) {
+    const a = key === "hero" ? p : nearest(sim, key) ?? sim.fighters.find((x) => x.key === key);
+    if (a?.char.clips[clip]) Object.assign(a, { acting: clip, actT: 0 });
+  }
+  sim.events.push({ type: "line", line, who: hero ? p.key : line.who, say: line.by?.[p.key] ?? line.say ?? "", name, f, i: sim.scene.i,
     of: sim.scene.lines.length, frame: sim.frame });
 }
 
@@ -52,7 +56,7 @@ export function sceneStep(sim, controls, auto) {
   const s = sim.scene;
   s.t++;
   const line = s.lines[s.i];
-  const next = auto ? s.t >= READ.base + READ.per * line.say.length : s.t > LINE_MIN && (controls.pressed?.length > 0 || !!controls.jump);
+  const next = auto ? s.t >= READ.base + READ.per * (line.say ?? "").length : (line.hold && s.t >= line.hold) || s.t > LINE_MIN && (controls.pressed?.length > 0 || !!controls.jump);
   if (controls.lock && !auto) return endScene(sim);
   if (!next) return;
   s.i++;
@@ -61,9 +65,21 @@ export function sceneStep(sim, controls, auto) {
   say(sim);
 }
 
+/** After the bodies' own step: whoever acts keeps the pose of the scene (a looped gesture goes round, a pose holds). */
+export function holdActs(sim) {
+  for (const f of sim.fighters) {
+    if (!f.acting) continue;
+    const row = f.char.clips[f.acting];
+    f.actT += 1 / 60;
+    f.clip = f.acting;
+    f.t = row.loop ? f.actT % row.duration : Math.min(f.actT, row.duration - 0.02);
+  }
+}
+
 function endScene(sim) {
   const s = sim.scene;
   sim.scene = null;
+  for (const f of sim.fighters) if (f.acting) ((f.acting = null), f.state === "idle" && sim.setState(f, "idle", "idle"));
   sim.state = s.was === "scene" ? "fight" : s.was;
   sim.events.push({ type: "scene_end", key: s.key, frame: sim.frame });
   s.then?.();

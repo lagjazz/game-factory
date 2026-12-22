@@ -51,6 +51,9 @@ SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what
     "warn": "war_shout",  # a foe about to rush shouts before it goes (ai.js RUSH_WARN)
     "pain": "war_pain",
     "click": "ui_click",
+    "crowd_cheer": "crowd_cheer",  # the street's people at a great blow (crowd.js)
+    "wings": "pigeon_wings",  # a flock going up (alive.js)
+    "cracker": "firecracker",
     "smash": "prop_smash",  # a crate bursting (fight_sfx.smashes): a dark wooden thud, then its pieces
     "knock": "prop_knock",  # a blow that only shakes it
 }
@@ -353,11 +356,82 @@ def _check_street(arena: dict[str, Any], chapter: bool = False) -> None:
     blocks = arena.get("blocks", [])
     if not isinstance(blocks, list) or any(not isinstance(b, list) or len(b) != 5 or not all(map(_num, b)) or b[4] <= 0 for b in blocks):
         raise BrawlerSpecError("arena.blocks: each is [x0, y0, x1, y1, height] of solid building behind the fronts")
-    if not isinstance(arena.get("wet", True), bool):
-        raise BrawlerSpecError("arena.wet is true (puddles that mirror the lights) or false (dry ground by day)")
+    if not isinstance(arena.get("wet", True), bool) and arena["wet"] != "puddles":
+        raise BrawlerSpecError("arena.wet is true (a rainy night's mirror), \"puddles\" (washed paving drying in the sun) or false (dry)")
+    _check_living(arena)
     rain = arena.get("rain", 0)
     if not _num(rain) or not 0 <= rain <= 1:
         raise BrawlerSpecError("arena.rain is 0 (dry) to 1 (a downpour)")
+
+
+# what lives in a street (kits/web/brawler/alive.js): kind -> the keys it needs
+ALIVE: dict[str, tuple[str, ...]] = {"sign": ("at", "text", "size"), "washing": ("at", "to"), "lanterns": ("at", "to"), "pigeons": ("at",),
+                                     "cat": ("at",), "fan": ("at",), "wok": ("at",), "crackers": ("at",), "shop": ("at", "pic")}
+DOINGS = ("talk", "stand", "watch", "walk")  # kits/web/brawler/crowdplan.js
+
+
+def _check_living(arena: dict[str, Any]) -> None:
+    for i, row in enumerate(arena.get("alive", [])):
+        where = f"arena.alive[{i}]"
+        need = ALIVE.get(row.get("kind")) if isinstance(row, dict) else None
+        if need is None:
+            raise BrawlerSpecError(f"{where}.kind must be one of {', '.join(ALIVE)}")
+        for k in need:
+            if k not in row:
+                raise BrawlerSpecError(f"{where} (a {row['kind']}) needs {k}")
+            if k in ("at", "to") and not (isinstance(row[k], list) and len(row[k]) in (2, 3) and all(map(_num, row[k]))):
+                raise BrawlerSpecError(f"{where}.{k} is a point [x, y, z]")
+    _points(arena, "shafts", 4, "x, y, width, strength: a sunbeam's foot")
+    _points(arena, "shade", 6, "x0, y0, z0, x1, y1, z1: a roof out of the picture that throws its shade")
+    for i, p in enumerate(arena.get("crowd", [])):
+        where = f"arena.crowd[{i}]"
+        if not isinstance(p, dict) or not isinstance(p.get("who"), str) or not _xy(p.get("at")):
+            raise BrawlerSpecError(f"{where} needs who (a lib:chars/crowd_NAME.glb) and at [x, y]")
+        if p.get("do", "stand") not in DOINGS:
+            raise BrawlerSpecError(f"{where}.do must be one of {', '.join(DOINGS)}")
+        if p.get("do") == "walk" and not (isinstance(p.get("path"), list) and len(p["path"]) >= 2 and all(_xy(q) for q in p["path"])):
+            raise BrawlerSpecError(f"{where}: one who walks needs path, two [x, y] points or more")
+
+
+def crowd_set(who: str) -> str:
+    """Which set of motions a model uses (crowdplan.js setOf)."""
+    if re.match(r"^child.*_m$", who):
+        return "boy"
+    return "girl" if re.search(r"(_f$|^granny|^girl)", who) else "man"
+
+
+def pack_crowd(arena: dict[str, Any], project: Path, out: Path) -> int:
+    """The models of arena.crowd and the motions of their kinds -> out (assets/crowd). Returns how many models."""
+    names = sorted({p["who"] for p in arena.get("crowd", [])})
+    files = {f"{n}.glb": _source(f"lib:chars/crowd_{n}.glb", project) for n in names}
+    files |= {f"clips_{s}.glb": _source(f"lib:anims/crowd_clips_{s}.glb", project) for s in sorted({crowd_set(n) for n in names})}
+    if not files:
+        shutil.rmtree(out, ignore_errors=True)
+        return 0
+    out.mkdir(parents=True, exist_ok=True)
+    for name, src in files.items():
+        if not src.is_file():
+            raise BrawlerSpecError(f"arena.crowd: no such model {src}")
+        shutil.copy2(src, out / name)
+    for old in out.glob("*.glb"):
+        if old.name not in files:
+            old.unlink()
+    return len(names)
+
+
+def pack_shops(arena: dict[str, Any], out: Path) -> None:
+    """The pictures of arena.shops ({name: file}) that open shopfronts show -> assets/shops."""
+    from PIL import Image
+
+    pics = arena.get("shops", {})
+    for row in arena.get("alive", []):
+        if row["kind"] == "shop" and row["pic"] not in pics:
+            raise BrawlerSpecError(f"arena.alive: shop picture {row['pic']!r} is not in arena.shops")
+    for name, ref in pics.items():
+        if not Path(ref).is_file():
+            raise BrawlerSpecError(f"arena.shops.{name}: no such picture {ref}")
+        out.mkdir(parents=True, exist_ok=True)
+        Image.open(ref).convert("RGB").resize((1024, 768)).save(out / f"{name}.webp", quality=84)
 
 
 def _check_arena(arena: Any, chapter: bool = False) -> None:
@@ -384,6 +458,8 @@ def _check_arena(arena: Any, chapter: bool = False) -> None:
             raise BrawlerSpecError(f"arena.props[{i}] needs model and at [x, y, z]")
         if "glow" in p and not HEX.match(str(p["glow"])):
             raise BrawlerSpecError(f"arena.props[{i}].glow must be a colour like #ff2bd6 (it lights the model's own colours)")
+        if "tint" in p and not HEX.match(str(p["tint"])):
+            raise BrawlerSpecError(f"arena.props[{i}].tint must be a colour like #d9b48a (paints its walls)")
         if "break" in p:
             _check_break(f"arena.props[{i}].break", p["break"])
 
@@ -393,11 +469,13 @@ BREAK_KEYS = {"hp": (1, 1000), "r": (0.1, 2.0), "h": (0.1, 3.0)}
 
 def _check_break(where: str, b: Any) -> None:
     """A prop the fighters can smash (kits/web/brawler/breakables.js)."""
-    if not isinstance(b, dict) or set(b) - {*BREAK_KEYS, "drop", "color"}:
+    if not isinstance(b, dict) or set(b) - {*BREAK_KEYS, "drop", "color", "boom"}:
         raise BrawlerSpecError(f"{where}: an object of hp, r (metres round), h (metres high), drop (\"bun\") and color")
     for k, (lo, hi) in BREAK_KEYS.items():
         if k in b and not (_num(b[k]) and lo <= b[k] <= hi):
             raise BrawlerSpecError(f"{where}.{k} must be a number from {lo} to {hi}")
+    if "boom" in b:
+        _check_ranges(f"{where}.boom", b["boom"], {"r": (0.5, 5), "damage": (10, 600)})
     if b.get("drop") not in (None, "bun"):
         raise BrawlerSpecError(f"{where}.drop may only be \"bun\" (a bun that heals the hero)")
     if "color" in b and not HEX.match(str(b["color"])):
@@ -532,9 +610,10 @@ def _check_scenes(game: dict[str, Any], scenes: Any, groups: int) -> None:
             where = f"level.scenes.{at}[{i}]"
             if not isinstance(line, dict):
                 raise BrawlerSpecError(f"{where}: an object of who, say and as (the name shown)")
-            extra = sorted(set(line) - {"who", "say", "as", "by"})
+            extra = sorted(set(line) - {"who", "say", "as", "by", *FILM})
             if extra:
-                raise BrawlerSpecError(f"{where}: unknown {', '.join(extra)} (a line has who, say, as and by)")
+                raise BrawlerSpecError(f"{where}: unknown {', '.join(extra)} (a line has who, say, as, by, {', '.join(FILM)})")
+            _check_film(game, where, line)
             if "by" in line:
                 by = line["by"]
                 if not isinstance(by, dict):
@@ -545,12 +624,105 @@ def _check_scenes(game: dict[str, Any], scenes: Any, groups: int) -> None:
                         raise BrawlerSpecError(f"{where}.by.{hero}: not one of the heroes {heroes}")
                     if not isinstance(words, str) or not words.strip():
                         raise BrawlerSpecError(f"{where}.by.{hero}: the words, not empty")
+            silent = line.get("say") == "" and "wait" in line
+            if silent:
+                continue
             if "as" in line and (not isinstance(line["as"], str) or not line["as"].strip()):
                 raise BrawlerSpecError(f"{where}.as: the name shown, not empty")
-            if line.get("who") != "narrator" and line.get("who") not in game["fighters"]:
+            if line.get("who") not in ("narrator", "npc") and line.get("who") not in game["fighters"]:
                 raise BrawlerSpecError(f"{where}.who {line.get('who')!r}: \"narrator\" or a fighter")
             if not isinstance(line.get("say"), str) or not line["say"].strip():
                 raise BrawlerSpecError(f"{where}.say: the words, not empty")
+
+
+FILM = ("shot", "act", "panel", "cue", "wait", "title", "voice_as")  # what makes a line a film's (scenes.js, cinema.js)
+
+
+def _check_film(game: dict[str, Any], where: str, line: dict[str, Any]) -> None:
+    def point(v: Any) -> bool:
+        return isinstance(v, list) and len(v) == 3 and all(map(_num, v))
+
+    shot = line.get("shot")
+    if shot is not None:
+        if not isinstance(shot, dict) or not point(shot.get("from")) or any(k in shot and not point(shot[k]) for k in ("to", "look", "lookTo")):
+            raise BrawlerSpecError(f"{where}.shot: from (and to, look, lookTo) are [x, y, z] metres from whom it is on")
+        on = shot.get("on", "hero")
+        if not (_xy(on) or on == "hero" or on in game["fighters"]):
+            raise BrawlerSpecError(f"{where}.shot.on {on!r}: \"hero\", a fighter or [x, y]")
+    for key in line.get("act", {}):
+        if key != "hero" and key not in game["fighters"]:
+            raise BrawlerSpecError(f"{where}.act.{key}: \"hero\" or a fighter, with the clip to play")
+    if line.get("panel") and line["panel"] not in game.get("panels", {}):
+        raise BrawlerSpecError(f"{where}.panel {line['panel']!r} is not in panels")
+    if "wait" in line and not (_num(line["wait"]) and 0 < line["wait"] <= 20):
+        raise BrawlerSpecError(f"{where}.wait: seconds the beat lasts, 0 to 20")
+
+
+READ_CJK = 0.21  # seconds a character takes to read, for a line with no voice
+AFTER = 0.45  # seconds of quiet after a voice ends
+
+
+def _seconds(path: Path) -> float:
+    run = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)], capture_output=True, text=True, timeout=60)
+    try:
+        return float(run.stdout.strip())
+    except ValueError as exc:
+        raise BrawlerSpecError(f"cannot read the length of {path}: {run.stderr.strip()[-300:]}") from exc
+
+
+def pack_film(game: dict[str, Any], assets: Path) -> dict[str, Any]:
+    """The score, the illustrations and the voices -> assets. Returns what replaces them in the packed game: music and
+    panels as urls, and the level with every scene line's hold (frames) and voice ({url} or {hero: {url}})."""
+    out: dict[str, Any] = {}
+    if game.get("music"):
+        (assets / "music").mkdir(parents=True, exist_ok=True)
+        out["music"] = {}
+        for cue, refs in game["music"].items():
+            out["music"][cue] = []
+            for i, ref in enumerate([refs] if isinstance(refs, str) else refs):
+                src = Path(ref)
+                if not src.is_file():
+                    raise BrawlerSpecError(f"music.{cue}: no such file {ref}")
+                dst = assets / "music" / f"{cue}_{i}{src.suffix.lower()}"
+                shutil.copy2(src, dst)
+                out["music"][cue].append(f"./assets/music/{dst.name}")
+    if game.get("panels"):
+        from PIL import Image
+
+        (assets / "panels").mkdir(parents=True, exist_ok=True)
+        out["panels"] = {}
+        for name, ref in game["panels"].items():
+            if not Path(ref).is_file():
+                raise BrawlerSpecError(f"panels.{name}: no such picture {ref}")
+            Image.open(ref).convert("RGB").save(assets / "panels" / f"{name}.webp", quality=86)
+            out["panels"][name] = f"./assets/panels/{name}.webp"
+    level = game.get("level") or {}
+    if level.get("scenes"):
+        voices = Path(level["voices"]) if level.get("voices") else None
+        if voices:
+            (assets / "voice").mkdir(parents=True, exist_ok=True)
+        scenes = {key: [_film_line(game, key, i, line, voices, assets / "voice") for i, line in enumerate(lines)] for key, lines in level["scenes"].items()}
+        out["level"] = {**{k: v for k, v in level.items() if k != "voices"}, "scenes": scenes}
+    return out
+
+
+def _film_line(game: dict[str, Any], key: str, i: int, line: dict[str, Any], voices: Path | None, out: Path) -> dict[str, Any]:
+    if not any(k in line for k in FILM):
+        return line  # an old plain line: it waits for the button
+    row = {k: v for k, v in line.items() if k not in ("voice_as", "wait")}
+    stem = f"{key.replace(':', '_')}_{i:02d}"
+    took = 0.0
+    for hero in ("", *heroes_of(game)):
+        src = voices / f"{stem}{'_' + hero if hero else ''}.mp3" if voices else None
+        if src is None or not src.is_file():
+            continue
+        shutil.copy2(src, out / src.name)
+        took = max(took, _seconds(src))
+        said = {"url": f"./assets/voice/{src.name}"}
+        row["voice"] = {**row.get("voice", {}), **({hero: said} if hero else said)}
+    text = line.get("say", "")
+    seconds = line.get("wait") or (took + AFTER if took else 1.0 + READ_CJK * len(text))
+    return {**row, "say": text, "hold": round(seconds * 60)}
 
 
 def validate(game: dict[str, Any]) -> None:
@@ -646,7 +818,7 @@ def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]
             _web_glb(src, dst)
             stamp.write_text(want, encoding="utf-8")
         row = {"glb": dst.name, "at": p["at"], "yaw": p.get("yaw", 0), "scale": p.get("scale", 1.0)}
-        props.append({**row, **{k: p[k] for k in ("glow", "glow_power", "cast", "break") if k in p}})
+        props.append({**row, **{k: p[k] for k in ("glow", "glow_power", "cast", "break", "tint") if k in p}})
     static = None
     if still:
         dst, stamp = out / "arena_static.glb", out / ".arena_static.from"
@@ -678,5 +850,6 @@ def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]
     if arena.get("style") == "street":
         return {**packed, "style": "street", "bounds": arena["bounds"], "yard": arena.get("yard", arena["bounds"]),
                 "lights": arena.get("lights", []), "cables": arena.get("cables", []), "steam": arena.get("steam", []),
-                "rain": arena.get("rain", 0), "wet": arena.get("wet", True), "blocks": arena.get("blocks", [])}
+                "rain": arena.get("rain", 0), "wet": arena.get("wet", True), "blocks": arena.get("blocks", []),
+                **{k: arena[k] for k in ("alive", "shafts", "shade", "crowd", "storm") if k in arena}}
     return {**packed, "style": "terrace", "radius": arena["radius"], "cliff": arena.get("cliff", 30)}

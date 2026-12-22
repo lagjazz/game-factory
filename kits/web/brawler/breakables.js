@@ -1,7 +1,7 @@
 // Props that break: a crate, a barrel, a stool in the street, marked in the arena's props with
 // "break": {hp, r, h, drop}. A blow takes hp off; at none it bursts (the view hides it and throws its pieces). A body
 // knocked flying through one smashes it whatever its hp. "drop": "bun" leaves a bun on the ground that heals the hero
-// who walks over it, the street brawler's roast chicken.
+// who walks over it, the street brawler's roast chicken. "boom": {r, damage}: a gas bottle, it goes up (sim.js blast).
 
 const FAST = 4; // m/s: a body moving faster than this smashes what it runs into
 const BUN = { heal: 0.25, reach: 0.7 }; // a share of full health; how near the hero must come
@@ -12,8 +12,8 @@ const OVER = 0.4; // a punch at chest height still smashes the top of a waist-hi
 export function breakablesOf(arena) {
   return (arena?.props ?? []).flatMap((p, prop) => {
     if (!p.break) return [];
-    const { hp = 30, r = 0.5, h = 1, drop = null } = p.break;
-    return [{ prop, x: p.at[0], y: p.at[1], r, h, hp, max: hp, drop, broken: false }];
+    const { hp = 30, r = 0.5, h = 1, drop = null, boom = null } = p.break;
+    return [{ prop, x: p.at[0], y: p.at[1], r, h, hp, max: hp, drop, boom, broken: false }];
   });
 }
 

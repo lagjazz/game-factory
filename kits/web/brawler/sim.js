@@ -11,7 +11,7 @@ import {
 import { decide, started } from "./ai.js";
 import { chapterFlow, enterSection } from "./chapter.js";
 import { walkOf } from "./level.js";
-import { beginScene, sceneStep } from "./scenes.js";
+import { beginScene, sceneStep, holdActs } from "./scenes.js";
 import { BUMP, WALL, flying, splat, struckBy } from "./bump.js";
 import { breakablesOf, bumpInto, damage, dropOf, eat, pushOut, struck, underFoot } from "./breakables.js";
 import { SIGN, covers, falls, hazardFor, phaseOf, soak, tick } from "./umbrella.js";
@@ -323,6 +323,7 @@ export class BrawlSim {
       // a cutscene: everyone stands and breathes, nobody acts (scenes.js)
       sceneStep(this, controls, !!this.opts.autoplay);
       for (const f of this.fighters) if (f.hitstop <= 0) this.update(f, {});
+      holdActs(this);
       this.separate();
       return;
     }
@@ -696,8 +697,24 @@ export class BrawlSim {
   breakProp(b, amount, at, dir, tier = "heavy") {
     const broke = damage(b, amount);
     this.events.push({ type: broke ? "smash" : "prop_hit", b, at, dir, tier, frame: this.frame });
+    if (broke && b.boom) this.blast(b, dir);
     const item = broke ? dropOf(b) : null;
     if (item) this.items.push(item);
+  }
+
+  /** A gas bottle goes up: everyone near is thrown off his feet, foes and hero alike, and what stands near breaks. */
+  blast(b, dir) {
+    this.events.push({ type: "blast", at: [b.x, b.y, 0.5], r: b.boom.r, frame: this.frame });
+    for (const o of this.fighters) {
+      const d = Math.hypot(o.x - b.x, o.y - b.y);
+      if (d > b.boom.r || o.state === "ko" || o.invuln > 0) continue;
+      const by = o.team === "enemy" ? this.player : this.fighters.find((f) => f.team === "enemy" && f.state !== "ko") ?? o;
+      const move = { ...BUMP, damage: Math.round(b.boom.damage * (o === this.player ? 0.5 : 1)), tier: "crit_finisher", on_hit: "launch", guard: "unblockable" };
+      this.hit(by, o, move, [o.x, o.y, o.z + 1], 0, true);
+      const a = d > 0.05 ? Math.atan2(o.y - b.y, o.x - b.x) : dir;
+      Object.assign(o, { vx: Math.cos(a) * 4.2, vy: Math.sin(a) * 2.6 });
+    }
+    for (const c of struck(this.props, [b.x, b.y, 0.4], b.boom.r * 0.7)) if (c !== b) this.breakProp(c, c.hp, [c.x, c.y, 0.5], Math.atan2(c.y - b.y, c.x - b.x));
   }
 
   /** A flying body slammed into the edge of the ground: it bounces back off it, hurt and stopped hard. */

@@ -670,3 +670,98 @@ def test_a_scene_line_may_have_words_for_another_hero():
 def test_scene_by_is_checked(by, words):
     with pytest.raises(wb.BrawlerSpecError, match=words):
         wb.validate(_two_hero_scenes({"who": "thug", "say": "x", "by": by}))
+
+
+# ---- a street that lives, and scenes shot like a film --------------------------------------------------------------
+
+def _living(**arena) -> dict:
+    g = _street()
+    g["arena"].update(arena)
+    return g
+
+
+def test_a_street_may_live():
+    wb.validate(_living(
+        lighting="sunset", wet="puddles", shafts=[[4, 0, 2, 1]], shade=[[0, -12, 8, 6, -8, 12]],
+        alive=[{"kind": "sign", "at": [1, 5, 4], "text": "凉茶", "size": [0.8, 1.6]}, {"kind": "pigeons", "at": [3, 0], "n": 6},
+               {"kind": "washing", "at": [0, 5, 6], "to": [4, 5, 6]}],
+        crowd=[{"who": "granny01", "at": [2, 4], "do": "talk"}, {"who": "man_33", "at": [2, 4], "do": "walk", "path": [[2, 4], [8, 4]]}]))
+
+
+@pytest.mark.parametrize("arena, words", [
+    ({"alive": [{"kind": "dragon", "at": [0, 0]}]}, "kind must be one of"),
+    ({"alive": [{"kind": "sign", "at": [0, 0, 3], "size": [1, 1]}]}, "needs text"),
+    ({"alive": [{"kind": "washing", "at": [0, 0, 3], "to": "there"}]}, "to is a point"),
+    ({"crowd": [{"who": "granny01"}]}, "needs who"),
+    ({"crowd": [{"who": "granny01", "at": [0, 0], "do": "fly"}]}, "do must be one of"),
+    ({"crowd": [{"who": "granny01", "at": [0, 0], "do": "walk"}]}, "needs path"),
+    ({"shafts": [[1, 2]]}, "shafts"),
+    ({"wet": "soaked"}, "puddles"),
+])
+def test_what_lives_in_a_street_is_checked(arena, words):
+    with pytest.raises(wb.BrawlerSpecError, match=words):
+        wb.validate(_living(**arena))
+
+
+def test_the_crowd_is_packed_with_the_motions_of_its_kinds(tmp_path, monkeypatch):
+    lib = tmp_path / "lib"
+    lib.mkdir()
+
+    def source(ref, project):
+        f = lib / ref.rsplit("/", 1)[-1]
+        f.write_bytes(b"glb")
+        return f
+
+    monkeypatch.setattr(wb, "_source", source)
+    out = tmp_path / "crowd"
+    out.mkdir()
+    (out / "old.glb").write_bytes(b"x")
+    assert wb.pack_crowd({"crowd": [{"who": "granny01"}, {"who": "child01_m"}, {"who": "granny01"}]}, tmp_path, out) == 2
+    assert sorted(f.name for f in out.iterdir()) == ["child01_m.glb", "clips_boy.glb", "clips_girl.glb", "granny01.glb"]
+
+
+def test_a_gas_bottle_is_checked():
+    g = _living()
+    g["arena"]["props"] = [{"model": "lib:props/x.glb", "at": [0, 0, 0], "tint": "#d9b48a", "break": {"hp": 20, "boom": {"r": 2.5, "damage": 150}}}]
+    wb.validate(g)
+    g["arena"]["props"][0]["break"]["boom"]["r"] = 50
+    with pytest.raises(wb.BrawlerSpecError, match="boom.r"):
+        wb.validate(g)
+
+
+def _film(line: dict) -> dict:
+    g = _scened({"start": [line]})
+    g["panels"] = {"rain": "rain.png"}
+    return g
+
+
+def test_a_scene_may_be_shot_like_a_film():
+    wb.validate(_film({"who": "npc", "as": "四婆", "say": "趁热。", "shot": {"on": "hero", "from": [1, -2, 1.5], "to": [0, -2, 1.5], "look": [0, 0, 1.4]},
+                       "act": {"hero": "act_stand"}, "panel": "rain", "cue": "rain"}))
+    wb.validate(_film({"who": "narrator", "say": "", "wait": 2.5, "panel": ""}))
+
+
+@pytest.mark.parametrize("line, words", [
+    ({"who": "narrator", "say": ""}, "say"),  # no words and no length
+    ({"who": "narrator", "say": "x", "wait": 90}, "wait"),
+    ({"who": "narrator", "say": "x", "panel": "snow"}, "not in panels"),
+    ({"who": "narrator", "say": "x", "shot": {"from": [1, 2]}}, "shot"),
+    ({"who": "narrator", "say": "x", "shot": {"from": [1, 2, 3], "on": "nobody"}}, "shot.on"),
+    ({"who": "narrator", "say": "x", "act": {"nobody": "wave"}}, "act.nobody"),
+])
+def test_a_film_line_is_checked(line, words):
+    with pytest.raises(wb.BrawlerSpecError, match=words):
+        wb.validate(_film(line))
+
+
+def test_a_line_stays_as_long_as_its_voice_or_its_reading(tmp_path, monkeypatch):
+    voices = tmp_path / "voice"
+    voices.mkdir()
+    (voices / "start_00.mp3").write_bytes(b"x")
+    monkeypatch.setattr(wb, "_seconds", lambda path: 3.0)
+    g = _scened({"start": [{"who": "narrator", "say": "那年，雨下得很大。", "voice_as": "tie"}, {"who": "narrator", "say": "一二三四", "cue": "rain"}, {"who": "narrator", "say": "old"}]})
+    g["level"]["voices"] = str(voices)
+    lines = wb.pack_film(g, tmp_path / "assets")["level"]["scenes"]["start"]
+    assert lines[0]["voice"]["url"] == "./assets/voice/start_00.mp3" and lines[0]["hold"] == round((3.0 + wb.AFTER) * 60)
+    assert "voice" not in lines[1] and lines[1]["hold"] == round((1.0 + 4 * wb.READ_CJK) * 60)
+    assert "hold" not in lines[2]  # a plain line waits for the button

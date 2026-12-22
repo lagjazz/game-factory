@@ -86,8 +86,14 @@ export class Hud {
       Motions are relative to where you face your target: → is toward it. ↓↘→ means sweep the stick from your side round to the foe.
       Point the stick at the foe you want: attacks go where the stick points, not at the nearest foe.
       Guard: hold L / RB (or hold away from the foe); crouch-guard for low blows. A foe about to rush flashes a red lane and shouts first.</p>
+      ${this.game.music ? `<p class="tune"><button type="button" data-tune>♪ 换一首 · another take</button> <span data-tunename>T / pad X</span></p>` : ""}
       <p class="go">M, R3, Esc or click to close</p></div>`;
     this.q("[data-moves]").onclick = () => this.toggleMoves(false);
+    const tune = this.q("[data-tune]");
+    if (tune) tune.onclick = (e) => {
+      e.stopPropagation(); // the list closes on a click; this one only changes the tune
+      this.changeTune();
+    };
   }
 
   /** A cutscene's line at the bottom between black bars (scenes.js), or none: who speaks, what, how to go on. */
@@ -100,7 +106,10 @@ export class Hud {
       this.root.append(el);
     }
     el.classList.toggle("on", !!e);
-    if (!e) return;
+    if (!e) return this.panel("");
+    if (e.line?.panel !== undefined) this.panel(e.line.panel);
+    if (e.line?.title) this.chapterCard(e.line.title);
+    el.classList.toggle("wordless", !e.say);
     el.classList.toggle("narrator", e.who === "narrator");
     el.querySelector("b").textContent = e.who === "narrator" ? "" : e.name;
     const text = el.querySelector("p");
@@ -108,6 +117,46 @@ export class Hud {
     text.classList.remove("in");
     void text.offsetWidth;
     text.classList.add("in");
+  }
+
+  /** An illustration over the whole picture, slowly pushed in on (a scene's "panel"); "" lets the street back in. */
+  panel(name) {
+    const url = name ? this.game.panels?.[name] : null;
+    this.pics ??= [];
+    if (this.panelNow === (url ?? "")) return;
+    this.panelNow = url ?? "";
+    for (const old of this.pics) (old.classList.remove("on"), setTimeout(() => old.remove(), 1400));
+    this.pics = [];
+    if (!url) return;
+    const el = document.createElement("div");
+    el.className = "bw-panel";
+    el.innerHTML = `<i style="background-image:url('${url}')"></i>`;
+    this.root.prepend(el);
+    void el.offsetWidth;
+    el.classList.add("on");
+    this.pics.push(el);
+  }
+
+  /** The chapter's name over a scene, in brush letters. */
+  chapterCard(text) {
+    const [big, small] = text.split("|");
+    const el = document.createElement("div");
+    el.className = "bw-chapter";
+    el.innerHTML = `<b>${esc(big)}</b><span>${esc(small ?? "")}</span>`;
+    this.root.append(el);
+    setTimeout(() => el.remove(), 4200);
+  }
+
+  /** A special's or a super's Chinese name, thrown on the picture in one brush stroke beside the hero. */
+  brush(move, at, big) {
+    const name = /[\u3400-\u9fff]+/.exec(move.name ?? "")?.[0];
+    if (!name || !at) return;
+    const el = document.createElement("div");
+    el.className = `bw-brush${big ? " big" : ""}`;
+    el.textContent = name;
+    if (!big) Object.assign(el.style, { left: `${at.x}px`, top: `${at.y}px` });
+    this.root.append(el);
+    setTimeout(() => el.remove(), big ? 1500 : 850);
   }
 
   /** The demo's caption: which move, how it is done, how slow. */
@@ -127,6 +176,13 @@ export class Hud {
     el.innerHTML = `<b>${esc(title)}</b><code>${esc(how ?? "")}</code>
       <span>×${speed} speed · pad: LB / RB slower / faster · → next · ← back · Ⓐ again · Menu pause</span>
       <span>keys: [ ] speed · N next · B back · R again · P pause</span>`;
+  }
+
+  /** Another take of the music now playing (main.js gives onMusic). */
+  changeTune() {
+    const t = this.onMusic?.();
+    const at = this.q("[data-tunename]");
+    if (t && at) at.textContent = `${{ title: "片头", street: "街头", fight: "群战", boss: "Boss", finale: "还伞" }[t.cue] ?? t.cue}：第 ${t.take} / ${t.of} 版`;
   }
 
   toggleMoves(show) {
@@ -163,7 +219,9 @@ export class Hud {
     if (e.type === "dizzy") this.toast("DIZZY", view.toScreen(e.f.x, e.f.y, 2.3));
     if (e.type === "ex" && e.f === p) this.toast("EX", view.toScreen(e.f.x, e.f.y, 2.3));
     if (e.type === "rush" && e.f === p) this.toast("RUSH", view.toScreen(e.f.x, e.f.y, 2.3));
+    if (e.type === "startup" && e.f === p && e.move.kind === "special") this.brush(e.move, view.toScreen(p.x, p.y, 2.5), false);
     if (e.type === "super") {
+      this.brush(e.move, { x: 0, y: 0 }, true);
       const s = this.q("[data-super]");
       const [en, cn] = String(e.move.name ?? e.key).split(/\s+(?=[\u3400-\u9fff])/);
       this.q("[data-sname]").textContent = en;

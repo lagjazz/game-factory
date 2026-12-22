@@ -177,6 +177,22 @@
         0.7
       ],
       "limb": "lfoot"
+    },
+    "act_stand": {
+      "fbx": "lib:anims/mixamo_act/stand.fbx",
+      "loop": true
+    },
+    "act_look": {
+      "fbx": "lib:anims/mixamo_act/look_around.fbx",
+      "loop": true
+    },
+    "act_sad": {
+      "fbx": "lib:anims/mixamo_act/sad.fbx",
+      "loop": true
+    },
+    "act_angry": {
+      "fbx": "lib:anims/mixamo_act/angry.fbx",
+      "loop": true
     }
   }
 }

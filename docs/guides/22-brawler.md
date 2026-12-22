@@ -130,6 +130,27 @@ gf web-serve $P                # 4. 自己玩
 - **可打坏的道具** `arena.props[i].break`：`{"hp": 25, "r": 0.45, "h": 0.6, "drop": "bun", "color": "#6b4a2b"}`。`hp` 打掉多少才碎，`r` 多粗、`h` 多高（米），`color` 碎块的颜色，`drop: "bun"` 碎了掉一个包子，主角走上去回四分之一血（满血时不吃）。拳脚碰到它就扣血（拳头比它高出 0.4 米以内都算，胸口高的拳能打碎齐腰的箱子），出拳的人顿 3 帧；被打飞、击倒、硬直中速度超过 4 米/秒的人撞上去，不管剩多少血直接撞碎。没碎的道具挡路，人会被推开。代码在 `brawler/breakables.js`（模拟）和 `brawler/debris.js`（碎块、包子）；画面上被打的道具晃一下，碎时模型隐藏、飞出二十多块碎片，镜头抖一下。声音 `prop_knock`、`prop_smash`（`fight_sfx.wood_takes` 从 Sonniss 的木头撞击和木块散落录音切素材，`fight_sfx.smashes` 叠成：木头闷响、碎块落地、底下一个低频，和出拳声一样压在 4 kHz 以下）。带 `break` 的道具不会被烘进静态模型。九龙序章的布局脚本给街上和街边的木箱、纸箱、塑料凳都加了 `break`，每段街上还放了几堆木箱（`PILES`），有五堆藏着包子。
 - **过场对白** `level.scenes`（`brawler/scenes.js`）：`{"start": [...], "meet:N": [...], "after:N": [...]}`，每句 `{"who": "narrator" 或 fighters 里的键, "say": "话", "as": "显示的名字（可省）", "by": {"主角键": "换这个主角时说的话"}}`。主角的台词（`who` 是任何一个 heroes 里的键）由当前主角说，名字用他的 `call`。`start` 开场，`meet:N` 第 N 组敌人出来前，`after:N` 第 N 组打完后；每个只放一次。放的时候画面上下加黑边、镜头推近说话的人，人都站着不动；A 键或任何攻击键下一句（每句至少停 0.3 秒，防止连按跳过），View / Tab 整段跳过。电脑玩（`?bot=1`）自动按字数读完。九龙序章的对白在布局脚本 `SCENES` 里。
 
+## 活的街（`arena.alive`、`crowd`、`shafts`，2026-12-21）
+
+例子：`tools/sealbreaker_street.py`（生成 `projects/sealbreaker`）。全部只是画面，不挡人。
+
+- **光**：`"lighting": "sunset"` 傍晚斜阳，暖光冷影，带电影调色（`grade.js`）。`shade`：`[x0, y0, z0, x1, y1, z1]` 画面外的屋顶，只投影子，街上就有一块明一块暗；`shafts`：`[x, y, 宽, 强度]` 光柱的落点。`"wet": "puddles"`：石板路加水洼。道具写 `"tint": "#e8c48a"` 给墙面上色，一栋楼一个颜色。
+- **群众 `crowd`**（`crowdplan.js` 行为，`crowd.js` 画面）：`{who, at, yaw, do: talk | stand | watch | walk, path, back}`。`who` 是 `lib:chars/crowd_*.glb`（34 个市民）。打架时 17 米内的人转头看，重击、KO、超必杀会叫好；人打到跟前 2.3 米就往后躲到 `back`，打完回来。最近的 26 个才画。
+- **`alive`**（`alive.js`）：`sign`（中文招牌，`text` 直接写字）、`washing`、`lanterns`、`pigeons`（走近惊飞）、`cat`（招财猫）、`fan`、`wok`（炒锅火苗）、`crackers`（附近有人挨打就炸）、`shop`（开着的铺面里的内景图，图在 `arena.shops`）。重击有风（`gust`）：招牌、灯笼、晾衣会荡，地上的纸会飞。
+- **煤气罐**：`break` 里写 `"boom": {"r": 2.7, "damage": 170}`，打爆会炸飞周围所有人（主角只吃一半伤害）。
+- 动作文件里的坑：路人动作的根骨骼是米，模型是厘米，`crowd.js` 乘了 100；不乘人会陷进地里。
+
+## 过场像电影（`cinema.js`）
+
+`level.scenes` 的一句可以带：`shot: {on, from, to, look, lookTo, fov, sec}`（镜头相对某人的位置，x 东、y 北、z 上，米）、`act: {hero 或角色: 动作}`、`panel`（全屏插画，图在 `panels`；`""` 收起）、`cue`（`rain` / `clear` / `memory` / `now` / `music:名字`）、`title`（`大字|小字`）、`wait`（没台词的停顿，秒）。`who: "npc"` 是路人或已经倒下的敌人。带这些的句子会自己往下走：有配音就等配音说完，没有就按字数。
+
+- 剧本：`tools/sealbreaker_story.py`。配音：`python tools/sealbreaker_voices.py 目录`（本机 Qwen3-TTS，绕开 ComfyUI 插件：插件崩了会不声不响给一秒静音）。太短、太长、没声音的自动重录。`level.voices` 指向这个目录，文件名 `场景_序号[_主角].mp3`。
+- **配乐**：`music: {title, street, fight, boss, finale: [文件...]}`，跟着战况切换，每个场合可以有几个版本；暂停菜单里按 X 或 T 换一首，选择会记住。
+
+## 残影、弧光、地裂
+
+`ghosts.js`（必杀、超杀、冲刺、主角重击留残影）、`vfx.js` 的弧光改成毛笔笔触（预乘透明，白天也看得见）、`scars.js`（重击地裂）、必杀名用毛笔字写在画面上（`hud.js` brush）。
+
 ## 规则（`kits/web/brawler/`）
 
 | 文件 | 作用 |
@@ -284,6 +305,10 @@ blender -b -P tools/anim/iclone_to_mixamo.py -- /mnt/ai/game-factory-data/cache/
 - 单个文件坏了只记 `ICLONE FAIL`，不会中断整批；有失败时退出码为 1。
 
 名字和判断逻辑在 `factory/workers/iclone.py`。转出来的文件和别的 Mixamo 动作一样，写进角色 spec 的 `fbx` 就行（素材不进仓库，用绝对路径）。
+
+### 手 K 的华丽动作（2026-12-21 起主角用这些）
+
+`lib:anims/ue_rpg_fighter`、`lib:anims/ue_stylish_fighter`：手 K 动作，弓步、侧踹、升拳都拉满，比动捕舒展得多。金和燕翎的主要招式都换成了它们。七种黑帮敌人的招式在 `tools/sealbreaker_chars.py`。连打认成一长段时写 `"blows": 7`，拆成 7 下。
 
 ### 动作包里没有的招：用 Kimodo 生成
 

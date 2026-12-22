@@ -16,6 +16,12 @@ import { groundOf } from "./level.js";
 import { chunkKey } from "./lamps.js";
 import { makeBuns, makeDebris } from "./debris.js";
 import { makeIronbrella } from "./ironbrella.js";
+import { makeAlive } from "./alive.js";
+import { makeCrowd } from "./crowd.js";
+import { makeGhosts } from "./ghosts.js";
+import { makeScars } from "./scars.js";
+import { Grade } from "./grade.js";
+import { anchorOf, frameOf } from "./cinema.js";
 
 const CHUNK = 56; // metres a side of a chapter's prop squares, counted from the ground's south-west corner
 
@@ -24,6 +30,8 @@ const DIR = "./assets/arena/";
 const LOOK = {
   golden: { sun: 0xffc48a, power: 5.0, sky: 0.7, fog: 0xe0b48c, dense: 0.0085, exposure: 1.0, from: 230, up: 22 },
   noon: { sun: 0xfff2e0, power: 4.2, sky: 0.8, fog: 0xbfd0de, dense: 0.006, exposure: 0.95, from: 215, up: 52 },
+  // late afternoon in a narrow street: the sun low along it from the west, warm on what it touches, blue in the shade
+  sunset: { sun: 0xffb066, power: 6.4, sky: 0.78, fog: 0xdcae84, dense: 0.0105, exposure: 1.16, from: 203, up: 31, grade: 1, warm: 0xffc987, bloom: [1.0, 0.86] },
   overcast: { sun: 0xdfe6f0, power: 1.4, sky: 1.15, fog: 0x9aa4ae, dense: 0.012, exposure: 1.0, from: 200, up: 50 },
   moonlit: { sun: 0x9db8ff, power: 2.4, sky: 1.0, fog: 0x1a2436, dense: 0.02, exposure: 1.3, from: 205, up: 40 },
   // a rainy night in a walled yard: a faint cold moon from high up; the signs and lamps do the lighting
@@ -268,12 +276,14 @@ async function propsOf(arena, scene, look, breaks = new Map()) {
       // leaves, needles and grass cards whose export lost their cut-out flag: their colour map still has the holes
       if (mat.alphaTest > 0 || mat.transparent || cutOut(mat.map)) Object.assign(mat, { alphaTest: 0.42, transparent: false, side: THREE.DoubleSide });
       const mesh = new THREE.InstancedMesh(o.geometry, mat, rows.length);
+      const paint = rows.some((p) => p.tint) && !/glass|interior/i.test(mat.name); // a house front painted its own colour
       const m = new THREE.Matrix4();
       rows.forEach((p, i) => {
         const at = new THREE.Matrix4().compose(v3(p.at[0], p.at[1], p.at[2] ?? 0),
           new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(p.yaw ?? 0)),
           new THREE.Vector3().setScalar(p.scale ?? 1));
         mesh.setMatrixAt(i, m.copy(at).multiply(o.matrixWorld));
+        if (paint) mesh.setColorAt(i, new THREE.Color(p.tint ?? "#ffffff"));
         // a prop that breaks: every part of it, to shake and to hide (breakables.js)
         if (p.break) {
           const k = index.get(p);
@@ -391,14 +401,15 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   sun.position.set(Math.cos(a) * Math.cos(e) * 60, Math.sin(e) * 60, -Math.sin(a) * Math.cos(e) * 60);
   scene.add(sun, sun.target);
   // a cool fill from the opposite side, so the shadow side of a face is not black
-  const fill = new THREE.DirectionalLight(0x9fb8ff, street ? 0.15 : 0.5);
+  const fill = new THREE.DirectionalLight(look.grade ? 0xffe2c4 : 0x9fb8ff, look.grade ? 0.55 : street ? 0.15 : 0.5); // a street by day: light thrown back by the sunny side
   fill.position.set(-sun.position.x, 25, -sun.position.z);
   scene.add(fill);
 
+  const weather = { rain: 0, want: 0 }; // a scene may bring rain (cue "rain")
   let clouds = () => {};
   if (street) {
     say("Street");
-    clouds = buildStreet(arena, scene, renderer, stoneMaterial, { mobile, reduced });
+    clouds = buildStreet(arena, scene, renderer, stoneMaterial, { mobile, reduced, weather });
   } else {
     say("Stone terrace");
     scene.add(floorOf(arena, renderer), pillarOf(arena, renderer));
@@ -424,6 +435,15 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   const hitfx = await makeHitFx(scene, camera, game.hitfx ?? {});
   const vfx = makeVfx(scene, camera, reduced, hitfx);
 
+  const ghosts = makeGhosts(scene);
+  const scars = makeScars(scene);
+  const lightWay = sun.position.clone().normalize().negate();
+  const alive = arena.alive || arena.shafts ? makeAlive(scene, arena.alive ?? [], { dir: lightWay, warm: look.warm ?? 0xfff0d8, beams: arena.shafts ?? [], roofs: arena.shade ?? [],
+    fire: (at, k, dt) => vfx.fire(at, k, dt), pop: (at) => vfx.pop(at), height: () => renderer.domElement.height }) : null;
+  say("People");
+  const crowd = await makeCrowd(scene, arena.crowd, { mobile });
+  const grade = new Grade(look.grade ?? 0);
+
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
   if (!mobile) {
@@ -433,7 +453,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   }
   const [bloom, threshold] = look.bloom ?? [0.85, 0.95];
   composer.addPass(new EffectPass(camera, new BloomEffect({ intensity: bloom, luminanceThreshold: threshold, luminanceSmoothing: 0.25, mipmapBlur: true }),
-    new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new HueSaturationEffect({ saturation: 0.08 }),
+    new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), grade, new HueSaturationEffect({ saturation: 0.1 }),
     new VignetteEffect({ darkness: 0.5, offset: 0.28 }), new SMAAEffect()));
 
   function resize() {
@@ -461,10 +481,56 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   let time = 0;
   let close = null; // {f, until}: the camera leans in on a super or a finishing blow
   let current = sim;
+  let shot = null; // {shot, at, t}: a cutscene's camera (cinema.js)
+  let hush = 0; // a super's hush: the world drains of colour
+  let faded = 0;
+  const trail = new Map(); // fighter id -> seconds to its next afterimage
   const squash = new Map(); // fighter id -> {t, amount}
 
+  let cut = false; // back from a film shot: the play camera takes its place at once
   const view = {
     renderer,
+    alive,
+    crowd,
+    /** What a blow does to the street round it: wind for what hangs, cracks, a shout from the crowd, afterimages. */
+    stir(ev, s) {
+      const big = { light: 0.12, medium: 0.35, heavy: 0.7, crit_finisher: 1.2 };
+      if (ev.type === "hit") {
+        const k = (big[ev.tier] ?? 0.2) * (ev.ko ? 1.3 : 1);
+        alive?.gust(ev.at, ev.dir ?? 0, k);
+        if (ev.att === s.player && (k >= 0.7 || ev.ko || ev.combo >= 5)) crowd?.cheer(Math.min(1, k * 0.7));
+        if (ev.tier === "crit_finisher" || (ev.tier === "heavy" && ev.att === s.player && ev.o.z < 0.6 && Math.random() < 0.5)) {
+          scars.crack([ev.o.x, ev.o.y], ev.tier === "crit_finisher" ? 1.9 : 0.95, ev.tier === "crit_finisher" ? [3.2, 1.8, 0.6] : [1.2, 0.7, 0.3]);
+          debris.burst([ev.o.x, ev.o.y, 0.2], ev.dir ?? 0, 0x8d8376, ev.tier === "crit_finisher" ? 18 : 7, 0.7);
+        }
+      }
+      if (ev.type === "land" && ev.heavy) alive?.gust([ev.f.x, ev.f.y, 0], 0, 0.5);
+      if (ev.type === "blast") {
+        alive?.gust(ev.at, 0, 1.6);
+        scars.crack(ev.at, 2.4, [4, 1.6, 0.4]);
+        debris.burst(ev.at, 0, 0x6b6258, 30, 1.3);
+        debris.burst(ev.at, Math.PI, 0xc0392b, 20, 1.2);
+        crowd?.cheer(1);
+        if (!reduced) trauma = 1;
+      }
+      if (ev.type === "super") {
+        hush = 1;
+        alive?.gust([ev.f.x, ev.f.y, 0], ev.f.yaw, 1);
+        crowd?.cheer(1);
+      }
+      if (ev.type === "ko") crowd?.cheer(ev.last ? 1 : 0.7);
+    },
+    /** The afterimages of whoever moves faster than the eye: a special, a super, a dash. */
+    shadowOf(f, b, dt) {
+      if (reduced || mobile) return;
+      const fast = f.state === "dash" || (f.state === "attack" && (f.move?.kind === "special" || f.move?.kind === "super" || f.move?.kind === "follow")) || (f.state === "attack" && f.move?.tier === "heavy" && f.team === "player");
+      if (!fast || f.hitstop > 0) return void trail.delete(f.id);
+      const left = (trail.get(f.id) ?? 0) - dt;
+      if (left > 0) return void trail.set(f.id, left);
+      const strong = f.move?.kind === "super" || f.move?.kind === "follow";
+      ghosts.leave(b.group, vfx.colorOf(f).map((c) => c * 0.42), strong ? 0.42 : 0.24, strong ? 1.1 : f.move?.kind === "special" ? 0.85 : 0.5);
+      trail.set(f.id, 0.045);
+    },
     scene,
     camera,
     /** the camera's framing ({pitch, distance, lift}): a probe may lower it to see the fighters side-on */
@@ -491,6 +557,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     },
     event(ev, s) {
       vfx.event(ev, s);
+      this.stir(ev, s);
       if (ev.type === "prop_hit") {
         shaking.set(ev.b.prop, 0.3);
         debris.burst(ev.at, ev.dir ?? 0, breaks.get(ev.b.prop)?.color, 3, 0.6);
@@ -521,8 +588,18 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       }
       if (ev.type === "super") close = { f: ev.f, until: time + 0.75, d: 6.5 };
       // a cutscene: the camera leans in on whoever speaks, and stays out for the narrator
-      if (ev.type === "line") close = ev.f ? { f: ev.f, until: Infinity, d: 6.2 } : null;
-      if (ev.type === "scene_end") close = null;
+      if (ev.type === "line") {
+        const l = ev.line ?? {};
+        if (l.shot) ((shot = { shot: l.shot, at: anchorOf(l.shot.on, s), t: 0 }), (close = null));
+        else if (!shot) close = ev.f ? { f: ev.f, until: Infinity, d: 6.2 } : null;
+        for (const cue of [l.cue].flat()) {
+          if (cue === "rain") weather.want = 1;
+          if (cue === "clear") weather.want = 0;
+          if (cue === "memory") faded = 1;
+          if (cue === "now") faded = 0;
+        }
+      }
+      if (ev.type === "scene_end") ((close = null), (faded = 0), shot && ((shot = null), (cut = true)));
       if (ev.type === "hazard_warn") brella.warn(ev);
       if (ev.type === "hazard_fall") {
         brella.land(ev);
@@ -542,7 +619,10 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       shaking.clear();
       debris.reset();
       brella.reset();
-      for (const b of bodies.values()) b.remove();
+      scars.reset();
+      shot = null;
+      weather.want = 0;
+      for (const b of bodies.values()) (ghosts.drop(b.group), b.remove());
       bodies = new Map();
       vfx.reset();
       current = s;
@@ -575,6 +655,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         const [fx, fy, fz] = drawnAt(f, tween); // between the last two sim steps: no 60 Hz judder at 180 Hz
         b.group.position.set(fx + (Math.random() - 0.5) * shiver, fz, -fy + (Math.random() - 0.5) * shiver);
         b.draw(dt);
+        this.shadowOf(f, b, dt);
         b.base ??= b.group.scale.x;
         const sq = squash.get(f.id);
         if (sq) {
@@ -587,15 +668,38 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       }
       for (const [id, b] of bodies) {
         if (s.fighters.some((f) => f.id === id)) continue;
+        ghosts.drop(b.group);
         b.remove();
         bodies.delete(id);
       }
       brella.draw(dt, s, bodies, s.frame);
       vfx.update(dt, s);
+      ghosts.update(dt);
+      scars.update(dt);
+      alive?.update(dt, time, focus, s);
+      crowd?.draw(dt, focus, s);
+      weather.rain += (weather.want - weather.rain) * Math.min(1, dt * 0.8);
+      sun.intensity = look.power * (1 - 0.82 * weather.rain);
+      scene.environmentIntensity = look.sky * (1 - 0.25 * weather.rain);
+      hush = Math.max(0, hush - dt * 1.25);
+      grade.set("uHush", Math.min(1, hush * 1.6));
+      grade.set("uFaded", faded * 0.85);
       clouds(time, focus);
       this.aim(dt, s, tween);
+      if (shot) this.film(dt);
       renderer.info.reset();
       composer.render(dt);
+    },
+    /** A cutscene's own camera, in place of the play one. */
+    film(dt) {
+      shot.t += dt;
+      const { eye, look: to, fov } = frameOf(shot.shot, shot.at, shot.t);
+      camera.position.copy(v3(...eye));
+      camera.lookAt(v3(...to));
+      focus.set(to[0], cam.lift, -to[1]);
+      sun.target.position.copy(focus).setY(0);
+      sun.position.set(focus.x + Math.cos(a) * Math.cos(e) * 60, Math.sin(e) * 60, focus.z - Math.sin(a) * Math.cos(e) * 60);
+      if (Math.abs(camera.fov - fov) > 1e-3) ((camera.fov = fov), camera.updateProjectionMatrix());
     },
     /** Frame the player and the foes near them; lean in for a super; shake and punch with the blows. */
     aim(dt, s, tween = 1) {
@@ -629,7 +733,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         cy = py * 0.6 + my * 0.4;
         spread = Math.max(...near.map((f) => Math.hypot(f.x - p.x, f.y - p.y)));
       }
-      let wantD = cam.distance + Math.max(0, spread - 3) * 0.7;
+      let wantD = cam.distance + Math.min(2.6, Math.max(0, spread - 3.4) * 0.5); // bodies stay big on screen
       let wantPitch = THREE.MathUtils.degToRad(cam.pitch);
       if (close && time < close.until) {
         cx = close.f.x;
@@ -637,7 +741,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         wantD = close.d;
         wantPitch = THREE.MathUtils.degToRad(34);
       } else close = null;
-      const k = 1 - Math.exp(-dt * (close ? 7 : 3.2));
+      const k = cut ? 1 : 1 - Math.exp(-dt * (close ? 7 : 3.2));
+      cut = false;
       focus.lerp(v3(cx, cy, cam.lift), k);
       distance += (wantD - distance) * k;
       pitch += (wantPitch - pitch) * k;
@@ -680,6 +785,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       const stand = () => {
         const extra = Object.values(chars).map((c) =>
           makeBody(files[c.name], { def: {}, height: c.height, char: c, clip: "idle", t: 0, yaw: 0, onGround: true }, scene));
+        for (const b of extra) ghosts.stand(b.group);
+        const uncrowd = crowd?.stand() ?? (() => {});
         const unstand = vfx.stand();
         const undo = [];
         scene.traverse((o) => {
@@ -689,7 +796,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         });
         return () => {
           for (const u of undo) u();
-          for (const b of extra) b.remove();
+          for (const b of extra) (ghosts.drop(b.group), b.remove());
+          uncrowd();
           unstand();
         };
       };

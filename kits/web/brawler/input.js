@@ -62,8 +62,10 @@ export function listen({ onPause = () => {}, onMoves = () => {}, onPick = () => 
      * pad's edges and drop any punches or kicks pressed in the meantime. */
     poll() {
       pad();
+      const taken = pressed; // the pause screen's own use: LP (pad X) or T changes the tune
       pressed = new Set();
       once = {};
+      return taken;
     },
     /** The controls for the next step: presses since the last read are used up, held keys stay. */
     read() {

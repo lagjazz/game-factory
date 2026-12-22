@@ -193,6 +193,22 @@
       "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_RunningAtk_IP.fbx",
       "attack": true,
       "limb": "lfoot"
+    },
+    "act_stand": {
+      "fbx": "lib:anims/mixamo_act/stand.fbx",
+      "loop": true
+    },
+    "act_look": {
+      "fbx": "lib:anims/mixamo_act/look_around.fbx",
+      "loop": true
+    },
+    "act_sad": {
+      "fbx": "lib:anims/mixamo_act/sad.fbx",
+      "loop": true
+    },
+    "act_angry": {
+      "fbx": "lib:anims/mixamo_act/angry.fbx",
+      "loop": true
     }
   }
 }

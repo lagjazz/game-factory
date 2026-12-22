@@ -130,6 +130,10 @@
     "throw": {
       "fbx": "lib:anims/fighting_animset_pro/KB_m_Backelbow_R.fbx",
       "attack": true
+    },
+    "act_shrug": {
+      "fbx": "lib:anims/mixamo_act/shrug.fbx",
+      "loop": true
     }
   }
 }

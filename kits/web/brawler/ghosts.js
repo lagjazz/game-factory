@@ -1,0 +1,104 @@
+// Afterimages: a body's pose of a moment ago, held as a glowing cut-out that fades. For specials, dashes and supers.
+// Each ghost shares the body's geometry and owns a copy of its bone matrices, so nothing is skinned twice on the CPU.
+import * as THREE from "three";
+
+const POOL = 6; // ghosts a body may have out at once
+
+const matOf = () => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.FrontSide,
+  uniforms: { uColor: { value: new THREE.Color() }, uK: { value: 0 } },
+  vertexShader: `#include <common>
+    #include <skinning_pars_vertex>
+    varying vec3 vN; varying vec3 vV;
+    void main() {
+      #include <beginnormal_vertex>
+      #include <skinbase_vertex>
+      #include <skinnormal_vertex>
+      #include <begin_vertex>
+      #include <skinning_vertex>
+      vec4 mv = modelViewMatrix * vec4(transformed, 1.0);
+      vN = normalize(normalMatrix * objectNormal); vV = -mv.xyz;
+      gl_Position = projectionMatrix * mv;
+    }`,
+  fragmentShader: `uniform vec3 uColor; uniform float uK; varying vec3 vN; varying vec3 vV;
+    void main() { float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.6); gl_FragColor = vec4(uColor * (0.18 + rim * 1.5) * uK, 1.0); }`,
+});
+
+export function makeGhosts(scene) {
+  const sets = new Map(); // body group -> [{parts, k}]
+  const live = [];
+  const ghostsOf = (body) => {
+    if (sets.has(body)) return sets.get(body);
+    const skins = [];
+    body.traverse((o) => o.isSkinnedMesh && o.geometry.attributes.position.count > 400 && skins.push(o));
+    const pool = Array.from({ length: POOL }, () => {
+      const mat = matOf();
+      const parts = skins.map((src) => {
+        const skeleton = new THREE.Skeleton(src.skeleton.bones, src.skeleton.boneInverses);
+        skeleton.computeBoneTexture();
+        skeleton.update = () => {}; // this pose stays
+        const m = new THREE.SkinnedMesh(src.geometry, mat);
+        m.bindMode = THREE.DetachedBindMode;
+        m.skeleton = skeleton;
+        m.bindMatrix.copy(src.bindMatrix);
+        m.bindMatrixInverse.copy(src.bindMatrixInverse);
+        m.matrixAutoUpdate = false;
+        m.frustumCulled = false;
+        m.visible = false;
+        m.renderOrder = 4;
+        scene.add(m);
+        return { m, src };
+      });
+      return { mat, parts, k: 0, life: 1 };
+    });
+    sets.set(body, { pool, next: 0 });
+    return sets.get(body);
+  };
+  return {
+    /** Leave the pose of `body` (its group) behind, in `color` ([r, g, b], may go over 1), for `life` seconds. */
+    leave(body, color, life = 0.3, k = 1) {
+      const set = ghostsOf(body);
+      const g = set.pool[set.next++ % POOL];
+      g.mat.uniforms.uColor.value.setRGB(...color);
+      Object.assign(g, { k, k0: k, life, t: 0 });
+      body.updateMatrixWorld(true);
+      for (const { m, src } of g.parts) {
+        src.skeleton.update();
+        m.skeleton.boneMatrices.set(src.skeleton.boneMatrices);
+        m.skeleton.boneTexture.needsUpdate = true;
+        // the source is bound "attached": its bones are already in the world, and its inverse follows the mesh
+        m.matrix.copy(src.matrixWorld);
+        m.matrixWorld.copy(src.matrixWorld);
+        m.bindMatrixInverse.copy(src.matrixWorld).invert();
+        m.visible = true;
+      }
+      if (!live.includes(g)) live.push(g);
+    },
+    update(dt) {
+      for (let i = live.length - 1; i >= 0; i--) {
+        const g = live[i];
+        g.t += dt;
+        const left = 1 - g.t / g.life;
+        g.mat.uniforms.uK.value = Math.max(0, left) ** 1.4 * g.k0;
+        if (left > 0) continue;
+        for (const { m } of g.parts) m.visible = false;
+        live.splice(i, 1);
+      }
+    },
+    drop(body) {
+      const set = sets.get(body);
+      if (!set) return;
+      for (const g of set.pool) {
+        for (const { m } of g.parts) (scene.remove(m), m.skeleton.boneTexture?.dispose());
+        g.mat.dispose();
+        const at = live.indexOf(g);
+        if (at >= 0) live.splice(at, 1);
+      }
+      sets.delete(body);
+    },
+    /** One ghost of this body shown for the shader warm-up. */
+    stand(body) {
+      this.leave(body, [1, 1, 1], 0.05, 0.01);
+    },
+  };
+}

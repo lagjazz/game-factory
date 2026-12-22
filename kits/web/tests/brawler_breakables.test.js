@@ -96,3 +96,29 @@ describe("in the sim", () => {
     expect(p.hp).toBe(100);
   });
 });
+
+describe("a gas bottle", () => {
+  it("carries its blast with it: how far and how hard", () => {
+    const [b] = breakablesOf({ props: [{ at: [1, 2, 0], break: { hp: 20, r: 0.3, h: 1, boom: { r: 2.6, damage: 160 } } }] });
+    expect(b.boom).toEqual({ r: 2.6, damage: 160 });
+  });
+});
+
+describe("a gas bottle in a fight", () => {
+  it("throws everyone near it off his feet, the foe hurt more than the hero", () => {
+    const sim = new BrawlSim({ ...GAME, arena: { radius: 9, props: [{ glb: "g.glb", at: [0, 0, 0], break: { hp: 20, r: 0.3, h: 1, boom: { r: 3, damage: 160 } } }] } }, CHARS, 1);
+    sim.start();
+    sim.state = "fight";
+    const p = sim.player;
+    const foe = sim.fighters.find((f) => f.team === "enemy");
+    Object.assign(p, { x: -1, y: 0, invuln: 0 });
+    Object.assign(foe, { x: 1, y: 0, invuln: 0 });
+    const [hp, fhp] = [p.hp, foe.hp];
+    sim.breakProp(sim.props[0], 99, [0, 0, 0.5], 0);
+    expect(foe.state).toBe("launched");
+    expect(fhp - foe.hp).toBeGreaterThan(hp - p.hp);
+    expect(hp - p.hp).toBeGreaterThan(0);
+    expect(foe.vx).toBeGreaterThan(0);
+    expect(sim.drain().some((e) => e.type === "blast")).toBe(true);
+  });
+});

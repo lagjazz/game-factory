@@ -40,7 +40,8 @@ function wetFloor(arena, stoneMaterial, renderer) {
   const [w, d] = arena.yard;
   const mat = stoneMaterial(arena.floor, renderer, arena.floor.size_m);
   mat.envMapIntensity = 1.6;
-  if (arena.wet === false) mat.envMapIntensity = 0.6; // dry ground by day: no puddles
+  if (arena.wet === "puddles") washed(mat); // a street just hosed down, drying in the sun
+  else if (arena.wet === false) mat.envMapIntensity = 0.6; // dry ground by day: no puddles
   else mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vYard;")
       .replace("#include <uv_vertex>", "#include <uv_vertex>\nvYard = position.xz;");
@@ -71,6 +72,58 @@ function wetFloor(arena, stoneMaterial, renderer) {
   floor.receiveShadow = true;
   if (arena.center) floor.position.copy(v3(arena.center[0], arena.center[1], 0)); // a chapter's ground (level.js groundOf)
   return floor;
+}
+
+/** Dry paving with a few puddles that mirror the sky, damp round their edges; patched, stained, worn paler down the
+ * middle where feet go, with a painted gutter line and iron drain covers. All worked out from the place in the world. */
+function washed(mat) {
+  mat.envMapIntensity = 1.0;
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vSt;")
+      .replace("#include <uv_vertex>", "#include <uv_vertex>\nvSt = (modelMatrix * vec4(position, 1.0)).xz * vec2(1.0, -1.0);");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", `#include <common>
+      varying vec2 vSt;
+      float sh1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float sn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(sh1(i), sh1(i + vec2(1, 0)), f.x), mix(sh1(i + vec2(0, 1)), sh1(i + vec2(1, 1)), f.x), f.y); }
+      vec2 warp() { return vSt + 0.55 * vec2(sin(vSt.y * 1.9 + 1.7 * sin(vSt.x * 0.8)), sin(vSt.x * 1.3 + 1.1 * sin(vSt.y * 1.7))); }
+      float pool() {
+        vec2 q = warp();
+        float n = sn(q * vec2(0.23, 0.55)) * 0.62 + sn(q * vec2(0.7, 1.3) + 9.0) * 0.28 + sn(q * 3.1) * 0.10;
+        return smoothstep(0.66, 0.70, n);
+      }
+      float damp() {
+        vec2 q = warp();
+        float n = sn(q * vec2(0.23, 0.55)) * 0.62 + sn(q * vec2(0.7, 1.3) + 9.0) * 0.28 + sn(q * 3.1) * 0.10;
+        return smoothstep(0.52, 0.69, n);
+      }
+      vec3 paving() {
+        // big slabs, each its own shade, and dark joints between
+        vec2 g = vec2(vSt.x / 1.8 + step(1.0, mod(floor(vSt.y / 1.2), 2.0)) * 0.5, vSt.y / 1.2);
+        vec2 f = fract(g);
+        float joint = smoothstep(0.0, 0.022, f.x) * smoothstep(1.0, 0.978, f.x) * smoothstep(0.0, 0.03, f.y) * smoothstep(1.0, 0.97, f.y);
+        float one = sh1(floor(g));
+        vec3 c = mix(vec3(1.25, 1.08, 0.84), vec3(1.70, 1.52, 1.24), one);
+        c = mix(c, vec3(0.92, 0.62, 0.45), step(0.90, one) * 0.6);
+        c *= mix(0.45, 1.0, joint);
+        c *= 0.80 + 0.32 * sn(vSt * 0.35 + 3.0);
+        c *= 1.0 - 0.30 * smoothstep(0.55, 0.9, sn(vSt * 1.7 + 21.0));
+        c *= 1.0 + 0.10 * smoothstep(3.5, 0.0, abs(vSt.y + 0.6));
+        // a worn yellow line along the gutter, drain covers every 13 m
+        float line = smoothstep(0.075, 0.05, abs(vSt.y - 3.35)) * step(0.32, sn(vSt * vec2(3.0, 9.0)));
+        c = mix(c, vec3(1.5, 1.05, 0.30), line * 0.75);
+        vec2 d = vec2(mod(vSt.x + 6.0, 13.0) - 6.5, vSt.y - 2.7);
+        float lid = step(abs(d.x), 0.42) * step(abs(d.y), 0.24);
+        c = mix(c, vec3(0.16) + 0.25 * step(0.5, fract(d.x * 9.0)), lid);
+        return c;
+      }`)
+      .replace("#include <map_fragment>", `#include <map_fragment>
+        diffuseColor.rgb *= paving() * mix(1.0, 0.6, damp()) * mix(1.0, 0.35, pool());`)
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        roughnessFactor = mix(mix(roughnessFactor, 0.42, damp()), 0.09, pool());`)
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        normal = normalize(mix(normal, nonPerturbedNormal, pool() * 0.96));`);
+  };
 }
 
 /** Each lamp: a point light (or, with "light": false, only a pool of colour on the floor), and on the wet floor below it a long smear of its colour toward the camera. */
@@ -258,7 +311,7 @@ function blocksOf(arena) {
   const parts = arena.blocks.map(([x0, y0, x1, y1, h], i) => {
     const g = new THREE.BoxGeometry(Math.abs(x1 - x0), h, Math.abs(y1 - y0));
     g.translate((x0 + x1) / 2, h / 2, -(y0 + y1) / 2);
-    const c = new THREE.Color().setHSL(0.08 + hash(i) * 0.05, 0.08 + hash(i + 7) * 0.1, 0.42 + hash(i + 3) * 0.16);
+    const c = new THREE.Color().setHSL(0.08 + hash(i) * 0.05, 0.08 + hash(i + 7) * 0.1, (arena.wet === "puddles" ? 0.24 : 0.42) + hash(i + 3) * 0.12);
     const n = g.attributes.position.count;
     g.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, k) => [c.r, c.g, c.b][k % 3]), 3));
     return g;
@@ -269,7 +322,7 @@ function blocksOf(arena) {
   return mesh;
 }
 
-export function buildStreet(arena, scene, renderer, stoneMaterial, { mobile = false, reduced = false } = {}) {
+export function buildStreet(arena, scene, renderer, stoneMaterial, { mobile = false, reduced = false, weather = null } = {}) {
   scene.add(wetFloor(arena, stoneMaterial, renderer));
   const blocks = blocksOf(arena);
   if (blocks) scene.add(blocks);
@@ -277,12 +330,14 @@ export function buildStreet(arena, scene, renderer, stoneMaterial, { mobile = fa
   const cables = cablesOf(arena);
   if (cables) scene.add(cables);
   const moving = [(t, focus) => lamps(focus)];
-  if (arena.rain > 0) {
-    const rain = rainOf(arena.rain, mobile ? 1400 : 3600);
-    const ripples = ripplesOf(arena, Math.round((mobile ? 70 : 160) * arena.rain));
+  if (arena.rain > 0 || arena.storm) {
+    const amount = arena.rain || 0.8;
+    const rain = rainOf(amount, mobile ? 1400 : 3600);
+    const ripples = ripplesOf(arena, Math.round((mobile ? 70 : 160) * amount));
     const NEAR = 6; // a chapter's ripples fall around the hero, the patch moving in steps of this many metres
     scene.add(rain, ripples);
     moving.push((t, focus) => {
+      rain.visible = ripples.visible = arena.rain > 0 || (weather?.rain ?? 0) > 0.05; // a storm waits for its scene
       rain.material.uniforms.uTime.value = reduced ? t * 0.5 : t;
       rain.material.uniforms.uCentre.value.copy(focus);
       ripples.material.uniforms.uTime.value = t;

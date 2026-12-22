@@ -3,6 +3,7 @@
 // ?wave=N start at trial N · ?skip=1 no title screen · ?demo=1 every move and combo of the hero, slowed (demo.js)
 // ?hero=KEY play that one of game.heroes (heroes.js); the title screen offers the choice too. Do not edit: change game.json instead.
 import { Sound } from "../core/audio.js";
+import { Music } from "../core/music.js";
 import { fightsOf } from "./level.js";
 import { BrawlSim } from "./sim.js";
 import { chooseBoon } from "./ai.js";
@@ -39,6 +40,23 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   const view = await createView(stage, game, chars, sim, loading.say, { reduced });
   const hud = new Hud(document.getElementById("hud"), game);
   const sound = new Sound(game.sounds);
+  const music = game.music ? new Music(game.music) : null; // {cue: [url, ...]}: the score follows the play
+  let told = null; // a scene's own cue, until the scene is over
+  const cueNow = () => {
+    if (told) return told;
+    if (sim.state === "title") return "title";
+    const enc = sim.level?.encounters[sim.wave];
+    if (sim.phase === "encounter" && enc) return enc.music ?? (enc.boss ? "boss" : "fight");
+    return sim.level ? "street" : "fight";
+  };
+  let speaking = null; // the voice of the line on screen
+  const speak = (url) => {
+    speaking?.pause();
+    speaking = url && !bot ? new Audio(url) : null;
+    if (speaking) ((speaking.volume = 1), speaking.play().catch(() => {}));
+  };
+  hud.onMusic = () => music?.another();
+  addEventListener("keydown", (e) => e.code === "KeyT" && !e.repeat && hud.changeTune());
   let paused = false;
   const input = listen({
     onPause: () => {
@@ -71,6 +89,15 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     hud.event(e, sim, view);
     mods?.event?.(e, sim);
     const p = sim.player;
+    if (e.type === "line") {
+      const v = e.line?.voice;
+      speak(v?.[p.key]?.url ?? v?.url);
+      for (const cue of [e.line?.cue].flat()) if (cue?.startsWith?.("music:")) told = cue.slice(6);
+    }
+    if (e.type === "scene_end") (speak(null), (told = null));
+    if (e.type === "blast") (say("smash", 1, e.at, 0.05, 0.6), say("crit", 1, e.at, 0.05, 0.6), say("fall", 1, e.at, 0.05, 0.7), !bot && rumble(1, 400));
+    if (e.type === "hit" && e.ko && e.att === p) say("crowd_cheer", e.last || e.o.def.boss ? 0.8 : 0.35, e.at, 2.5);
+    if (e.type === "super") say("crowd_cheer", 0.6, null, 2.5);
     if (e.type === "hit") {
       // contact = hitstop = flash = effects, all on this step: the gate reads this record
       gf.juice.push({ frame: e.frame, render: gf.frames, tier: e.tier, stop: e.o.hitstop, want: TIERS[e.tier].stop + (e.counter ? 2 : 0) + (e.punish ? PUNISH.stop : 0) + (e.ko ? 4 : 0), flash: e.o.flash, key: e.key });
@@ -174,7 +201,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     gf.clock += dt;
     const scale = demo ? SPEEDS[speed] : slow > 0 ? 0.3 : 1;
     slow = Math.max(0, slow - dt);
-    if (paused) input.poll(); // the pad's Menu button resumes
+    if (paused && input.poll().has("LP")) hud.changeTune(); // the pad's Menu button resumes, X changes the tune
     if (!paused && sim.state !== "title") {
       owed = Math.min(owed + dt * scale, 0.1);
       let controls = bot || owed < STEP ? {} : input.read(); // read the hands only when a step will use them
@@ -195,6 +222,14 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
         say("step", 0.25, [p.x, p.y, 0], 0.1);
       }
     }
+    if (music) {
+      music.duck = speaking && !speaking.paused && !speaking.ended ? 0.45 : paused ? 0.6 : 1;
+      music.play(cueNow());
+      music.update(dt);
+    }
+    const heardThere = view.alive?.heard();
+    if (heardThere?.wings) say("wings", 0.5, null, 0.4);
+    if (heardThere?.bang) say("cracker", 0.55, null, 0.03, 0.9 + Math.random() * 0.3);
     mods?.frame?.(dt, sim);
     view.draw(dt, owed / STEP);
     gf.draws = view.renderer.info.render.calls;
@@ -215,6 +250,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       view.reset(sim);
     }
   } else hud.root.classList.remove("bw-pre");
+  music?.unlock();
   sound.unlock().catch((e) => gf.errors.push(`sound: ${e}`));
   sim.start();
   const wave = Number(query.get("wave") ?? 1) - 1;

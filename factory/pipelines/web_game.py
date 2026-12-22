@@ -339,6 +339,9 @@ def build_game(project: Path) -> dict[str, Any]:
         try:
             out["arena"] = web_brawler.pack_arena(game, project, assets / "arena")
             out["hitfx"] = web_brawler.pack_hit_fx(assets / "fx")
+            report["crowd"] = web_brawler.pack_crowd(game["arena"], project, assets / "crowd")
+            web_brawler.pack_shops(game["arena"], assets / "shops")
+            out |= web_brawler.pack_film(game, assets)
         except web_brawler.BrawlerSpecError as exc:
             raise GameSpecError(str(exc)) from exc
         report["arena_props"] = len(out["arena"]["props"])
