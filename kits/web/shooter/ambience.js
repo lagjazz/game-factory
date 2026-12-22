@@ -1,9 +1,10 @@
 // A town that has been fought over before the player comes: some wrecks and oil drums still burn, ash drifts down, and
 // where the light is low the street lamps that still stand are lit. Picture only.
 import * as THREE from "three";
+import { boardOf } from "../core/lightboard.js";
 
 const NEAR = 30; // metres from the player within which a fire is worth its smoke
-const LIT = 4; // real lights that follow the player from lamp to lamp; the rest are only a glow on the ground
+const LIT = 4; // lamps (core/lightboard.js) that follow the player from lamp to lamp; the rest are only a glow on the ground
 const FLAKES = 420;
 
 /** Which wrecks and drums burn: [{x, y, z, heat, wide}], the same on the same map. */
@@ -35,9 +36,7 @@ export function makeAmbience(scene, { map, lift, war, mood, sky }) {
     bulbs.computeBoundingSphere();
     scene.add(pool, bulbs);
     for (let i = 0; i < Math.min(LIT, lamps.length); i++) {
-      const l = new THREE.PointLight(0xffb066, 34 * glow, 13, 1.7);
-      scene.add(l);
-      lights.push(l);
+      lights.push(boardOf(scene).lamp(0xffb066, 34 * glow, 13, 1.7));
     }
   }
   // ash: flakes in a box that travels with the player, wrapping round

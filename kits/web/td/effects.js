@@ -1,6 +1,7 @@
 // Fire, smoke, dust, tracers. The smoke is a real fluid simulation baked into flipbooks (factory/workers/flipbook_worker.py);
 // one flipbook holds sun light, sky light, glow and thickness, so it can be black smoke or brown dust under any sky.
 import * as THREE from "three";
+import { boardOf } from "../core/lightboard.js";
 
 const around = (v) => (Math.random() - 0.5) * 2 * v;
 const pick = (a, b) => a + Math.random() * (b - a);
@@ -168,9 +169,7 @@ export async function makeEffects(scene, env, look, ground) {
   scene.add(tracerMesh);
 
   const lamps = Array.from({ length: 5 }, () => {
-    const l = new THREE.PointLight(0xff9a45, 0, 22, 1.7);
-    scene.add(l);
-    return l;
+    return boardOf(scene).lamp(0xff9a45, 0, 22, 1.7);
   });
   let lamp = 0;
   const shine = (p, power) => {

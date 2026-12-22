@@ -2,6 +2,7 @@
 import { makeQuality } from "../core/quality.js";
 import { standAll, warmUp } from "../core/warm.js";
 import * as THREE from "three";
+import { boardOf } from "../core/lightboard.js";
 import { BloomEffect, BrightnessContrastEffect, EffectComposer, EffectPass, HueSaturationEffect, KernelSize, RenderPass, SMAAEffect, TiltShiftEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { N8AOPostPass } from "n8ao";
 import { levelOf } from "./sim.js";
@@ -11,6 +12,8 @@ import { makeMood } from "./mood.js";
 import { voidBackground } from "./slab.js";
 import { makeUnits, weathered } from "./units.js";
 import { GAIT, dressWith, loadUnits } from "./realunits.js";
+
+const FOCUS = new THREE.Vector3(); // what the camera looks at, for the lights (core/lightboard.js)
 
 const PITCH = THREE.MathUtils.degToRad(43);
 const YAW = THREE.MathUtils.degToRad(-32); // looking in from the south-west corner, so two cut sides of the slab show
@@ -404,6 +407,7 @@ export async function createView(stage, game, first, env, say = () => {}) {
       mood.update(dt, sim, sim.towers);
       ground.update(dt);
       fx.update(dt);
+      boardOf(scene).settle(FOCUS.set(look.x, 0, -look.y));
       renderer.info.reset();
       composer.render(real);
     },

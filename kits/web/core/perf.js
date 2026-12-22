@@ -60,6 +60,11 @@ export function startPerf(gf) {
   } catch {
     // an older browser: the stalls are still counted below
   }
+  // the browser's graphics process hung and was started again: everything on the card is gone and is built anew in play
+  report.lost = [];
+  for (const type of ["webglcontextlost", "webglcontextrestored"]) {
+    document.addEventListener(type, () => (report.lost.push([sec(performance.now()), type.slice(12)]), (dirty = true)), true);
+  }
   const tick = (now) => {
     const gap = now - last;
     const c = counts(gf);

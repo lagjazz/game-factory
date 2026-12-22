@@ -2,6 +2,7 @@
 // Cool ambient light and many small warm lights, as in Cinderwatch. "battle" lighting runs from
 // afternoon through dusk into night as the waves go by.
 import * as THREE from "three";
+import { boardOf } from "../core/lightboard.js";
 import { Effect } from "postprocessing";
 
 const deg = THREE.MathUtils.degToRad;
@@ -95,8 +96,7 @@ export function makeMood({ scene, renderer, sun, lighting, game, ground, centre,
 
   // warm lights that come and go: blasts, muzzle flashes, burning wrecks
   const pool = Array.from({ length: POOL }, () => {
-    const l = new THREE.PointLight(0xff8a3c, 0, 14, 1.6);
-    scene.add(l);
+    const l = boardOf(scene).lamp(0xff8a3c, 0, 14, 1.6);
     return { l, power: 0, life: 0, age: 0, fire: null };
   });
   const free = () => pool.reduce((a, b) => (b.power * (1 - b.age / Math.max(b.life, 1e-3)) < a.power * (1 - a.age / Math.max(a.life, 1e-3)) ? b : a));
@@ -114,7 +114,7 @@ export function makeMood({ scene, renderer, sun, lighting, game, ground, centre,
   lamps.count = 0;
   scene.add(lamps);
 
-  // lamp posts along the roads: real lights, lit as the sun goes down
+  // lamp posts along the roads: lights, lit as the sun goes down
   const posts = roadLamps(ground.roads, ground.slab, ground.groundAt);
   const bulb = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xffb060, emissiveIntensity: 0 });
   const iron = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.6, metalness: 0.6 });
@@ -131,9 +131,8 @@ export function makeMood({ scene, renderer, sun, lighting, game, ground, centre,
     g.position.set(x, z, -y);
     g.rotation.y = Math.atan2(ax, -ay);
     scene.add(g);
-    const l = new THREE.PointLight(0xffa860, 0, 8, 1.6);
+    const l = boardOf(scene).lamp(0xffa860, 0, 8, 1.6);
     l.position.set(x + ax * 0.6, z + 1.9, -(y + ay * 0.6));
-    scene.add(l);
     return l;
   });
 

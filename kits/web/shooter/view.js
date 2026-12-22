@@ -1,6 +1,7 @@
 // The shooter seen from above: the tower defence battlefield (ground, ruins, light, smoke) with soldiers,
 // cover, lasers, tracers and grenades on it, and a camera that follows the player. Do not edit: change game.json instead.
 import * as THREE from "three";
+import { boardOf } from "../core/lightboard.js";
 import { BloomEffect, BrightnessContrastEffect, EffectComposer, EffectPass, HueSaturationEffect, RenderPass, SMAAEffect, ToneMappingEffect, ToneMappingMode, VignetteEffect } from "postprocessing";
 import { N8AOPostPass } from "n8ao";
 import { buildScenery } from "../td/scenery.js";
@@ -28,6 +29,8 @@ import { SightShade } from "./fog.js";
 import { Reveal } from "./reveal.js";
 import { loadTownKit } from "./townkit.js";
 import { aimXray, buildPort, dryLand } from "./portview.js";
+
+const FOCUS = new THREE.Vector3(); // what the camera looks at, for the lights (core/lightboard.js)
 
 const PITCH = THREE.MathUtils.degToRad(58);
 const FOV = 38;
@@ -479,6 +482,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       ambience.update(dt, p.x, p.y);
       ground.update(dt);
       mood.update(dt, { wave: 0, rest: null }, []);
+      boardOf(scene).settle(FOCUS.set(look.x, 0, -look.y));
       renderer.info.reset();
       composer.render(dt);
     },
