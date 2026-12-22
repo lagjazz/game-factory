@@ -45,9 +45,9 @@
       "attack": true
     },
     "idle": "lib:anims/mixamo_fight/fighting_idle.fbx",
-    "walk": "lib:anims/ue_punch/A_walk_forward.fbx",
-    "walk_back": "lib:anims/ue_punch/A_walk_back.fbx",
-    "run": "lib:anims/ue_martial/Run_Front.fbx",
+    "walk": "lib:anims/ue_action_female/A_Female_ThirdPersonWalk.fbx",
+    "walk_back": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Walk_B_IP.fbx",
+    "run": "lib:anims/ue_action_female/A_Female_Custom_Run.fbx",
     "win": "lib:anims/ue_stylish_fighter/Other/Fighter_Taunt.fbx",
     "jab": {
       "elbows": "down",

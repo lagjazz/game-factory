@@ -89,9 +89,6 @@ HIT_FX: dict[str, str] = {  # anime hit sparks (kits/web/brawler/hitfx.js), whit
     "ki_plume": "lib:effects/ki_plume.png",  # blue flame, base at the bottom: the flaming tail
     "ember_tail": "lib:effects/ember_tail.png",  # 2x4 fire comet, head on the right
     "ember_core": "lib:effects/ember_core.png",  # fire ball
-    # a foe's heavy blow coming: a fan on the floor (vfx.js), apex at the bottom
-    "tele_fan": "lib:effects/tele_fan.png",
-    "tele_fan_line": "lib:effects/tele_fan_line.png",
 }
 BUTTONS = ("LP", "HP", "LK", "HK", "P", "K", "LP+LK")
 MOTIONS = ("", "2", "4", "6", "236", "214", "623", "421", "41236", "63214", "236236", "214214")
@@ -745,6 +742,9 @@ def validate(game: dict[str, Any]) -> None:
     for name, moves in game["movesets"].items():
         _check_moveset(name, moves)
     _check_fighters(game)
+    pace = game.get("pace", 1)
+    if not _num(pace) or not 0.6 <= pace <= 1.2:
+        raise BrawlerSpecError("pace (how fast the fight runs) must be 0.6 to 1.2; 1 is as the motions were captured")
     recover = game.get("recover", 0.35)
     if not isinstance(recover, (int, float)) or not 0 <= recover <= 1:
         raise BrawlerSpecError("recover (share of health back between trials) must be 0 to 1")

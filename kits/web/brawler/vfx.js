@@ -4,8 +4,6 @@
 import * as THREE from "three";
 import { stand, under } from "./ground.js";
 import { chargeOf, makeKiBalls } from "./kiball.js";
-import { makeTelegraphs } from "./telegraph.js";
-import { RUSH_WARN, isRush } from "./ai.js";
 import { TIERS, toWorld } from "./rules.js";
 
 const MAX_SPARKS = 900;
@@ -241,7 +239,6 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
   const ribbons = new Map(); // fighter id + limb -> ribbon
   const orbs = new Map(); // projectile id -> mesh (only without the pack sprites)
   const kiballs = makeKiBalls(scene, camera, hitfx?.maps);
-  const tele = makeTelegraphs(scene, hitfx?.maps);
   const shotLights = [0].map(() => {
     const l = new THREE.PointLight(0xffffff, 0, 5, 2);
     scene.add(l);
@@ -316,8 +313,6 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
     colorOf: (f) => tint(f).hot,
     /** One sim event, on the frame it happens. */
     event(e, sim) {
-      if (e.type === "startup" && !isRush(e.move)) tele?.start(e.f, e.move); // a rush was marked when announced
-      if (e.type === "warn") tele?.warn(e, RUSH_WARN);
       if (e.type === "hit") {
         const pal = tint(e.att);
         const tier = e.counter ? (e.tier === "light" ? "medium" : "heavy") : e.tier;
@@ -403,7 +398,6 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
       for (const m of [sparks.mat, dust.mat, glow.mat]) m.uniforms.uTime.value = time;
       rings.update(dt);
       hitfx?.update(dt);
-      tele?.update(dt);
       lightT -= dt;
       light.intensity = lightT > 0 ? light.intensity : light.intensity * Math.exp(-dt * 40);
       this.ribbons(sim);
@@ -553,7 +547,6 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
     stand() {
       const unhit = hitfx?.stand() ?? (() => {});
       const unball = kiballs?.stand() ?? (() => {});
-      const untele = tele?.stand() ?? (() => {});
       const ribbon = ribbonOf(scene);
       ribbon.mesh.geometry.setDrawRange(0, 6);
       const shots = ["ember", "tide"].map((look, k) => ({ id: -1 - k, look, x: k, y: 0, z: 1, vx: 1, vy: 0, size: 0.3 }));
@@ -563,7 +556,6 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         ribbon.mesh.geometry.dispose();
         this.shots(0, { projectiles: [] });
         unball();
-        untele();
         unhit();
       };
     },
@@ -594,7 +586,6 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
       }
       orbs.clear();
       kiballs?.clear();
-      tele?.clear();
     },
   };
   return vfx;

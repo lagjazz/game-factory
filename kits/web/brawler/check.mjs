@@ -178,7 +178,7 @@ function combos() {
 }
 
 /** A whole run played by the computer: the record of what happened. */
-function botRun(seed, limit = 60 * 60 * 10) { // ten minutes: a chapter of six fights, its lines read
+function botRun(seed, limit = 60 * 60 * 15) { // fifteen minutes: a chapter of six fights, its lines read
   const sim = new BrawlSim(game, chars, seed, { autoplay: true });
   sim.start();
   let lastHit = 0;

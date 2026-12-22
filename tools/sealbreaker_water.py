@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 sys.path[:0] = [str(Path(__file__).resolve().parent)]
-from sealbreaker_street import FOES, MEN, MOVESETS, RECOVER, WOMEN, soften
+from sealbreaker_street import FOES, MEN, MOVESETS, PACE, RECOVER, WOMEN, soften, tough
 
 rnd = random.Random(41)
 END = 76
@@ -207,10 +207,11 @@ def main() -> None:
     for key, (src, name) in CAST.items():
         fighters[key] = {**FOES[src], "name": name}
     fighters["mask"].update(hp=640, stun=150, boss=True, title="水上的规矩", palette="molten")
+    fighters.update(tough({k: fighters[k] for k in CAST}))
     sets = {f["moves"] for f in fighters.values()}
     movesets = {k: v for k, v in {**game["movesets"], **soften(MOVESETS)}.items() if k in sets}
     chars = {**{k: v for k, v in game["chars"].items() if k in {f["char"] for f in fighters.values()}}, **{f["char"]: f"kits/web/chars/{f['char']}.json" for k, f in fighters.items() if k in CAST}}
-    game.update(subtitle="第二章 · 点睛", arena=arena, level=level(), fighters=fighters, movesets=movesets, chars=chars)
+    game.update(subtitle="第二章 · 点睛", arena=arena, level=level(), fighters=fighters, movesets=movesets, chars=chars, pace=PACE)
     game.pop("panels", None)
     out.mkdir(parents=True, exist_ok=True)
     (out / "game.json").write_text(json.dumps(game, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

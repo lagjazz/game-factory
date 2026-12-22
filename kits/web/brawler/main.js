@@ -203,7 +203,8 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   view.onFrame((dt) => {
     gf.frames += 1;
     gf.clock += dt;
-    const scale = demo ? SPEEDS[speed] : slow > 0 ? 0.3 : 1;
+    // game.pace: how fast the fight runs (0.9: a tenth slower, weightier); a scene keeps its own time, its voices do too
+    const scale = demo ? SPEEDS[speed] : (slow > 0 ? 0.3 : 1) * (sim.state === "scene" ? 1 : game.pace ?? 1);
     slow = Math.max(0, slow - dt);
     if (paused && input.poll().has("LP")) hud.changeTune(); // the pad's Menu button resumes, X changes the tune
     if (!paused && sim.state !== "title") {

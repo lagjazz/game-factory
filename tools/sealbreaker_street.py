@@ -13,8 +13,8 @@ from pathlib import Path
 
 DATA = Path("/mnt/ai/game-factory-data/arpg")
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(DATA / "tools")]
-import kowloon_side as side  # noqa: E402
-from sealbreaker_story import SCENES  # noqa: E402
+import kowloon_side as side
+from sealbreaker_story import SCENES
 
 rnd = random.Random(23)
 # the back line of each stretch (x from, x to, y of the fronts) and how near the wall people stand
@@ -232,19 +232,27 @@ def hero_moves(sets: dict) -> None:
     yan["sweep"].update(travel=1.4)
     yan["scissor_wind"].update(travel=2.2)
     yan["cross"].update(travel=0.5)
-    yan["jab"].update(damage=34)
-    yan["cross"].update(damage=82, strike_r=0.3)
-    yan["side_kick"].update(damage=48)
-    yan["crescent"].update(damage=100, travel=0.35)
-    yan["scissor_wind"].update(damage=118, strike_r=0.34)
+    yan["cross"].update(strike_r=0.3)
+    yan["crescent"].update(travel=0.35)
+    yan["scissor_wind"].update(strike_r=0.34)
+    # she lands fewer blows in a row than he does, so each counts for more (numbers, not factors: this file is read back)
+    for k, d in {"jab": 39, "cross": 94, "side_kick": 55, "crescent": 115, "low_upper": 92, "sweep": 98, "jump_kick": 90, "feather_dart": 75,
+                 "swallow_dive": 110, "rising_feather": 132, "scissor_wind": 136, "feathers": 52, "feathers_end": 240}.items():
+        yan[k].update(damage=d)
 
 
-SOFTER = 0.8  # the gang's blows against the sheet above: many foes at once, the fun is in throwing them about
+PACE = 0.9  # the whole fight a tenth slower: every blow can be seen
+TOUGHER = 1.55  # the gang's health against the sheet: a fight worth its scene, not over in ten seconds
+SOFTER = 0.7  # the gang's blows against the sheet above: many foes at once, the fun is in throwing them about
 RECOVER = 0.4  # a share of health back after each fight
 
 
 def soften(sets: dict) -> dict:
     return {name: {k: {**m, "damage": round(m["damage"] * SOFTER)} for k, m in moves.items()} for name, moves in sets.items()}
+
+
+def tough(fighters: dict) -> dict:
+    return {k: {**f, "hp": round(f["hp"] * (TOUGHER if not f.get("boss") else 1.35)), "stun": round(f["stun"] * 1.3)} for k, f in fighters.items()}
 
 
 def main() -> None:
@@ -269,15 +277,17 @@ def main() -> None:
     level = side.side_level()
     level.update(name="九龙寨城", chapter="第一章", encounters=ENCOUNTERS, scenes=SCENES, voices=str(DATA / "voice"), recover=RECOVER)
     keep = {k: v for k, v in game["fighters"].items() if k in ("jin", "yan", "bram", "kade", "tie")}
-    keep["yan"].update(hp=1350)
-    keep["tie"].update(name="铁叔", title="修伞人", hp=1400, phases=[{"below": 0.5, "hazard": {"every": 165, "warn": 66, "r": 1.4, "damage": 55}}])
+    keep["yan"].update(hp=1450)
+    for k, hp in (("bram", 1500), ("kade", 1450)):
+        keep[k].update(hp=max(hp, keep[k]["hp"]))
+    keep["tie"].update(name="铁叔", title="修伞人", hp=1600, phases=[{"below": 0.5, "hazard": {"every": 165, "warn": 66, "r": 1.4, "damage": 55}}])
     keep["jin"].update(name="金 Jin", title="潮掌")
     keep["yan"].update(name="燕翎 Yan", title="千羽")
     keep["bram"].update(name="布拉姆", title="铸铁蛮牛")
     keep["kade"].update(name="凯德", title="死镰")
     hero_moves(game["movesets"])
     chars = {k: v for k, v in game["chars"].items() if k in {f["char"] for f in keep.values()}}
-    game.update(title="Sealbreaker 破印", subtitle="第一章 · 还伞", arena=arena, level=level, fighters={**keep, **FOES},
+    game.update(title="Sealbreaker 破印", subtitle="第一章 · 还伞", arena=arena, level=level, fighters={**keep, **tough(FOES)}, pace=PACE,
                 movesets={**{k: v for k, v in game["movesets"].items() if k != "thug"}, **soften(MOVESETS)},
                 chars={**chars, **{f["char"]: f"kits/web/chars/{f['char']}.json" for f in FOES.values()}},
                 music={cue: [str(DATA / "music_sb" / f"{t}.mp3") for t in takes] for cue, takes in MUSIC.items()},

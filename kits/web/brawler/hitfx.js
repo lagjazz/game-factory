@@ -16,7 +16,6 @@ const SHEETS = {
   // the fireballs' sprites (kiball.js draws them; loaded here so they warm up with the sparks)
   ki_core: [1, 1], ki_swirl: [1, 1], ki_tail: [1, 1], ki_crackle: [2, 2], ki_wisp: [2, 2], ki_burst: [1, 1],
   ki_flame: [2, 2], ki_plume: [1, 1], ember_tail: [2, 4], ember_core: [1, 1],
-  tele_fan: [1, 1], tele_fan_line: [1, 1], // the foes' telegraphs (vfx.js)
 };
 const FLIPBOOK = new Set(["hit_anime_shock", "hit_dust_burst", "spark_gold", "spark_blue", "spark_star", "spark_splat"]);
 // drawn pointing right: laid along the blow, never jittered

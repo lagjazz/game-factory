@@ -550,8 +550,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       const left = (trail.get(f.id) ?? 0) - dt;
       if (left > 0) return void trail.set(f.id, left);
       const strong = f.move?.kind === "super" || f.move?.kind === "follow";
-      ghosts.leave(b.group, vfx.colorOf(f).map((c) => c * 0.42), strong ? 0.42 : 0.24, strong ? 1.1 : f.move?.kind === "special" ? 0.85 : 0.5);
-      trail.set(f.id, 0.06);
+      ghosts.leave(b.group, vfx.colorOf(f).map((c) => c * 0.42), strong ? 0.46 : 0.32, strong ? 1.25 : f.move?.kind === "special" ? 1.05 : 0.7);
+      trail.set(f.id, 0.075);
     },
     scene,
     camera,

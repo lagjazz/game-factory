@@ -22,6 +22,9 @@ const matOf = () => spare.pop() ?? new THREE.ShaderMaterial({
       vec4 mv = modelViewMatrix * vec4(transformed, 1.0);
       vN = normalize(normalMatrix * objectNormal); vV = -mv.xyz;
       gl_Position = projectionMatrix * mv;
+      // judged half a metre further off than it is: the body stands in front of its own ghosts, which trail out behind it
+      vec4 back = projectionMatrix * vec4(mv.xy, mv.z - 0.5, 1.0);
+      gl_Position.z = back.z / back.w * gl_Position.w;
     }`,
   fragmentShader: `uniform vec3 uColor; uniform float uK; varying vec3 vN; varying vec3 vV;
     void main() { float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.6); gl_FragColor = vec4(uColor * (0.18 + rim * 1.5) * uK, 1.0); }`,
@@ -42,7 +45,7 @@ export function makeGhosts(scene) {
         skeleton.computeBoneTexture();
         skeleton.update = () => {}; // this pose stays
         const m = new THREE.SkinnedMesh(src.geometry, mat);
-        m.bindMode = THREE.DetachedBindMode;
+        m.bindMode = THREE.AttachedBindMode; // as the source is: three works its inverse out again every frame from matrixWorld
         m.skeleton = skeleton;
         m.bindMatrix.copy(src.bindMatrix);
         m.bindMatrixInverse.copy(src.bindMatrixInverse);
@@ -70,7 +73,8 @@ export function makeGhosts(scene) {
         src.skeleton.update();
         m.skeleton.boneMatrices.set(src.skeleton.boneMatrices);
         m.skeleton.boneTexture.needsUpdate = true;
-        // the source is bound "attached": its bones are already in the world, and its inverse follows the mesh
+        // the bones are already in the world; "detached" would undo them with bindMatrix instead of where the body stood,
+        // and the ghost lands as far from the body again as the body is from the map's middle
         m.matrix.copy(src.matrixWorld);
         m.matrixWorld.copy(src.matrixWorld);
         m.bindMatrixInverse.copy(src.matrixWorld).invert();

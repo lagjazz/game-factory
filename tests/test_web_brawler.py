@@ -765,3 +765,13 @@ def test_a_line_stays_as_long_as_its_voice_or_its_reading(tmp_path, monkeypatch)
     assert lines[0]["voice"]["url"] == "./assets/voice/start_00.mp3" and lines[0]["hold"] == round((3.0 + wb.AFTER) * 60)
     assert "voice" not in lines[1] and lines[1]["hold"] == round((1.0 + 4 * wb.READ_CJK) * 60)
     assert "hold" not in lines[2]  # a plain line waits for the button
+
+
+@pytest.mark.parametrize("pace", [0.2, 3, "slow", True])
+def test_the_pace_of_the_fight_is_checked(pace):
+    g = _street()
+    g["pace"] = 0.9
+    wb.validate(g)
+    g["pace"] = pace
+    with pytest.raises(wb.BrawlerSpecError, match="pace"):
+        wb.validate(g)

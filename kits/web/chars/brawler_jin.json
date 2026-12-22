@@ -5,7 +5,7 @@
   "faces": 40000,
   "hold": "fist",
   "clips": {
-    "idle": "lib:anims/ue_stylish_fighter/Movement/Fighter_Idle_fight.fbx",
+    "idle": "lib:anims/fighting_animset_pro/KB_Idle_3.fbx",
     "walk": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Walk_F_IP.fbx",
     "walk_back": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Walk_B_IP.fbx",
     "run": "lib:anims/mobility_pro_mocap/In-Place/MOB1_M1_Jog_F_IP.fbx",
