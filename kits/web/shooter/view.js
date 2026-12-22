@@ -11,6 +11,8 @@ import { makeUnits, weathered } from "../td/units.js";
 import { dressWith, loadUnits } from "../td/realunits.js";
 import { HIGH, LOW, THICK } from "./map.js";
 import { feel } from "./feel.js";
+import { makeQuality } from "../core/quality.js";
+import { warmUp } from "../core/warm.js";
 import { makeAmbience } from "./ambience.js";
 import { makeGunFx } from "./gunfx.js";
 import { makeWarFx } from "./warfx.js";
@@ -42,7 +44,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false, depth: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // not PCFSoft: three.js turns that into this at the first shadow, and every shader built before is built again
   renderer.info.autoReset = false;
   stage.append(renderer.domElement);
   const scene = new THREE.Scene();
@@ -248,9 +250,19 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   };
   const callbacks = [];
   let last = performance.now();
+  let warming = false;
+  const sharp = renderer.getPixelRatio();
+  const quality = navigator.webdriver ? null : makeQuality(); // the gates look at the full picture
   renderer.setAnimationLoop(() => {
+    if (warming) return void (last = performance.now());
     const now = performance.now();
     const dt = Math.min(0.1, (now - last) / 1000);
+    const less = quality?.frame((now - last) / 1000);
+    if (less) {
+      renderer.setPixelRatio(sharp * less.scale);
+      ao.enabled = less.ao;
+      resize();
+    }
     last = now;
     for (const f of callbacks) f(dt);
   });
@@ -259,6 +271,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
    * does not freeze the game while the browser makes them. Everything hidden is shown for one frame, under the
    * loading screen, one soldier of each kind and each gun included. */
   async function warm() {
+    // their colours exist from the start: the first shout, mark or tracer is drawn as it was warmed up
+    for (const m of [lasers, dots, traces, marks, shouts]) if (!m.instanceColor) m.setColorAt(0, DOT);
     const extra = Object.values(troops.kits).map((kit) => makeTroop(scene, kit, troops.guns, {}));
     // each vehicle the level has: its meshes are made the first time one is drawn
     units.begin();
@@ -266,8 +280,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     units.end();
     const guns = Object.values(troops.guns).filter((g) => !g.parent);
     for (const g of guns) scene.add(g);
-    // show it all; the game loop runs while we wait and hides things again, so show it again before the frame
-    const show = () => {
+    // show it all; the game loop stands still meanwhile (warming), or it would hide things again
+    const stand = () => {
       const hidden = [];
       const counts = [];
       const culled = []; // out of the camera's view things are skipped, and so would their shaders be
@@ -282,17 +296,12 @@ export async function createView(stage, game, sim, env, say = () => {}) {
         for (const o of culled) o.frustumCulled = true;
       };
     };
-    const unshow = show();
-    await renderer.compileAsync(scene, camera);
-    unshow();
-    const hide = show();
-    scene.traverse((o) => {
-      for (const m of [o.material].flat()) if (m) for (const t of Object.values(m)) if (t?.isTexture) renderer.initTexture(t);
-    });
-    composer.render(0.016); // shadows, sprites and the screen passes too, in the same tick as show()
-    hide();
+    warming = true;
+    const took = await warmUp({ renderer, scene, camera, stand, say, canvas: composer.inputBuffer, draw: () => composer.render(0.016) });
+    warming = false;
     for (const g of guns) scene.remove(g);
     for (const t of extra) t.remove();
+    return took;
   }
 
   if (game.map.port) dryLand(scene, renderer, game.map.port.quay); // past the quay only the sea, the ship and the cranes

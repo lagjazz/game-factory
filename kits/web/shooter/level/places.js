@@ -91,7 +91,7 @@ export const PLACES = {
     const deep = Math.min(10, n[3] - n[1] - 1.5);
     const x = n[0] + 4;
     const foot = [x, n[1] + 1, x + long, n[1] + 1 + deep].map(r2);
-    const nave = { ...building(foot, "s", rnd() < 0.5 ? "breached" : "whole", rnd, { hall: true }), kind: "church", storeys: 1 };
+    const nave = { ...building(foot, "s", rnd() < 0.5 ? "breached" : "whole", rnd, { hall: true, w: true }), kind: "church", storeys: 1 };
     out.buildings.push(nave);
     const inner = [foot[0] + 3.4, foot[2] - 3.6];
     const mid = (foot[1] + foot[3]) / 2;

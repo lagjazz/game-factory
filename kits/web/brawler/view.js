@@ -16,6 +16,8 @@ import { LOOK, lightAt } from "./looks.js";
 import { groundOf } from "./level.js";
 import { chunkKey } from "./lamps.js";
 import { makeBuns, makeDebris } from "./debris.js";
+import { makeQuality } from "../core/quality.js";
+import { warmUp } from "../core/warm.js";
 import { makeArmory } from "./armory.js";
 import { makeSky } from "./sky.js";
 import { makeStilts } from "./stilts.js";
@@ -382,7 +384,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance", stencil: false, depth: false });
   renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.25 : 1.5));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap; // not PCFSoft: three.js turns that into this at the first shadow, and every shader built before is built again
   renderer.info.autoReset = false;
   stage.append(renderer.domElement);
   const scene = new THREE.Scene();
@@ -468,11 +470,13 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   const crowd = await makeCrowd(scene, arena.crowd, { mobile, most: arena.seen });
   canal?.mirror(camera);
   const grade = new Grade(look.grade ?? 0);
+  let soft = null; // the contact shadows' pass, if this screen gets one
 
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
   if (!mobile) {
-    const ao = new N8AOPostPass(scene, camera);
+    const ao = (soft = new N8AOPostPass(scene, camera));
+    ao.autoDetectTransparency = ao.configuration.transparencyAware = false; // or it draws every leaf and spark twice more
     Object.assign(ao.configuration, { aoRadius: 1.0, distanceFalloff: 1, intensity: 2.0, halfRes: true, gammaCorrection: false });
     composer.addPass(ao);
   }
@@ -481,6 +485,9 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), grade, new HueSaturationEffect({ saturation: 0.1 }),
     new VignetteEffect({ darkness: 0.5, offset: 0.28 }), new SMAAEffect()));
 
+  let warming = false;
+  const sharp = renderer.getPixelRatio();
+  const quality = navigator.webdriver ? null : makeQuality(); // a slow card gets fewer pixels; the gates look at the full picture
   function resize() {
     renderer.setSize(innerWidth, innerHeight);
     composer.setSize(innerWidth, innerHeight);
@@ -568,6 +575,13 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     onFrame(cb) {
       let last = performance.now();
       renderer.setAnimationLoop((now) => {
+        if (warming) return void (last = now);
+        const less = quality?.frame((now - last) / 1000);
+        if (less) {
+          renderer.setPixelRatio(sharp * less.scale);
+          if (soft) soft.enabled = less.ao;
+          resize();
+        }
         cb(Math.min(0.1, Math.max(0, (now - last) / 1000)));
         last = now;
       });
@@ -856,16 +870,10 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
           unstand();
         };
       };
-      // the game loop runs while compileAsync waits and would take the fireballs away, so stand them up twice
-      let away = stand();
-      await renderer.compileAsync(scene, camera);
-      away();
-      away = stand();
-      scene.traverse((o) => {
-        for (const m of [o.material].flat()) if (m) for (const t of Object.values(m)) if (t?.isTexture) renderer.initTexture(t);
-      });
-      composer.render(0.016); // shadows and the screen passes too
-      away();
+      warming = true;
+      const took = await warmUp({ renderer, scene, camera, stand, say, canvas: composer.inputBuffer, draw: () => composer.render(0.016) });
+      warming = false;
+      return took;
     },
   };
   return view;

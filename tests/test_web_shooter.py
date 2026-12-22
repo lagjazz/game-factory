@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+from pathlib import Path
 
 import pytest
 
@@ -262,3 +263,9 @@ def test_min_wins_is_how_many_of_eight_the_computer_must_win():
     for bad in (0, 9, 2.5, "1"):
         with pytest.raises(web_shooter.ShooterSpecError, match="min_wins"):
             web_shooter.validate({**base, "min_wins": bad})
+
+
+def test_the_kinds_of_place_are_those_the_level_maker_builds():
+    js = "".join((Path(__file__).parents[1] / "kits/web/shooter/level" / f).read_text(encoding="utf-8") for f in ("town.js", "places.js"))
+    for kind in web_shooter.CELLS:
+        assert f"\n  {kind}(z, ctx) {{" in js

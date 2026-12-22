@@ -222,7 +222,7 @@ def join(games: list[dict[str, Any]]) -> dict[str, Any]:
 DEFAULTS = {"lighting": "dusk", "allies": [], "supplies": [], "pickups": [], "grenade": {}}
 
 
-CELLS = ("street", "checkpoint", "square", "yard")
+CELLS = ("street", "checkpoint", "square", "yard", "park", "market", "church", "camp", "bridge")
 NODE = ("id", "name", "at", "links", "brief", "threat", "lighting", "reward", "start", "final", "needs", "level", "intro")
 
 

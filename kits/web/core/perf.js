@@ -37,19 +37,40 @@ export function startPerf(gf) {
   let last = performance.now();
   let before = null;
   let frames = 0;
+  let late = 0;
+  let recent = [];
   let windowStart = last;
   const fetched = [];
   new PerformanceObserver((list) => {
     for (const e of list.getEntries()) fetched.push({ name: e.name.replace(location.origin, ""), end: e.responseEnd, ms: Math.round(e.duration), kb: Math.round((e.transferSize || e.encodedBodySize || 0) / 1024) });
   }).observe({ type: "resource", buffered: true });
+  // what the browser itself says of a long frame: which script ran and for how long, or that it was no script at all
+  const blamed = [];
+  try {
+    new PerformanceObserver((list) => {
+      for (const e of list.getEntries()) {
+        if (e.duration < LONG) continue;
+        const scripts = [...(e.scripts ?? [])].sort((a, b) => b.duration - a.duration).slice(0, 3)
+          .map((s) => `${Math.round(s.duration)}ms ${s.invokerType} ${s.invoker} ${s.sourceFunctionName || ""}@${s.sourceCharPosition ?? ""} forced ${Math.round(s.forcedStyleAndLayoutDuration ?? 0)}`);
+        blamed.push({ at: sec(e.startTime + e.duration), ms: Math.round(e.duration), blocking: Math.round(e.blockingDuration ?? 0), scripts });
+        if (blamed.length > 60) blamed.shift();
+        dirty = true;
+      }
+    }).observe({ type: "long-animation-frame", buffered: true });
+  } catch {
+    // an older browser: the stalls are still counted below
+  }
   const tick = (now) => {
     const gap = now - last;
     const c = counts(gf);
+    const fresh = gf.uses?.taken() ?? []; // drawn in a new way since the last frame (firstuse.js)
+    if (fresh.length) ((late += fresh.length), (recent = [...recent, ...fresh].slice(-12)));
+    recent = recent.filter((f) => f.at > last - 1500);
     if (report.ready_at === null && gf.ready) ((report.ready_at = sec(now)), (dirty = true));
     if (gap > LONG) {
       const during = fetched.filter((f) => f.end > last && f.end <= now).map((f) => `${f.name} ${f.kb}kB`);
       const diff = c && before ? Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v - before[k]]).filter(([k, v]) => v && k !== "calls")) : null;
-      report.long.push({ at: sec(now), ms: Math.round(gap), phase: gf.ready ? String(gf.sim?.state ?? "play") : "loading", new: diff, files: during.slice(0, 8) });
+      report.long.push({ at: sec(now), ms: Math.round(gap), phase: gf.ready ? String(gf.sim?.state ?? "play") : "loading", new: diff, files: during.slice(0, 8), fresh: recent.map((f) => `${f.what} ${f.use}`).slice(0, 6) });
       if (report.long.length > 200) report.long.shift();
       dirty = true;
     }
@@ -71,6 +92,10 @@ export function startPerf(gf) {
     dirty = false;
     report.loads = fetched.slice().sort((a, b) => b.ms - a.ms).slice(0, 15).map((f) => [f.name, f.ms, f.kb]);
     report.errors = gf.errors.slice(-10);
+    report.sharp = (gf.view?.renderer ?? gf.renderer)?.getPixelRatio() ?? null; // lower than the screen's: quality.js stepped in
+    report.blamed = blamed;
+    report.late = late; // ways of drawing that came up only in play
+    report.warmed = gf.warmed ?? null; // what the warm-up took on this card (warm.js)
     const body = JSON.stringify(report);
     if (beacon && navigator.sendBeacon) navigator.sendBeacon("/__perf", new Blob([body], { type: "application/json" }));
     else fetch("/__perf", { method: "POST", body, headers: { "Content-Type": "application/json" }, keepalive: true }).catch(() => {});

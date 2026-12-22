@@ -270,7 +270,8 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   });
 
   loading.say("Warming up");
-  await view.warm();
+  const { uses, ...took } = await view.warm();
+  Object.assign(gf, { uses, warmed: took });
   Object.assign(gf, { sim, view, hud, clock: 0, ready: true });
   loading.done();
   if (!bot && !query.has("skip") && !query.has("demo")) {
