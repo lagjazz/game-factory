@@ -43,12 +43,17 @@ def save_texture(tex):
     path = str(tex.get_outer().get_name()) if tex.get_outer() else tex.get_path_name().split(".")[0]
     if path in saved:
         return saved[path]
-    out = rel(path) + ".tga"
-    task = unreal.AssetExportTask()
-    task.object, task.filename, task.exporter = tex, os.path.join(JOB["out"], out), unreal.TextureExporterTGA()
-    task.automated, task.prompt, task.replace_identical = True, False, True
-    os.makedirs(os.path.dirname(task.filename), exist_ok=True)
-    saved[path] = out if unreal.Exporter.run_asset_export_task(task) and os.path.exists(task.filename) else None
+    # 16-bit sources (many normal maps) cannot be written as TGA: those come out as PNG
+    saved[path] = None
+    for ext, exporter in ((".tga", unreal.TextureExporterTGA), (".png", unreal.TextureExporterPNG)):
+        out = rel(path) + ext
+        task = unreal.AssetExportTask()
+        task.object, task.filename, task.exporter = tex, os.path.join(JOB["out"], out), exporter()
+        task.automated, task.prompt, task.replace_identical = True, False, True
+        os.makedirs(os.path.dirname(task.filename), exist_ok=True)
+        if unreal.Exporter.run_asset_export_task(task) and os.path.exists(task.filename):
+            saved[path] = out
+            break
     return saved[path]
 
 
@@ -136,7 +141,7 @@ if JOB["textures"]:
             continue
         try:
             f = save_texture(data.get_asset())
-            (done if f else failed).append({"asset": path, "kind": "Texture2D", "tga": f} if f else {"asset": path, "error": "tga export said no"})
+            (done if f else failed).append({"asset": path, "kind": "Texture2D", "tga": f} if f else {"asset": path, "error": "neither tga nor png export would write it"})
         except Exception as exc:
             failed.append({"asset": path, "error": str(exc)[:300]})
 with open(JOB["report"], "w") as f:

@@ -1,8 +1,9 @@
 {
   "name": "brawler_yan",
-  "model": "lib:chars/ue_warrior_rose.glb",
+  "model": "lib:chars/ue_assassin_girl.glb",
   "height": 1.7,
-  "faces": 40000,
+  "faces": 58000,
+  "texture": 2048,
   "hold": "fist",
   "clips": {
     "crouch": {

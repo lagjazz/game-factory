@@ -215,7 +215,7 @@ def test_bake_collects_the_files(char, tmp_path, monkeypatch):
         assert job["name"] == "hero"
 
     monkeypatch.setattr(char_worker, "_run_blender_script", blender)
-    monkeypatch.setattr(char_worker, "_web_glb", lambda src, dst: dst.write_text("glb"))
+    monkeypatch.setattr(char_worker, "_web_glb", lambda src, dst, *_: dst.write_text("glb"))
     report = char_worker.bake_character({**char, "weapon": {"model": str(tmp_path / "w.glb")}, "sprites": "2d"}, out)
     assert report["attacks"]["a1"]["reach_m"] == 1.5
     assert "grip_from" in report["problems"][0]
@@ -231,7 +231,7 @@ def test_an_elbow_turned_about_its_own_axis_is_a_problem(char, tmp_path, monkeyp
         (out / "hero_raw.glb").write_text("")
 
     monkeypatch.setattr(char_worker, "_run_blender_script", blender)
-    monkeypatch.setattr(char_worker, "_web_glb", lambda src, dst: dst.write_text("glb"))
+    monkeypatch.setattr(char_worker, "_web_glb", lambda src, dst, *_: dst.write_text("glb"))
     report = char_worker.bake_character(char, out)
     assert report["problems"] == [char_worker.twisted({"jab": 140})]
     assert "jab" in report["problems"][0] and "idle" not in report["problems"][0]

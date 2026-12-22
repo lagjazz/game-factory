@@ -1,8 +1,9 @@
 {
   "name": "brawler_jin",
-  "model": "lib:chars/sb_lan.glb",
+  "model": "lib:chars/sb_lan_coat.glb",
   "height": 1.82,
   "faces": 40000,
+  "texture": 2048,
   "hold": "fist",
   "clips": {
     "idle": "lib:anims/fighting_animset_pro/KB_Idle_3.fbx",

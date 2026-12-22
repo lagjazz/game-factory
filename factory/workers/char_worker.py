@@ -113,12 +113,16 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
         if kind not in SPRITE_PRESETS:
             raise CharSpecError(f"sprites must be one of {', '.join(SPRITE_PRESETS)}")
         sprites = {**SPRITE_PRESETS[kind], **(sprites if isinstance(sprites, dict) else {})}
+    texture = spec.get("texture", 1024)
+    if texture not in TEXTURES:
+        raise CharSpecError(f"texture (largest picture, pixels a side) must be one of {', '.join(map(str, TEXTURES))}")
     grip = _find_fbx(spec.get("grip_from", "greatsword_idle_great_sword_idle.fbx"))
     return {
         "name": name,
         "model": str(spec["model"]),
         "height": float(spec.get("height", 1.8)),
         "faces": int(spec.get("faces", 20000)),
+        "texture": texture,
         "weapon": weapon,
         "hold": hold,
         "in_place": bool(spec.get("in_place", hold in ("gun", "fist"))),
@@ -176,9 +180,12 @@ def _pack_sprites(job: dict[str, Any], report: dict[str, Any], out: Path) -> dic
     return meta
 
 
-def _web_glb(src: Path, dst: Path) -> None:
+TEXTURES = (512, 1024, 2048)  # pixels a side a character may keep; 1024 unless its spec says "texture"
+
+
+def _web_glb(src: Path, dst: Path, texture: int = 1024) -> None:
     cmd = [str(PATHS.gltf_transform_bin), "optimize", str(src), str(dst), "--compress", "meshopt", "--texture-compress", "webp"]
-    cmd += ["--texture-size", "1024", "--simplify", "false", "--join", "false", "--flatten", "false", "--palette", "false", "--instance", "false"]
+    cmd += ["--texture-size", str(texture), "--simplify", "false", "--join", "false", "--flatten", "false", "--palette", "false", "--instance", "false"]
     run = subprocess.run(cmd, env=PATHS.tool_env(), capture_output=True, text=True, timeout=300)
     if run.returncode != 0 or not dst.exists():
         raise RuntimeError(f"gltf-transform failed:\n{(run.stdout + run.stderr)[-1500:]}")
@@ -228,7 +235,7 @@ def bake_character(spec: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     data: dict[str, Any] = {"name": name, "height": job["height"], "glb": f"{name}.glb", "clips": report["clips"]}
     if job["sprites"]:
         data["sprites"] = _pack_sprites(job, report, out)
-    _web_glb(out / f"{name}_raw.glb", out / data["glb"])
+    _web_glb(out / f"{name}_raw.glb", out / data["glb"], job["texture"])
     (out / f"{name}.json").write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
     for junk in (frames, job_file, out / "bake.json", out / f"{name}_raw.glb"):
         shutil.rmtree(junk) if junk.is_dir() else junk.unlink(missing_ok=True)
