@@ -14,7 +14,7 @@ from pathlib import Path
 DATA = Path("/mnt/ai/game-factory-data/arpg")
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(DATA / "tools")]
 import kowloon_side as side
-from sealbreaker_story import SCENES
+from sealbreaker_story import ONE as SCENES
 
 rnd = random.Random(23)
 # the back line of each stretch (x from, x to, y of the fronts) and how near the wall people stand
@@ -277,7 +277,7 @@ def main() -> None:
     arena["arms"] = {"spots": [[14, -3.4], [29, 2.6], [40, -3.2], [55, 2.4], [70, -3.4], [84, 5.5], [95, -2.6], [108, 4.0], [124, -2.2], [141, 2.0], [161, -3.4], [178, 5.0], [192, -3.0]],
                      "kinds": ["pole", "bench", "umbrella"], "chance": 0.6}
     level = side.side_level()
-    level.update(name="九龙寨城", chapter="第一章", encounters=ENCOUNTERS, scenes=SCENES, voices=str(DATA / "voice"), recover=RECOVER)
+    level.update(name="九龙寨城", chapter="第一章", encounters=ENCOUNTERS, scenes=SCENES, recover=RECOVER)
     keep = {k: v for k, v in game["fighters"].items() if k in ("jin", "yan", "bram", "kade", "tie")}
     keep["yan"].update(hp=1450)
     for k, hp in (("bram", 1500), ("kade", 1450)):

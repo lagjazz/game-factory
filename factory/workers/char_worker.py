@@ -122,6 +122,9 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
     if texture not in TEXTURES:
         raise CharSpecError(f"texture (largest picture, pixels a side) must be one of {', '.join(map(str, TEXTURES))}")
     grip = _find_fbx(spec.get("grip_from", "greatsword_idle_great_sword_idle.fbx"))
+    fps = spec.get("fps", 60 if hold == "fist" else 30)
+    if fps not in (30, 60):
+        raise CharSpecError("fps (poses a second baked) is 30 or 60: 60 for a fighter, whose quick blows last a few frames")
     return {
         "name": name,
         "model": str(spec["model"]),
@@ -130,6 +133,7 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
         "texture": texture,
         "weapon": weapon,
         "hold": hold,
+        "fps": fps,
         "in_place": bool(spec.get("in_place", hold in ("gun", "fist"))),
         "grip_fbx": grip,
         "clips": clips,
@@ -186,6 +190,23 @@ def _pack_sprites(job: dict[str, Any], report: dict[str, Any], out: Path) -> dic
 
 
 TEXTURES = (512, 1024, 2048)  # pixels a side a character may keep; 1024 unless its spec says "texture"
+
+
+def clip_seconds(glb: Path) -> dict[str, float]:
+    """How long each animation in a GLB runs."""
+    raw = glb.read_bytes()
+    if raw[:4] != b"glTF":
+        return {}  # not a binary glTF: nothing to measure
+    head = json.loads(raw[20 : 20 + int.from_bytes(raw[12:16], "little")])
+    return {a["name"]: max(head["accessors"][s["input"]]["max"][0] for s in a["samplers"]) for a in head.get("animations", [])}
+
+
+def off_speed(glb: Path, clips: dict[str, dict]) -> list[str]:
+    """Clips whose poses in the model do not last as long as the game thinks they do (its data's seconds x rate)."""
+    real = clip_seconds(glb)
+    bad = [f"{k} {real[k]:.2f} s for {c['duration'] * c.get('rate', 1):.2f}" for k, c in clips.items()
+           if k in real and c["duration"] > 0.1 and abs(real[k] / (c["duration"] * c.get("rate", 1)) - 1) > 0.05]
+    return [f"clips play at the wrong speed (their poses against the game's seconds): {', '.join(bad[:6])}"] if bad else []
 
 
 def _web_glb(src: Path, dst: Path, texture: int = 1024) -> None:
@@ -245,7 +266,7 @@ def bake_character(spec: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     (out / f"{name}.json").write_text(json.dumps(data, separators=(",", ":")), encoding="utf-8")
     for junk in (frames, job_file, out / "bake.json", out / f"{name}_raw.glb"):
         shutil.rmtree(junk) if junk.is_dir() else junk.unlink(missing_ok=True)
-    problems = []
+    problems = off_speed(out / data["glb"], data["clips"])
     if job["weapon"] and job["hold"] == "blade" and report["grip_agreement"] < 0.75:
         problems.append("grip_from: the hands do not hold one handle; use a two-handed idle clip")
     armed = frozenset(c["name"] for c in job["clips"] if c.get("armed"))

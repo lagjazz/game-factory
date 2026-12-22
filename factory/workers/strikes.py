@@ -107,6 +107,41 @@ def striker(limbs: Track, a: int, b: int, roots: Track | None = None) -> str:
     return list(limbs)[int(np.argmax(gain))]
 
 
+def stretch(tip: list[list[float]], root: list[list[float]], at: int) -> list[float]:
+    """How far out a limb is, pose by pose, the way it is thrown: the way it points at pose `at`, the blow's end. Its
+    plain length would do for a punch; a leg swung on past the foe is as long again behind the body."""
+    d = np.array(tip, dtype=float) - np.array(root, dtype=float)
+    way = d[min(at, len(d) - 1)]
+    return [float(v) for v in d @ (way / max(1e-6, float(np.linalg.norm(way))))]
+
+
+HEAD = 1.5  # metres: how high a blow can still land on a standing man
+
+
+def below(out: list[float], heights: list[float], top: float = HEAD) -> list[float]:
+    """Stretch that counts only where the limb is no higher than a man's head; all of it when it is never that low."""
+    if min(heights) > top:
+        return out
+    return [v if z <= top else min(out) for v, z in zip(out, heights)]
+
+
+def landing(reach: list[float], a: int, b: int, held: int) -> list[int]:
+    """The part of a blow a..b in which it may land: from where the limb is nearly at full stretch until it starts home,
+    at most `held` poses after b. A window over the whole way out let a kick land with the knee still bent, and one
+    over the way back landed with the leg coming down."""
+    n = len(reach)
+    top_at = max(range(a, min(n, b + held + 1)), key=lambda i: reach[i])
+    low, top = min(reach[max(0, a - held) : a + 1]), reach[top_at]
+    if top - low < 0.05:
+        return [a, b]  # nothing stretches (a spin, a charge): as it was
+    line = low + 0.8 * (top - low)
+    first = next(i for i in range(a, top_at + 1) if reach[i] >= line)
+    last = top_at
+    while last + 1 < n and last - b < held and reach[last + 1] >= line:
+        last += 1
+    return [first, max(last, first + 1)]
+
+
 def describe(limbs: Track, a: int, b: int, fps: float, speed: float = 1.0, roots: Track | None = None) -> dict:
     """One blow for the game: its window in seconds, the limb, how far from the body axis it reaches, how low it gets."""
     k = striker(limbs, a, b, roots)

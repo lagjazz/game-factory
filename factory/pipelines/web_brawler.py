@@ -718,6 +718,8 @@ def pack_film(game: dict[str, Any], assets: Path) -> dict[str, Any]:
         voices = Path(level["voices"]) if level.get("voices") else None
         if voices:
             (assets / "voice").mkdir(parents=True, exist_ok=True)
+        elif (assets / "voice").exists():
+            shutil.rmtree(assets / "voice")  # a chapter that has gone silent
         scenes = {key: [_film_line(game, key, i, line, voices, assets / "voice") for i, line in enumerate(lines)] for key, lines in level["scenes"].items()}
         out["level"] = {**{k: v for k, v in level.items() if k != "voices"}, "scenes": scenes}
     return out

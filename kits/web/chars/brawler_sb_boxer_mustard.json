@@ -91,10 +91,10 @@
       "elbows": "down",
       "limb": "rfist",
       "timing": {
-        "startup": 9,
+        "startup": 11,
         "active": 3,
-        "hold": 4,
-        "recovery": 14
+        "hold": 6,
+        "recovery": 16
       }
     },
     "cross": {
@@ -102,10 +102,10 @@
       "attack": true,
       "limb": "rfist",
       "timing": {
-        "startup": 14,
+        "startup": 16,
         "active": 4,
-        "hold": 6,
-        "recovery": 18
+        "hold": 8,
+        "recovery": 20
       }
     },
     "hook": {
@@ -116,10 +116,10 @@
       "fbx": "lib:anims/ue_punch/A_uppercut_01.fbx",
       "attack": true,
       "timing": {
-        "startup": 20,
-        "active": 4,
-        "hold": 9,
-        "recovery": 22
+        "startup": 22,
+        "active": 5,
+        "hold": 11,
+        "recovery": 24
       }
     },
     "dash_punch": {

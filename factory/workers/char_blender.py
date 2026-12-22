@@ -21,7 +21,8 @@ import fist as fists  # noqa: E402  (plain numpy, tested in tests/test_fist.py)
 import feet  # noqa: E402  (plain numpy, tested in tests/test_feet.py)
 import twists  # noqa: E402  (plain numpy, tested in tests/test_twists.py)
 OUT = JOB["out"]
-FPS = 30
+FPS = JOB.get("fps", 30)  # poses a second in the baked clips
+COARSE = max(1, round(FPS / 30))  # blows are found on every COARSE-th pose: the finder is tuned to 30 a second
 IN_PLACE = {"idle", "walk", "run", "jump"}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -414,7 +415,7 @@ def ground(arm, meshes, poses, flying):
         set_pose(arm, p)
         low.append(min(v[:, 2].min() for v in world_verts(meshes)))
     low = np.array(low)
-    fix = np.full(len(low), low[:3].min()) if flying else smooth(low, 5)
+    fix = np.full(len(low), low[:3].min()) if flying else smooth(low, 4 * COARSE + 1)
     return [(Vector((o.x, o.y, o.z - float(d))), q) for (o, q), d in zip(poses, fix)]
 
 
@@ -546,6 +547,16 @@ def limb_tracks(arm, poses):
         roots["tip"].append(roots["rfist"][-1])
         hips.append(to_char(w @ hip_bone.head))
     return out, roots, hips
+
+
+def coarse(tracks):
+    """Tracks at the 30 poses a second the blow finder (strikes.py) is tuned to."""
+    return {k: v[::COARSE] for k, v in tracks.items()}
+
+
+def fine(blows):
+    """Blows found on coarse tracks, in poses of ours."""
+    return [[a * COARSE, b * COARSE] for a, b in blows]
 
 
 def named_limbs(spec, limbs, roots):
@@ -805,10 +816,10 @@ def process(arm, meshes):
             limbs_all, roots_all, hips_all = limb_tracks(arm, grasp(arm, poses, spec["armed"]) if spec.get("armed") else poses)
             limbs_all, roots_all = named_limbs(spec, limbs_all, roots_all)
             if spec.get("blows") == "front":  # a spinning kick: each pass of the foot in front is a hit
-                blows = strikes.front_blows(next(iter(limbs_all.values())))
+                blows = fine(strikes.front_blows(coarse(limbs_all)[next(iter(limbs_all))]))
                 spec = {**spec, "hits": len(blows)} if len(blows) > 1 else spec
             else:
-                blows = strikes.find_blows(limbs_all, FPS, speed, roots_all, hips_all if spec.get("limb") or spec.get("armed") else None)
+                blows = fine(strikes.find_blows(coarse(limbs_all), FPS / COARSE, speed, coarse(roots_all), hips_all[::COARSE] if spec.get("limb") or spec.get("armed") else None))
             if not blows:
                 raise SystemExit(f"clip {spec['name']}: no blow found (no fist, elbow, knee or foot goes out fast)")
             if isinstance(spec.get("blows"), int):  # a flurry: one long run of quick punches, counted apart
@@ -844,6 +855,15 @@ def process(arm, meshes):
                 limbs, roots, _ = limb_tracks(arm, part)
                 limbs, roots = named_limbs(spec, limbs, roots)
                 wins = win if isinstance(win[0], list) else [win]
+                if len(wins) == 1 and not spec.get("blows"):  # one blow: it lands at full stretch, not on its way
+                    k = strikes.striker(limbs, *wins[0], roots)
+                    a, b = wins[0]
+                    # a leg swings through: it is thrown where it is furthest in front, not where the swing ends
+                    at = max(range(a, b + 1), key=lambda i: limbs[k][min(i, len(limbs[k]) - 1)][0]) if k.endswith("foot") else b
+                    out = strikes.stretch(limbs[k], roots[k], at)
+                    # above a head there is nobody to land on: an uppercut lands on its way up
+                    wins = [strikes.landing(strikes.below(out, [p[2] for p in limbs[k]]), *wins[0], 2 * COARSE)]
+                    limbs, roots = {k: limbs[k]}, {k: roots[k]}
                 hits = [strikes.describe(limbs, a, b, FPS, rate, roots) for a, b in wins]
                 # the game reads tracks at time t * fps; window/limb/reach of the first blow, hits for all of them
                 row |= {"window": hits[0]["window"], "limb": hits[0]["limb"], "reach": hits[0]["reach"], "hits": hits, "fps": FPS * rate,
@@ -882,6 +902,9 @@ def export_glb(path):
     arm = next(o for o in bpy.data.objects if o.type == "ARMATURE")
     for t in arm.animation_data.nla_tracks:
         t.mute = False
+    # each FBX read sets the scene to its own frame rate, and the exporter turns frames into seconds by it: left as the
+    # last one had it, every clip of both heroes came out half as long and played at twice its speed
+    scene.render.fps, scene.render.fps_base = FPS, 1.0
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_animation_mode="NLA_TRACKS", export_force_sampling=True, export_frame_step=1)
     for t in arm.animation_data.nla_tracks:
         t.mute = True

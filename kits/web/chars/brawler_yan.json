@@ -56,17 +56,7 @@
       "attack": true,
       "timing": "light"
     },
-    "side_kick": {
-      "fbx": "lib:anims/ue_stylish_fighter/Attacks/Fighter_ComboA_5.fbx",
-      "attack": true,
-      "limb": "lfoot",
-      "timing": {
-        "startup": 5,
-        "active": 3,
-        "hold": 5,
-        "recovery": 10
-      }
-    },
+    "side_kick": {"fbx": "lib:anims/fighting_animset_pro/KB_m_SideKickLeft.fbx", "attack": true, "limb": "lfoot", "timing": {"startup": 12, "active": 5, "hold": 9, "recovery": 18}},
     "low_jab": {
       "elbows": "down",
       "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_Jab_R.fbx",
@@ -109,7 +99,7 @@
       "fbx": "lib:anims/ue_stylish_fighter/Attacks/Fighter_FlashKick.fbx",
       "attack": true,
       "flying": true,
-      "limb": "rfoot"
+      "limb": "lfoot"
     },
     "scissor_wind": {
       "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Combo06_1_IP.fbx",
@@ -144,10 +134,10 @@
       "attack": true,
       "limb": "rfoot",
       "timing": {
-        "startup": 9,
-        "active": 4,
-        "hold": 7,
-        "recovery": 17
+        "startup": 13,
+        "active": 5,
+        "hold": 10,
+        "recovery": 22
       }
     },
     "palm": {
@@ -156,10 +146,10 @@
       "hands": "open",
       "limb": "rfist",
       "timing": {
-        "startup": 7,
-        "active": 3,
-        "hold": 6,
-        "recovery": 14
+        "startup": 10,
+        "active": 4,
+        "hold": 8,
+        "recovery": 18
       }
     },
     "low_upper": {
@@ -203,7 +193,7 @@
     "arm_walk": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Walk.fbx", "loop": true, "armed": [-85, 0]},
     "arm_run": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Equip_Run01.fbx", "loop": true, "armed": [-85, 0]},
     "arm_swing": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack01.fbx", "attack": true, "armed": [-85, 0]},
-    "arm_thrust": {"fbx": "lib:anims/longsword_pro/Longs_Attack_Thrust2.fbx", "attack": true, "armed": [0, 0], "point": true, "timing": {"startup": 11, "active": 4, "hold": 6, "recovery": 16}},
+    "arm_thrust": {"fbx": "lib:anims/longsword_pro/Longs_Attack_Thrust2.fbx", "attack": true, "armed": [0, 0], "point": true, "timing": {"startup": 14, "active": 5, "hold": 8, "recovery": 20}},
     "arm_smash": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack05.fbx", "attack": true, "armed": [-85, 0]}
   }
 }

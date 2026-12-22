@@ -26,7 +26,7 @@ def blow(pack: str, name: str, limb: str | None = None, timing=None, **more) -> 
 
 
 # frames at 60 Hz: start-up, the blow, held at full stretch, back. Foes start slower than the hero, so one can see it
-QUICK, STEADY, BIG, HUGE = (9, 3, 4, 14), (14, 4, 6, 18), (20, 4, 9, 22), (30, 5, 14, 30)
+QUICK, STEADY, BIG, HUGE = (11, 3, 6, 16), (16, 4, 8, 20), (22, 5, 11, 24), (32, 6, 15, 32)
 
 STYLES: dict[str, dict] = {
     # a street kid: light, hops about, slides in at the ankles

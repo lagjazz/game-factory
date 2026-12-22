@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BrawlSim } from "../brawler/sim.js";
 import { reachOf } from "../brawler/ai.js";
-import { LUNGE, TIERS } from "../brawler/rules.js";
+import { LUNGE, TIERS, STEP_IN, stepIn } from "../brawler/rules.js";
 import { FPS, clip, blow, fakeChar, N, MOVES, GAME, CHARS, duel, idle, press, run, STICK, wrapAngle, motion } from "./brawler_fixture.js";
 
 describe("brawler sim", () => {
@@ -117,14 +117,15 @@ describe("brawler sim", () => {
       const p = sim.player;
       const d = sim.fighters.find((f) => f.team === "enemy");
       Object.assign(p, { x: 0, y: 0, yaw: 0 });
-      Object.assign(d, { x: 1.75, y: 0, yaw: Math.PI });
+      Object.assign(d, { x: 1.42, y: 0, yaw: Math.PI });
       d.def = { ...d.def, ai: { skill: 0, aggro: 0 } };
-      d.memory.plan = { range: 1.75 };
+      d.memory.plan = { range: 1.42 };
       d.memory.next = 1e9;
       return run(sim, 40, (i) => (i === 0 ? press("LP") : idle)).some((e) => e.type === "hit");
     };
-    expect(lands(MOVES)).toBe(false);
-    expect(lands({ ...MOVES, jab: { ...MOVES.jab, strike_r: 0.45 } })).toBe(true);
+    const rising = { ...MOVES, jab: { ...MOVES.jab, kind: "special" } }; // a normal would step in (stepIn)
+    expect(lands(rising)).toBe(false);
+    expect(lands({ ...rising, jab: { ...rising.jab, strike_r: 0.45 } })).toBe(true);
   });
 
   it("mid-strike, the stick reads toward the foe, not along a body turned to land the blow", () => {
@@ -550,7 +551,7 @@ describe("brawler sim", () => {
 describe("brawler ai", () => {
   it("reach comes from where the fist really goes, plus travel", () => {
     const { p } = duel(1);
-    expect(reachOf(p, "jab")).toBeCloseTo(0.8 + LUNGE.light + 0.3, 5); // a normal steps into its blow
+    expect(reachOf(p, "jab")).toBeCloseTo(0.8 + LUNGE.light + 0.75 * STEP_IN.light + 0.1, 5); // a normal steps in to its foe
     expect(reachOf(p, "wheel")).toBeCloseTo(0.9 + 2.5 + 0.3, 5);
     expect(reachOf(p, "palm")).toBeGreaterThan(10);
   });
@@ -671,5 +672,29 @@ describe("the swing's weight", async () => {
     expect(travelOf({ kind: "normal", tier: "heavy", travel: 2 })).toBe(2);
     expect(travelOf({ kind: "special", tier: "heavy" })).toBe(0);
     expect(travelOf({ kind: "normal", tier: "light", air: true })).toBe(0);
+  });
+});
+
+describe("a blow steps in so that it ends on the foe", () => {
+  const jab = { kind: "normal", tier: "light", travel: 0.2 };
+  it("as far as it has to, no further than it may, not at all when he is close", () => {
+    expect(stepIn(jab, 0.9, 1.4)).toBeCloseTo(0.4);
+    expect(stepIn(jab, 0.9, 0.8)).toBe(0);
+    expect(stepIn(jab, 0.9, 1.9)).toBeCloseTo(0.2 + STEP_IN.light);
+  });
+  it("at nobody, or somebody out of reach, only its own lunge; specials keep theirs", () => {
+    expect(stepIn(jab, 0.9, 5)).toBe(0.2);
+    expect(stepIn(jab, 0.9, null)).toBe(0.2);
+    expect(stepIn({ ...jab, kind: "special" }, 0.9, 1.4)).toBe(0.2);
+  });
+  it("lands with the fist on him, not a foot of air before him", () => {
+    for (const gap of [0.9, 1.2, 1.5]) {
+      const { sim, p, d } = duel(gap);
+      let hit = null;
+      for (let i = 0; i < 40 && !hit; i++) hit = run(sim, 1, () => (i === 0 ? press("LP") : idle)).find((e) => e.type === "hit");
+      expect(hit).toBeTruthy();
+      expect(Math.hypot(hit.at[0] - d.x, hit.at[1] - d.y)).toBeLessThan(0.3); // the middle of him; his chest is 0.17 nearer
+      expect(p.x).toBeLessThan(d.x);
+    }
   });
 });

@@ -95,10 +95,10 @@
       "attack": true,
       "limb": "rfist",
       "timing": {
-        "startup": 20,
-        "active": 4,
-        "hold": 9,
-        "recovery": 22
+        "startup": 22,
+        "active": 5,
+        "hold": 11,
+        "recovery": 24
       }
     },
     "knee": {
@@ -115,10 +115,10 @@
       "attack": true,
       "limb": "lfist",
       "timing": {
-        "startup": 30,
-        "active": 5,
-        "hold": 14,
-        "recovery": 30
+        "startup": 32,
+        "active": 6,
+        "hold": 15,
+        "recovery": 32
       }
     },
     "throw": {

@@ -11,11 +11,11 @@ from __future__ import annotations
 from typing import Any
 
 PHASES = ("startup", "active", "hold", "recovery")
-PRESETS = {  # 60 Hz frames, in the range of a classic shoto's normals
-    "light": {"startup": 4, "active": 3, "hold": 2, "recovery": 8},
-    "medium": {"startup": 7, "active": 3, "hold": 3, "recovery": 14},
-    "heavy": {"startup": 10, "active": 4, "hold": 4, "recovery": 20},
-    "sweep": {"startup": 8, "active": 3, "hold": 3, "recovery": 24},
+PRESETS = {  # 60 Hz frames, about half as long again as a classic shoto's normals: a 3D body needs longer to be read
+    "light": {"startup": 6, "active": 3, "hold": 4, "recovery": 12},
+    "medium": {"startup": 9, "active": 4, "hold": 6, "recovery": 17},
+    "heavy": {"startup": 13, "active": 5, "hold": 8, "recovery": 23},
+    "sweep": {"startup": 11, "active": 4, "hold": 7, "recovery": 27},
 }
 HOLD_DRIFT = 0.5  # source frames the limb creeps on during the hold, so it is out but not frozen dead
 
@@ -54,9 +54,29 @@ def plan(n: int, a: int, b: int, timing: dict[str, int], fps: float, back: int |
     at = lambda k, least: max(least, int(round(timing[k] * fps / 60)))  # noqa: E731
     s, act, h, r = at("startup", 1), at("active", 1), at("hold", 0), at("recovery", 1)
     home = min(max(b, back), n - 1) if back is not None else b + min(HOLD_DRIFT, n - 1 - b)
-    src: list[float] = []
-    src += [a * k / s for k in range(s)]
-    src += [a + (b - a) * k / act for k in range(act)]
-    src += [b + (home - b) * k / h for k in range(h)] if h else []
-    src += [home + (n - 1 - home) * k / r for k in range(r + 1)]
-    return src, [s, s + act]
+    knots = [(0.0, 0.0), (float(s), float(a)), (float(s + act), float(b))]
+    knots += [(float(s + act + h), float(home))] if h else []
+    knots += [(float(s + act + h + r), float(n - 1))]
+    return _flow(knots, s + act + h + r + 1), [s, s + act]
+
+
+def _flow(knots: list[tuple[float, float]], frames: int) -> list[float]:
+    """Source time for each output frame through the knots, its speed changing without a jolt and never running back
+    (a monotone cubic: Fritsch and Carlson). Straight lines between the phases made the body change speed in one frame
+    at every seam: wind-up, strike and way back read as three separate things."""
+    x, y = [k[0] for k in knots], [k[1] for k in knots]
+    slope = [(y[i + 1] - y[i]) / (x[i + 1] - x[i]) for i in range(len(x) - 1)]
+    m = [slope[0]]
+    for i in range(1, len(slope)):
+        p, q = slope[i - 1], slope[i]
+        w0, w1 = x[i] - x[i - 1], x[i + 1] - x[i]
+        m.append(0.0 if p * q <= 0 else 3 * (w0 + w1) / ((2 * w1 + w0) / p + (w1 + 2 * w0) / q))
+    m.append(slope[-1] * 0.35)  # settles into the guard instead of stopping dead in it
+    out, i = [], 0
+    for f in range(frames):
+        while i < len(slope) - 1 and f >= x[i + 1]:
+            i += 1
+        w = x[i + 1] - x[i]
+        t = (f - x[i]) / w
+        out.append(y[i] * (1 + 2 * t) * (1 - t) ** 2 + m[i] * w * t * (1 - t) ** 2 + y[i + 1] * t * t * (3 - 2 * t) + m[i + 1] * w * t * t * (t - 1))
+    return [min(max(v, 0.0), y[-1]) for v in out]

@@ -551,3 +551,23 @@ def test_the_heros_air_kicks_have_no_crouch_or_landing():
     for name in ("jump_kick", "jump_lkick"):
         clip = clips[name]
         assert clip.get("flying") and clip.get("level") and clip.get("trim"), name
+
+
+def _glb(path, seconds):
+    head = json.dumps({"accessors": [{"max": [seconds]}], "animations": [{"name": "jab", "samplers": [{"input": 0}]}]}).encode()
+    path.write_bytes(b"glTF" + (2).to_bytes(4, "little") + (20 + len(head)).to_bytes(4, "little") + len(head).to_bytes(4, "little") + b"JSON" + head)
+    return path
+
+
+def test_poses_that_play_at_the_wrong_speed_are_a_problem(tmp_path):
+    clips = {"jab": {"duration": 0.6, "rate": 1.0}}
+    assert char_worker.off_speed(_glb(tmp_path / "a.glb", 0.6), clips) == []
+    assert "jab" in char_worker.off_speed(_glb(tmp_path / "b.glb", 0.3), clips)[0]  # both heroes, for two days
+    assert char_worker.off_speed(_glb(tmp_path / "c.glb", 0.72), {"jab": {"duration": 0.6, "rate": 1.2}}) == []
+
+
+def test_a_fighter_is_baked_at_sixty_poses_a_second(tmp_path):
+    clips = {k: "a.fbx" for k in ("idle", "run", "hurt", "death")} | {"jab": {"fbx": "a.fbx", "attack": True}}
+    for wrong in (24, "60"):
+        with pytest.raises(char_worker.CharSpecError):
+            char_worker.build_job({"name": "f", "model": "m.glb", "hold": "fist", "clips": clips, "fps": wrong}, tmp_path)

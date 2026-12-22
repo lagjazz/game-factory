@@ -103,3 +103,26 @@ def test_a_flurry_seen_as_one_long_run_is_counted_as_its_punches():
     assert all(a < b for a, b in blows) and all(x[1] < y[0] for x, y in zip(blows, blows[1:]))
     with pytest.raises(ValueError, match="do not fit"):
         strikes.flurry([[0, 9]], 6)
+
+
+def test_a_blow_lands_at_full_stretch_not_on_its_way_or_back():
+    out = [0.3, 0.3, 0.35, 0.5, 0.7, 0.85, 0.9, 0.9, 0.88, 0.7, 0.4, 0.3]
+    a, b = strikes.landing(out, 2, 6, 2)
+    assert (a, b) == (5, 8)
+    assert strikes.landing([0.5] * 8, 2, 5, 2) == [2, 5]  # nothing stretches: left alone
+    back = [0.3, 0.6, 0.9, 0.9, 0.7, 0.5, 0.3]
+    assert strikes.landing(back, 1, 5, 1)[1] <= 3  # never while it comes home
+
+
+def test_a_leg_swung_on_behind_is_not_out():
+    root = [[0, 0, 1]] * 5
+    tip = [[0.2, 0, 0.2], [0.6, 0, 0.9], [1.0, 0, 1.1], [0.2, 0.9, 1.0], [-0.9, 0.3, 0.6]]
+    out = strikes.stretch(tip, root, 2)
+    assert out.index(max(out)) == 2 and out[4] < 0
+
+
+def test_an_uppercut_lands_on_its_way_up():
+    out, high = [0.2, 0.4, 0.6, 0.7, 0.8], [0.8, 1.1, 1.4, 1.8, 2.1]
+    a, b = strikes.landing(strikes.below(out, high), 0, 4, 1)
+    assert high[a] <= strikes.HEAD and a == 2
+    assert strikes.below([1, 2], [1.9, 2.0]) == [1, 2]

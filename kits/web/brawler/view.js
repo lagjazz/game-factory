@@ -11,7 +11,7 @@ import { makeVfx } from "./vfx.js";
 import { makeHitFx } from "./hitfx.js";
 import { TIERS } from "./rules.js";
 import { buildStreet } from "./street.js";
-import { drawnAt } from "./tween.js";
+import { clipTimeAt, drawnAt, yawAt } from "./tween.js";
 import { LOOK, lightAt } from "./looks.js";
 import { groundOf } from "./level.js";
 import { chunkKey } from "./lamps.js";
@@ -696,7 +696,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         const shiver = f.hitstop > 0 && ["hitstun", "blockstun", "launched", "knockdown", "ko", "dizzy"].includes(f.state) && !reduced ? 0.035 : 0;
         const [fx, fy, fz] = drawnAt(f, tween); // between the last two sim steps: no 60 Hz judder at 180 Hz
         b.group.position.set(fx + (Math.random() - 0.5) * shiver, fz + lift(fx, fy) + (f.stilts ?? 0), -fy + (Math.random() - 0.5) * shiver);
-        b.draw(dt);
+        b.draw(dt, { t: clipTimeAt(f, tween), yaw: yawAt(f, tween) });
         this.shadowOf(f, b, dt);
         b.base ??= b.group.scale.x;
         const sq = squash.get(f.id);

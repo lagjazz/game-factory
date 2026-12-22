@@ -5,7 +5,7 @@ import { arenaShape, clampInto, isOutside, reachOfArena, spawnAt } from "./arena
 import { InputLog, doubleTap, octant, ordered, relDigit, wanted } from "./inputs.js";
 import {
   BODY_R, CANCEL_AFTER, DASH, DIZZY, GRAVITY, HURT_R, JUGGLES, JUMP, KNOCKDOWN_LIE, DOWN, LAUNCH, LENIENCY, METER_MAX,
-  STEP, STRIKE_R, tempoAt, travelOf, STUN_DECAY_AFTER, SUPER_FREEZE, THROW_REACH, TIERS, rng, scaled, toCapsule, toWorld, wrap,
+  STEP, STRIKE_R, tempoAt, travelOf, stepIn, FOE_STEP, CORE, STUN_DECAY_AFTER, SUPER_FREEZE, THROW_REACH, TIERS, rng, scaled, toCapsule, toWorld, wrap,
   PUNISH, MERCY,
 } from "./rules.js";
 import { decide, started } from "./ai.js";
@@ -33,6 +33,9 @@ const AIRBORNE = new Set(["jump", "launched"]);
 
 const LEG = 0.15; // metres above the top of a stilt that still count as the leg
 const SWAY = 0.55; // a blow at the body of one on stilts does this much of its damage
+// seconds into its clip a struck body starts: the hit freezes the picture for an eighth of a second, and what one looks
+// at then must be a body already bent by the blow, not one still standing on guard
+const REEL = 0.13;
 const AIR_TOP = 0.9; // metres a tumbling body reaches above its lowest point, whatever its head does
 
 /**
@@ -47,10 +50,13 @@ export function contactOf(row) {
   const tr = h && row.limbs?.[h.limb];
   if (tr) {
     const fps = row.fps ?? 30;
-    let far = -1;
+    let far = -Infinity;
+    const window = tr.slice(Math.floor(h.window[0] * fps), Math.min(tr.length - 1, Math.ceil(h.window[1] * fps)) + 1);
+    const ahead = window.some((p) => p[0] > 0.5); // a leg that sweeps round lands where it passes the front, not where it is out to the side
     for (let i = Math.floor(h.window[0] * fps); i <= Math.min(tr.length - 1, Math.ceil(h.window[1] * fps)); i++) {
       const r = Math.hypot(tr[i][0], tr[i][1]);
-      if (r > far) ((far = r), (best = { aim: Math.atan2(tr[i][1], tr[i][0]), reach: r, z: tr[i][2] }));
+      const how = ahead ? tr[i][0] : r;
+      if (how > far) ((far = how), (best = { aim: Math.atan2(tr[i][1], tr[i][0]), reach: r, z: tr[i][2] }));
     }
   } else if (h) best = { aim: 0, reach: h.reach ?? 0.8, z: 1.2 };
   Object.defineProperty(row, "_contact", { value: best, enumerable: false });
@@ -295,6 +301,9 @@ export class BrawlSim {
     f.swung = 0;
     f.startX = f.x;
     f.startY = f.y;
+    // how far this one steps in: so that it ends on the foe it is thrown at (stepIn)
+    const { reach } = contactOf(row);
+    f.carry = f.air ? move.travel ?? 0 : stepIn(move, reach * f.scale + (move.tip ? move.tip - 1 : 0), tgt ? Math.hypot(tgt.x - f.x, tgt.y - f.y) : null, f.team === "player" ? 1 : FOE_STEP);
     f.clip = move.clip;
     f.t = 0;
     this.stats.used[key] = (this.stats.used[key] ?? 0) + (f === this.player ? 1 : 0);
@@ -326,7 +335,7 @@ export class BrawlSim {
   step(controls = {}) {
     this.frame++;
     if (this.state === "title" || this.state === "boon") return;
-    for (const f of this.fighters) f.was = [f.x, f.y, f.z]; // where the view draws from until the next step
+    for (const f of this.fighters) Object.assign(f, { was: [f.x, f.y, f.z], wasT: f.t, wasClip: f.clip, wasYaw: f.yaw }); // where the view draws from until the next step
     if (this.freeze > 0) {
       this.freeze--;
       return;
@@ -607,9 +616,10 @@ export class BrawlSim {
       f.heading = toT;
     }
     // travel: the move carries the body forward up to the last blow
-    const travel = f.air ? move.travel ?? 0 : travelOf(move);
+    const travel = f.carry ?? travelOf(move);
     if (travel) {
-      const k = Math.min(1, f.t / Math.max(0.05, last[1]));
+      // there as the blow goes out, not as it is over: a normal steps, then strikes from where it stands
+      const k = Math.min(1, f.t / Math.max(0.05, move.kind === "normal" && !f.air ? first[0] + (first[1] - first[0]) * 0.35 : last[1]));
       const ease = k * (2 - k);
       const h = f.heading ?? f.yaw;
       const nx = f.startX + Math.cos(h) * travel * ease;
@@ -666,7 +676,7 @@ export class BrawlSim {
     const move = f.move;
     const fps = row.fps ?? 30;
     row.hits.forEach((blow, i) => {
-      if (f.t < blow.window[0] || f.t > blow.window[1] + STEP * 2) return;
+      if (f.t < blow.window[0] - 0.002 || f.t > blow.window[1] + STEP * 2) return; // the data rounds to a thousandth
       if (move.projectile) return;
       if (move.kind === "throw") {
         if (f.hitDone[i].size) return;
@@ -676,7 +686,7 @@ export class BrawlSim {
         return;
       }
       const track = row.limbs?.[blow.limb];
-      const at = (tr) => toWorld(f, tr[Math.min(tr.length - 1, Math.floor(f.t * fps))], f.scale);
+      const at = (tr) => toWorld(f, tr[Math.min(tr.length - 1, Math.floor(f.t * fps + 1e-3))], f.scale);
       let p = track ? at(track) : toWorld(f, [blow.reach, 0, 1.2], f.scale);
       let along = [p];
       if (move.tip && track && row.limbs.rfist) {
@@ -690,6 +700,11 @@ export class BrawlSim {
         if (o.state === "knockdown" || (o.state === "launched" && o.juggle >= JUGGLES)) continue;
         const on = along.find((q) => this.touches(q, o, move.strike_r ?? STRIKE_R[blow.limb] ?? 0.18));
         if (!on) continue;
+        // still going in: it lands when it is in, so the freeze of the hit shows a fist on a body, not one before it
+        if (track && !move.tip && f.t + STEP < blow.window[1] && o.onGround) {
+          const [now, next] = [p, toWorld(f, track[Math.min(track.length - 1, Math.floor((f.t + STEP) * fps + 1e-3))], f.scale)].map((q, n) => Math.hypot(q[0] + n * (f.x - f.was[0]) - o.x, q[1] + n * (f.y - f.was[1]) - o.y));
+          if (now > CORE && next < now - 0.008) continue;
+        }
         if (move.armed) p = on;
         f.hitDone[i].add(o.id);
         const guard = this.blocks(o, f, move);
@@ -894,7 +909,7 @@ export class BrawlSim {
     const head = o.state === "launched" ? Math.max(this.headAt(o), AIR_TOP * o.scale) : this.headAt(o);
     const top = o.z + head + 0.05;
     if (p[2] > top + r || p[2] < o.z - r) return false;
-    return Math.hypot(p[0] - o.x, p[1] - o.y) <= r + HURT_R + LENIENCY;
+    return Math.hypot(p[0] - o.x, p[1] - o.y) <= r + HURT_R + LENIENCY + (o.onGround ? 0 : 0.12); // a tumbling body is wide
   }
 
   blocks(o, att, move, from = att) {
@@ -1031,14 +1046,14 @@ export class BrawlSim {
       o.vy = Math.sin(dir) * LAUNCH.back;
       o.z = Math.max(o.z, 0.05);
       this.setClip(o, "launched");
-      o.t = 0;
+      o.t = REEL / 2;
       return;
     }
     o.yaw = wrap(dir + Math.PI); // turned toward the blow
     if (move.on_hit === "knockdown" && !more) {
       back(tier.push * 1.6);
       this.setState(o, "knockdown", "knockdown");
-      o.t = 0;
+      o.t = REEL;
       return;
     }
     back(tier.push * (move.push ?? 1));
@@ -1049,7 +1064,7 @@ export class BrawlSim {
     const clip = o.crouch ? "hurt_low" : move.on_hit === "spin" || move.tier === "heavy" || move.tier === "crit_finisher" ? "hurt_heavy"
       : move.tier === "medium" ? (o.comboHits % 2 ? "hurt_mid" : side) : "hurt";
     this.setClip(o, clip);
-    o.t = 0;
+    o.t = REEL;
   }
 
   thrown(att, o, move) {
@@ -1098,7 +1113,7 @@ export class BrawlSim {
     if (this.projectiles.some((p) => p.owner === f)) return; // one at a time
     const blow = row.hits[0];
     const track = row.limbs?.[blow.limb];
-    const p = track ? toWorld(f, track[Math.min(track.length - 1, Math.floor(f.t * fps))], f.scale) : toWorld(f, [0.7, 0, 1.2]);
+    const p = track ? toWorld(f, track[Math.min(track.length - 1, Math.floor(f.t * fps + 1e-3))], f.scale) : toWorld(f, [0.7, 0, 1.2]);
     const s = { ...move.projectile, ...(move.projectile.by_button?.[f.button] ?? {}) };
     const h = f.heading ?? f.yaw;
     this.projectiles.push({ owner: f, move, x: p[0], y: p[1], z: Math.max(0.9, Math.min(1.35, p[2])), vx: Math.cos(h) * s.speed,

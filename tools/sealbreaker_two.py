@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path[:0] = [str(Path(__file__).resolve().parent)]
 import sealbreaker_water as w  # noqa: E402
 from sealbreaker_street import FOES, MEN, MOVESETS, PACE, WOMEN, _n, _s, _throw, soften, tough  # noqa: E402
-from sealbreaker_story2 import SCENES  # noqa: E402
+from sealbreaker_story import TWO as SCENES  # noqa: E402
 from sealbreaker_water import hz, props, rnd, town  # noqa: E402
 
 DATA = Path("/mnt/ai/game-factory-data/arpg")
@@ -206,7 +206,7 @@ def level() -> dict:
         return {"name": name, "at": [x, 0], "r": r, "from": spots, "enemies": [{"fighter": k, "count": c} for k, c in who.items()], "boon": more.get("boon", True), **more}
 
     return {
-        "name": "点睛", "chapter": "第二章", "start": [0, 0], "route": [[-2, 0], [END - 4, 0]], "margin": 40, "recover": 0.3, "scenes": SCENES, "voices": str(DATA / "voice_c2"),
+        "name": "点睛", "chapter": "第二章", "start": [0, 0], "route": [[-2, 0], [END - 4, 0]], "margin": 40, "recover": 0.3, "scenes": SCENES,
         "walk": [*w.walk(), {"rect": [w.END - 1.2, -3.8, DECK[0] + 0.6, 5.0]}, {"rect": [DECK[0] - 0.6, -2.95, DECK[1] + 0.6, 2.95]}, {"rect": [DECK[1] - 0.6, -3.8, END, 5.0]}],
         "bridges": [w.BRIDGE],
         "water": [{"rect": [-60, w.NEAR, YARD + 3, w.BANK], "z": Z}, {"rect": [w.CUT[0], -30, w.CUT[1], w.NEAR], "z": Z},

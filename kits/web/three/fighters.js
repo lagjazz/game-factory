@@ -9,6 +9,10 @@ import { BIGGER, exaggerate, SWING } from "../core/anim/exaggerate.js";
 import { damper } from "../core/anim/spring.js";
 import { legWarp, warpLegs } from "../core/anim/warp.js";
 
+// seconds for half the difference between two clips to fade: a blow takes over fast, a body coming back to its guard
+// flows, one that is struck snaps
+const HALF = { blow: 0.06, struck: 0.045, rest: 0.13 };
+const STRUCK = new Set(["hitstun", "launched", "knockdown", "ko"]);
 const MOST = 1.2; // radians the legs may turn from where the fighter faces (about 70°)
 const FOOT = new THREE.Vector3();
 const TARGET = new THREE.Vector3();
@@ -186,10 +190,12 @@ export function makeBody(src, f, scene) {
         const g = gaits[shown];
         return g ? { clip: shown, stride, speed: g.speed, duration: g.duration, planted: g.contacts.map((c) => c.filter(Boolean).length / c.length) } : { clip: shown };
       },
-      draw(dt) {
+      /** at: how far into its clip and which way it is drawn, when the caller blends between steps (brawler/tween.js). */
+      draw(dt, at = null) {
+        const [time, yaw] = [at?.t ?? f.t, at?.yaw ?? f.yaw];
         const name = actions[f.clip] ? f.clip : "idle";
         if (name !== shown) {
-          if (shown) inertia.jump();
+          if (shown) inertia.jump(HALF[f.state === "attack" ? "blow" : STRUCK.has(f.state) ? "struck" : "rest"]);
           if (gaits[name]) stride = gaits[name].start; // set off on a footfall
           shown = name;
         }
@@ -205,10 +211,10 @@ export function makeBody(src, f, scene) {
           const moved = Math.min(Math.hypot(dx, dz), 0.5);
           // one forward run clip: moving sideways turns the legs that way, moving away from the facing plays the
           // clip backwards (orientation warping, core/anim/warp.js)
-          if (moved > 1e-3) way = legWarp(Math.atan2(-dz, dx) - f.yaw, MOST);
+          if (moved > 1e-3) way = legWarp(Math.atan2(-dz, dx) - yaw, MOST);
           stride = (((stride + ((way.back ? -1 : 1) * moved) / covers) % gait.duration) + gait.duration) % gait.duration;
           a.time = stride;
-        } else if (a) a.time = Math.min(f.t * f.char.clips[name].rate, a.getClip().duration - 1e-3);
+        } else if (a) a.time = Math.min(time * f.char.clips[name].rate, a.getClip().duration - 1e-3);
         was = { x: group.position.x, z: group.position.z };
         inertia.mix(mixer, 0);
         // blows play as their clips were captured: turning the back and limbs further than the clip (exaggerate.js)
@@ -216,7 +222,7 @@ export function makeBody(src, f, scene) {
         const big = f.state === "attack" && f.char.exaggerate ? BIGGER[f.move?.tier] : 0;
         if (big) swing.forEach((b, i) => b.quaternion.fromArray(exaggerate(stance[i], b.quaternion.toArray(), big)));
         inertia.apply(dt);
-        group.rotation.y = f.yaw + Math.PI / 2;
+        group.rotation.y = yaw + Math.PI / 2;
         turned = damper(turned, stepping ? way.angle : 0, 0.06, dt);
         warpLegs(group, hips, spines, turned);
         planted = stepping ? plantedAt(gait, stride) : null;

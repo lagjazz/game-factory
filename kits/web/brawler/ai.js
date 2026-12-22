@@ -6,7 +6,7 @@
 // rest circle at a distance, so a crowd reads as a crowd, not a pile. And of those two only one swings at a time, with
 // a breath between turns, and none at a hero still blinking from getting up: two at once pin a hero to the floor.
 import { PICK, seek } from "./arms.js";
-import { METER_MAX, travelOf, wrap } from "./rules.js";
+import { FOE_STEP, METER_MAX, STEP_IN, travelOf, wrap } from "./rules.js";
 import { contactOf } from "./sim.js";
 import { EX, canRush } from "./combo.js";
 import { heroWay } from "./chapter.js";
@@ -29,7 +29,7 @@ export function reachOf(f, key) {
   if (f.memory.reach[key] != null) return f.memory.reach[key];
   const move = f.moves[key];
   const row = f.char.clips[move.clip];
-  const r = move.projectile ? move.projectile.range * 0.8 : row?.hits?.length ? contactOf(row).reach * f.scale + (move.tip ? move.tip - 1 : 0) + travelOf(move) + 0.3 : 0.9;
+  const r = move.projectile ? move.projectile.range * 0.8 : row?.hits?.length ? contactOf(row).reach * f.scale + (move.tip ? move.tip - 1 : 0) + travelOf(move) + (move.kind === "normal" ? (STEP_IN[move.tier] ?? 0) * (f.team === "player" ? 0.75 : FOE_STEP) + 0.1 : 0.3) : 0.9;
   f.memory.reach[key] = r;
   return r;
 }

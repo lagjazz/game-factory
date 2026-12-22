@@ -103,7 +103,7 @@ export function chargeOf(f) {
   const k = Math.max(0, Math.min(1, f.t / Math.max(0.05, blow.window[0])));
   const track = blow.limb && f.row.limbs?.[blow.limb];
   const fps = f.row.fps ?? 30;
-  const at = track ? toWorld(f, track[Math.min(track.length - 1, Math.floor(f.t * fps))], f.scale ?? 1) : toWorld(f, [0.55, 0, 1.1], f.scale ?? 1);
+  const at = track ? toWorld(f, track[Math.min(track.length - 1, Math.floor(f.t * fps + 1e-3))], f.scale ?? 1) : toWorld(f, [0.55, 0, 1.1], f.scale ?? 1);
   return { at, k, look: lookOf(shot.by_button?.[f.button]?.look ?? shot.look) };
 }
 const FLICK = 14;

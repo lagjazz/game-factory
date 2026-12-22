@@ -90,10 +90,10 @@
       "attack": true,
       "limb": "rfist",
       "timing": {
-        "startup": 9,
+        "startup": 11,
         "active": 3,
-        "hold": 4,
-        "recovery": 14
+        "hold": 6,
+        "recovery": 16
       }
     },
     "low_kick": {
@@ -101,10 +101,10 @@
       "attack": true,
       "limb": "rfoot",
       "timing": {
-        "startup": 9,
+        "startup": 11,
         "active": 3,
-        "hold": 4,
-        "recovery": 14
+        "hold": 6,
+        "recovery": 16
       }
     },
     "slide": {

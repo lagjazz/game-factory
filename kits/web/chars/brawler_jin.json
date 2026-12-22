@@ -51,10 +51,10 @@
       "attack": true,
       "limb": "rfist",
       "timing": {
-        "startup": 4,
+        "startup": 6,
         "active": 3,
-        "hold": 4,
-        "recovery": 9
+        "hold": 6,
+        "recovery": 13
       }
     },
     "hook": {
@@ -62,32 +62,22 @@
       "attack": true,
       "limb": "rfist",
       "timing": {
-        "startup": 11,
-        "active": 4,
-        "hold": 12,
-        "recovery": 18
+        "startup": 14,
+        "active": 5,
+        "hold": 13,
+        "recovery": 22
       }
     },
-    "front_kick": {
-      "fbx": "lib:anims/ue_stylish_fighter/Attacks/Fighter_ComboA_5.fbx",
-      "attack": true,
-      "limb": "lfoot",
-      "timing": {
-        "startup": 6,
-        "active": 3,
-        "hold": 6,
-        "recovery": 11
-      }
-    },
+    "front_kick": {"fbx": "lib:anims/fighting_animset_pro/KB_p_MidKickStraight_R.fbx", "attack": true, "limb": "rfoot", "timing": {"startup": 11, "active": 4, "hold": 9, "recovery": 18}},
     "roundhouse": {
       "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Attack03_IP.fbx",
       "attack": true,
       "limb": "rfoot",
       "timing": {
-        "startup": 10,
-        "active": 4,
-        "hold": 7,
-        "recovery": 18
+        "startup": 14,
+        "active": 5,
+        "hold": 10,
+        "recovery": 23
       }
     },
     "low_jab": {
@@ -101,19 +91,13 @@
       "attack": true,
       "limb": "rfist",
       "timing": {
-        "startup": 8,
-        "active": 4,
-        "hold": 8,
-        "recovery": 18
+        "startup": 11,
+        "active": 5,
+        "hold": 10,
+        "recovery": 22
       }
     },
-    "low_kick": {
-      "fbx": "lib:anims/kimodo_fight/k_low_kick.fbx",
-      "attack": true,
-      "limb": "rfoot",
-      "windup": 0.3,
-      "recover": 0.4
-    },
+    "low_kick": {"fbx": "lib:anims/ue_martial/attacks_Lower_kick1.fbx", "attack": true, "limb": "rfoot", "timing": {"startup": 9, "active": 4, "hold": 7, "recovery": 15}},
     "sweep": {
       "fbx": "lib:anims/kimodo_fight/k_sweep.fbx",
       "attack": true,
@@ -219,7 +203,7 @@
     "arm_walk": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Walk.fbx", "loop": true, "armed": [-85, 0]},
     "arm_run": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Equip_Run01.fbx", "loop": true, "armed": [-85, 0]},
     "arm_swing": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack01.fbx", "attack": true, "armed": [-85, 0]},
-    "arm_thrust": {"fbx": "lib:anims/longsword_pro/Longs_Attack_Thrust2.fbx", "attack": true, "armed": [0, 0], "point": true, "timing": {"startup": 11, "active": 4, "hold": 6, "recovery": 16}},
+    "arm_thrust": {"fbx": "lib:anims/longsword_pro/Longs_Attack_Thrust2.fbx", "attack": true, "armed": [0, 0], "point": true, "timing": {"startup": 14, "active": 5, "hold": 8, "recovery": 20}},
     "arm_smash": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack05.fbx", "attack": true, "armed": [-85, 0]}
   }
 }

@@ -57,3 +57,15 @@ def test_plan_squeezes_a_long_extension_into_the_hold():
     held = src[win[1] : win[1] + 3]
     assert held[0] == pytest.approx(12) and held[-1] == pytest.approx(24)  # the source's 12 frames out pass in the hold
     assert src[win[1] + 2 :][0] == pytest.approx(24) and src[-1] == 29
+
+
+def test_the_flow_never_jolts():
+    t = timing.frames("heavy")
+    src, win = timing.plan(60, 24, 30, t, fps=60, back=36)
+    speed = [b - a for a, b in zip(src, src[1:])]
+    assert min(speed) >= 0
+    top = max(speed)
+    # straight pieces went from the wind-up's pace to the blow's in one frame; now no frame changes pace by half the top
+    assert max(abs(b - a) for a, b in zip(speed, speed[1:])) < 0.5 * top
+    assert src[win[0]] == pytest.approx(24) and src[win[1]] == pytest.approx(30)
+    assert speed[-1] < speed[-6]  # it settles into the guard

@@ -51,8 +51,9 @@ export class Inertia {
     this.clip = [this.bones.map((b) => b.quaternion.toArray()), this.bones.map((b) => b.position.toArray())];
   }
 
-  /** The clip changes this frame: fade out the difference from what was on screen. */
-  jump() {
+  /** The clip changes this frame: fade out the difference from what was on screen; halflife: how fast, from now on. */
+  jump(halflife = this.halflife) {
+    this.halflife = halflife;
     this.pending = true;
   }
 
