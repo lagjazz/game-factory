@@ -274,6 +274,8 @@ def main() -> None:
                  alive=living() + [{"kind": "wok", "at": [round(x + 0.1, 2), round(y - 0.1, 2), 1.02]} for x, y, *_ in carts[::2]]
                  + [{"kind": "cat", "at": [round(x + 0.62, 2), round(y - 0.3, 2), 1.03], "scale": 0.62} for x, y, *_ in carts[1::3]] + shops,
                  shops={p.stem: str(p) for p in sorted((DATA / "shops").glob("*.png"))}, **light())
+    arena["arms"] = {"spots": [[14, -3.4], [29, 2.6], [40, -3.2], [55, 2.4], [70, -3.4], [84, 5.5], [95, -2.6], [108, 4.0], [124, -2.2], [141, 2.0], [161, -3.4], [178, 5.0], [192, -3.0]],
+                     "kinds": ["pole", "bench", "umbrella"], "chance": 0.6}
     level = side.side_level()
     level.update(name="九龙寨城", chapter="第一章", encounters=ENCOUNTERS, scenes=SCENES, voices=str(DATA / "voice"), recover=RECOVER)
     keep = {k: v for k, v in game["fighters"].items() if k in ("jin", "yan", "bram", "kade", "tie")}

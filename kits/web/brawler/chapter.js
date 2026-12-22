@@ -108,5 +108,10 @@ export function heroWay(sim, f) {
   if (!enc) return {};
   const [tx, ty] = routeTarget(sim.level, [f.x, f.y], enc.at);
   const a = Math.atan2(ty - f.y, tx - f.x);
-  return { sx: Math.cos(a), sy: Math.sin(a), run: true };
+  // wedged between a crate and the edge of the street: a moment sideways, one way and then the other
+  const m = f.memory;
+  if (Math.hypot(f.x - (m.wayX ?? 1e9), f.y - (m.wayY ?? 1e9)) > 0.6) Object.assign(m, { wayX: f.x, wayY: f.y, wayAt: sim.frame });
+  const stuck = sim.frame - (m.wayAt ?? sim.frame);
+  const side = stuck > 45 ? a + (Math.floor(stuck / 45) % 2 ? 1 : -1) * 1.9 : a;
+  return { sx: Math.cos(side), sy: Math.sin(side), run: true };
 }

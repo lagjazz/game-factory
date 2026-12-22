@@ -73,6 +73,9 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
         limb = c.get("limb")
         if limb is not None and not all(k in STRIKING for k in ([limb] if isinstance(limb, str) else limb)):
             raise CharSpecError(f"clips.{clip_name}.limb must be one or a list of: {', '.join(STRIKING)}")
+        armed = c.get("armed")
+        if armed is not None and not (isinstance(armed, list) and len(armed) == 2 and all(isinstance(v, (int, float)) and abs(v) <= 180 for v in armed)):
+            raise CharSpecError(f"clips.{clip_name}.armed: [right, left], the degrees each hand rolls onto the stick it holds")
         if "timing" in c:
             if "hits" in c or "split" in c:
                 raise CharSpecError(f"clips.{clip_name}.timing is for one blow: not with hits or split")
@@ -191,6 +194,7 @@ def _web_glb(src: Path, dst: Path, texture: int = 1024) -> None:
         raise RuntimeError(f"gltf-transform failed:\n{(run.stdout + run.stderr)[-1500:]}")
 
 
+ARMED_LIMIT = 140  # the same with a stick in the fists: the hand is rolled onto it at the wrist (char_blender grasp)
 ELBOW_LIMIT = 90  # degrees an elbow may turn about its own axis; past this the forearm skin wrings like a towel
 
 
@@ -209,9 +213,9 @@ def _check_torso(clip_name: str, c: dict) -> None:
             raise CharSpecError(f"{where}.{k} must be a number of degrees within ±{TORSO_LIMITS[k]}")
 
 
-def twisted(elbows: dict[str, float]) -> str | None:
+def twisted(elbows: dict[str, float], armed: frozenset[str] = frozenset()) -> str | None:
     """The problem to report for clips whose elbow turns too far about its own axis, or None."""
-    bad = {k: v for k, v in elbows.items() if v > ELBOW_LIMIT}
+    bad = {k: v for k, v in elbows.items() if v > (ARMED_LIMIT if k in armed else ELBOW_LIMIT)}
     if not bad:
         return None
     worst = ", ".join(f"{k} {round(v)}°" for k, v in sorted(bad.items(), key=lambda kv: -kv[1]))
@@ -242,8 +246,9 @@ def bake_character(spec: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     problems = []
     if job["weapon"] and job["hold"] == "blade" and report["grip_agreement"] < 0.75:
         problems.append("grip_from: the hands do not hold one handle; use a two-handed idle clip")
-    if twisted(elbows):
-        problems.append(twisted(elbows))
+    armed = frozenset(c["name"] for c in job["clips"] if c.get("armed"))
+    if twisted(elbows, armed):
+        problems.append(twisted(elbows, armed))
     if data.get("sprites", {}).get("warning"):
         problems.append(data["sprites"]["warning"])
     attacks = {k: {"window": v["window"], "seconds": v["duration"], "reach_m": v["reach"]} for k, v in data["clips"].items() if "window" in v}

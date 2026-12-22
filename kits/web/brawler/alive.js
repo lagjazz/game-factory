@@ -439,7 +439,7 @@ function motes(scene, color) {
 }
 
 /** Sunbeams that fall slantwise between the roofs: [x, y, width, strength]. dir: the way the light goes (three.js). */
-function shafts(scene, rows, dir, color) {
+function shafts(scene, rows, dirAt, color) {
   if (!rows.length) return () => {};
   const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(color) } },
@@ -453,6 +453,7 @@ function shafts(scene, rows, dir, color) {
   const parts = [];
   for (const [i, [x, y, w, k = 1]] of rows.entries()) {
     const foot = v3(x, y, 0);
+    const dir = dirAt(x);
     const top = foot.clone().addScaledVector(dir, -9 / -dir.y);
     for (let n = 0; n < 3; n++) {
       const off = (n - 1) * 0.5 + (hash(i * 3 + n) - 0.5) * 0.4;
@@ -486,7 +487,7 @@ function shade(scene, rows) {
 /**
  * @param rows arena.alive  @param opts {dir: the sunlight's way, warm: its colour, shafts, shade, fire(at, k), pop(at)}
  */
-export function makeAlive(scene, rows = [], { dir, warm = 0xffd9a0, beams = [], roofs = [], pics = "./assets/shops/", fire = () => {}, pop = () => {}, height = () => 900 } = {}) {
+export function makeAlive(scene, rows = [], { dir, dirAt = () => dir, warm = 0xffd9a0, beams = [], roofs = [], pics = "./assets/shops/", fire = () => {}, pop = () => {}, height = () => 900 } = {}) {
   const of = (kind) => rows.filter((r) => r.kind === kind);
   const hung = [...signs(scene, of("sign")), ...lanterns(scene, of("lanterns"))];
   const cloth = washing(scene, of("washing"));
@@ -495,7 +496,7 @@ export function makeAlive(scene, rows = [], { dir, warm = 0xffd9a0, beams = [], 
   const turning = fans(scene, of("fan"));
   const litter = papers(scene);
   const dust = motes(scene, warm);
-  const beam = shafts(scene, beams, dir, warm);
+  const beam = shafts(scene, beams, dirAt, warm);
   shade(scene, roofs);
   shops(scene, of("shop"), pics);
   const woks = of("wok").map((r, i) => ({ at: r.at, next: 1 + i * 1.3, left: 0 }));

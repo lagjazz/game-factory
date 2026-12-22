@@ -150,6 +150,22 @@ gf web-serve $P                # 4. 自己玩
 - **看不见的墙**：身体离每块地的边缘至少 0.4 米，两块地重叠不到 0.8 米，中间就过不去。构建时 `brawler_walk.py` 沿主路逐点检查，有断口直接报错。
 - 徽州水乡的模型由 `tools/water_town_textures.py`（调色）和 `tools/water_town_blender.py` 生成，在素材库 `lib:buildings/hz_*`、`lib:props/hz_*`；街上的小道具 `lib:props/town_*` 来自虚幻商城，`ue_only`。
 
+## 捡来的武器（`arena.arms`，2026-12-22）
+
+- `"arms": {"spots": [[x, y], ...], "kinds": ["pole", "bamboo", "bench", "umbrella"], "chance": 0.6}`：每局开始，每个点按 `chance` 随机放一件。数值在 `brawler/arms.js` 的 `ARMS`（伸出多长、挥和砸的伤害、能用几下）。
+- **敌人**：手空、不是头目、6.5 米内有、别人没在捡，就跑去捡；拿着够得更远、打得更疼；被打倒或击飞就脱手掉在地上，打够次数会断。**主角**：站在旁边按轻拳捡（头上有提示），轻拳变成挥，重拳变成砸，腿法和必杀照旧。
+- **自带武器**：人物写 `"arm": "spear"`（或任何一种），被打倒不脱手，打败了才掉在地上，主角可以捡。
+- **动作**：人物规格里要有 `arm_idle`、`arm_walk`、`arm_run`、`arm_swing`、`arm_smash`，写 `"armed": [右手, 左手]`，是两只手绕手指方向转正的角度（Frank 枪法 `[-85, 0]`，Oriental 枪法 `[-64, 42]`）；不写的话棍子会从手背穿过去。烘焙时记录棍梢轨迹（一米长），游戏里按武器长度拉长，所以打得到的地方就是看得见的地方。
+- 模型由 `tools/street_arms_blender.py` 做，沿 z 轴、拳头在原点，一件一种材质（多材质、双面材质都会多花绘制调用或在打斗中新建着色器）。
+
+## 高跷（`"stilts": 0.85`）
+
+人物写 `stilts`（米）。打上身只让他晃，伤害减半、不会倒；打到腿（高跷顶往上 0.15 米以内）就从上面摔下来，之后是普通人。规则在 `sim.js` 的 `hit`、`topple`，画面在 `stilts.js`。
+
+## 时辰（`arena.hours`）
+
+`[{"x": 0, "look": "mist"}, {"x": 80, "look": "forenoon", "over": 26}, ...]`：走到哪儿就是几点，灯光、雾、水色、曝光在到达前 `over` 米内慢慢变过去。灯光表在 `brawler/looks.js`。
+
 ## 过场像电影（`cinema.js`）
 
 `level.scenes` 的一句可以带：`shot: {on, from, to, look, lookTo, fov, sec}`（镜头相对某人的位置，x 东、y 北、z 上，米）、`act: {hero 或角色: 动作}`、`panel`（全屏插画，图在 `panels`；`""` 收起）、`cue`（`rain` / `clear` / `memory` / `now` / `music:名字`）、`title`（`大字|小字`）、`wait`（没台词的停顿，秒）。`who: "npc"` 是路人或已经倒下的敌人。带这些的句子会自己往下走：有配音就等配音说完，没有就按字数。

@@ -124,7 +124,7 @@ export function trackClip(scene, clip) {
   return out;
 }
 
-const STEPS = /^(walk|run|crouch_walk|crouch_back|crouch_left|crouch_right)/;
+const STEPS = /^(arm_)?(walk|run|crouch_walk|crouch_back|crouch_left|crouch_right)/;
 
 /** The gait of every clip of a character that walks: {clip name: gait}. */
 export function gaitsOf(kit) {

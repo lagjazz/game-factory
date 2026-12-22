@@ -1,6 +1,8 @@
 // Text and bars over the fight (kits/web/brawler): health with a falling damage trail, the three-bar meter, the boss
 // bar, small bars over thugs, the combo counter, round and VS banners, the super's name, K.O., boon cards, the move
 // list, an input display, and the title and end screens. Plain DOM.
+import { gamepad } from "./pad.js";
+import { PICK, canArm, within } from "./arms.js";
 import "./style.css";
 import { A, LEFT, MENU, RIGHT, watcher } from "./pad.js";
 import { METER_MAX } from "./rules.js";
@@ -349,10 +351,28 @@ export class Hud {
       this.q("[data-btrail]").style.width = `${this.btrail * 100}%`;
     }
     this.overHeads(sim, view);
+    this.lying(sim, view);
     this.map?.update(sim, view);
     this.comboT -= dt;
     if (this.comboT <= 0) this.q("[data-combo]").classList.remove("on");
     this.inputs(p);
+  }
+
+  /** Beside something to swing, with empty hands: the button that picks it up, over it. */
+  lying(sim, view) {
+    const p = sim.player;
+    const it = p && !p.arm && canArm(p) && ["idle", "walk", "run", "crouch"].includes(p.state) && sim.state === "fight" ? within(sim.arms, p, PICK.reach) : null;
+    const at = it && view.toScreen(it.x, it.y, 0.55);
+    if (!this.pick) {
+      this.pick = document.createElement("div");
+      this.pick.className = "bw-over";
+      this.q("[data-overs]").append(this.pick);
+    }
+    this.pick.hidden = !at;
+    if (!at) return;
+    const text = `${gamepad() ? "Ⓧ" : "U"} 捡起${{ pole: "扁担", bamboo: "竹篙", bench: "条凳", umbrella: "油纸伞", spear: "红缨枪" }[it.kind] ?? ""}`;
+    if (this.pick.textContent !== text) this.pick.textContent = text;
+    this.pick.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
   }
 
   overHeads(sim, view) {

@@ -25,6 +25,8 @@ def test_a_chapter_without_water_passes():
     ({"water": [{"rect": [0, 0, 1, 3], "z": 1}]}, {}, "surface"),
     ({"water": [{"rect": [0, 0, 1, 3], "z": -1}, {"rect": [4, 0, 5, 3], "z": -2}]}, {}, "same for all"),
     ({"margin": 200}, {}, "margin"),
+    ({}, {"hours": [{"x": 0, "look": "teatime"}]}, "hours"),
+    ({}, {"hours": [{"x": 9, "look": "mist"}, {"x": 2, "look": "dusk"}]}, "hours"),
     ({"water": "wet"}, {}, "lists stretches"),
     ({}, {"river": {"x": [0, 1], "y": [0, 1]}}, "needs level.water"),
     (LEVEL, {"river": {"x": 3, "y": [0, 1]}}, "arena.river is"),
@@ -45,3 +47,12 @@ def test_a_splash_is_two_takes_that_die_away(tmp_path, monkeypatch):
     x = fight_sfx.sf.read(made[0])[0]
     assert 0.8 < np.abs(x).max() <= 0.9
     assert np.abs(x[-50:]).max() < 0.02
+
+
+def test_the_hours_are_lights_the_runtime_knows():
+    from pathlib import Path
+
+    from factory.pipelines.brawler_water import HOURS
+
+    js = (Path(__file__).parents[1] / "kits/web/brawler/looks.js").read_text(encoding="utf-8")
+    assert all(f"  {h}: {{ sun:" in js for h in HOURS)

@@ -165,6 +165,12 @@ def test_a_fighter_strikes_with_bare_hands_and_feet(char, tmp_path):
     assert next(c for c in down["clips"] if c["name"] == "jab")["elbows"] == "down"
     with pytest.raises(char_worker.CharSpecError, match="elbows"):
         char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "elbows": "up"}}}, tmp_path)
+    # a clip with a stick in the hands says how far each hand rolls onto it
+    held = {"fbx": "a.fbx", "attack": True, "armed": [-85, 0]}
+    assert next(c for c in char_worker.build_job({**fighter, "clips": {**fighter["clips"], "swing": held}}, tmp_path)["clips"] if c["name"] == "swing")["armed"] == [-85, 0]
+    for bad in (True, [10], [10, 400], "stick"):
+        with pytest.raises(char_worker.CharSpecError, match="armed"):
+            char_worker.build_job({**fighter, "clips": {**fighter["clips"], "swing": {**held, "armed": bad}}}, tmp_path)
     # an attack's upper body can be twisted (degrees about the vertical) and leaned (toward the fighter's left)
     turned = char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "torso": {"twist": -40, "lean": 8}}}}, tmp_path)
     assert next(c for c in turned["clips"] if c["name"] == "jab")["torso"] == {"twist": -40, "lean": 8}
@@ -242,6 +248,9 @@ def test_twisted_names_only_clips_over_the_limit():
     assert char_worker.twisted({}) is None
     assert char_worker.twisted({"a": 90}) is None
     assert "b 120°" in char_worker.twisted({"a": 30, "b": 120})
+    held = frozenset({"swing"})  # a stick in the fists: the hand is rolled onto it, more is allowed
+    assert char_worker.twisted({"swing": 132}, held) is None
+    assert "swing 150°" in char_worker.twisted({"swing": 150}, held)
 
 
 # ---- scenery ---------------------------------------------------------------

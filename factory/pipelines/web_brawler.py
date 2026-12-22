@@ -16,6 +16,7 @@ from typing import Any
 from factory.asset_lib import AssetLibError
 from factory.asset_lib import resolve as resolve_ref
 from factory.config import PATHS
+from factory.pipelines.brawler_arms import arms_problems
 from factory.pipelines.brawler_walk import route_break
 from factory.pipelines.brawler_water import water_problems
 from factory.workers.blender_worker import _run_blender_script
@@ -749,6 +750,8 @@ def validate(game: dict[str, Any]) -> None:
     if not isinstance(recover, (int, float)) or not 0 <= recover <= 1:
         raise BrawlerSpecError("recover (share of health back between trials) must be 0 to 1")
     _check_arena(game["arena"], "level" in game)
+    for wrong in arms_problems(game)[:1]:
+        raise BrawlerSpecError(wrong)
     if "waves" in game:
         _check_waves(game)
     if "level" in game:
@@ -862,5 +865,5 @@ def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]
         return {**packed, "style": "street", "bounds": arena["bounds"], "yard": arena.get("yard", arena["bounds"]),
                 "lights": arena.get("lights", []), "cables": arena.get("cables", []), "steam": arena.get("steam", []),
                 "rain": arena.get("rain", 0), "wet": arena.get("wet", True), "blocks": arena.get("blocks", []),
-                **{k: arena[k] for k in ("alive", "shafts", "shade", "crowd", "storm", "river") if k in arena}}
+                **{k: arena[k] for k in ("alive", "shafts", "shade", "crowd", "storm", "river", "arms", "hours") if k in arena}}
     return {**packed, "style": "terrace", "radius": arena["radius"], "cliff": arena.get("cliff", 30)}

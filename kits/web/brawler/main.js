@@ -124,6 +124,11 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       if (!bot && Math.hypot(p.x - e.at[0], p.y - e.at[1]) < 4) rumble(0.5, 160);
     }
     if (e.type === "smash") say("smash", 0.9, e.at, 0.05);
+    if (e.type === "topple") (say("smash", 1, [e.f.x, e.f.y, 0.4], 0.05, 1.1), say("crowd_cheer", 0.6, null, 2.5));
+    if (e.type === "arm_break") say("smash", 0.8, e.at, 0.05, 1.25);
+    if (e.type === "pickup") say("knock", 0.6, [e.f.x, e.f.y, 0.3], 0.05, 1.3);
+    if (e.type === "arm_drop") say("knock", 0.55, e.at, 0.05, 1.1);
+    if (e.type === "hit" && e.att.arm && /^arm_/.test(e.key ?? "")) say("knock", 0.9, e.at, 0.03, e.tier === "heavy" ? 0.8 : 1); // wood on the body, over the blow
     if (e.type === "wall") {
       say("heavy", 0.9, e.at, 0.05, 0.8);
       say("fall", 0.7, e.at, 0.05);

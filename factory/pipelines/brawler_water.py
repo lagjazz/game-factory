@@ -5,6 +5,7 @@ from typing import Any
 
 BRIDGE_KEYS = {"half": (2, 30), "width": (2, 20), "rise": (0.2, 4)}
 MAX_LANTERNS = 60
+HOURS = ("mist", "forenoon", "river", "amber", "dusk", "noon", "golden", "sunset", "overcast")  # kits/web/brawler/looks.js
 
 
 def _num(v: Any) -> bool:
@@ -66,5 +67,8 @@ def _river(level: dict[str, Any], arena: dict[str, Any]) -> list[str]:
 def water_problems(level: dict[str, Any], arena: dict[str, Any]) -> list[str]:
     """Every mistake in the chapter's bridges, water and river, in words; none: []."""
     margin = level.get("margin", 6)
+    hours = arena.get("hours", [])
+    if not isinstance(hours, list) or not all(isinstance(h, dict) and _num(h.get("x")) and h.get("look") in HOURS for h in hours) or [h["x"] for h in hours] != sorted(h["x"] for h in hours):
+        return [f"arena.hours is [{{x, look, over}}, ...] from west to east; look is one of {', '.join(HOURS)}"]
     wide = [] if _num(margin) and 0 <= margin <= 60 else ["level.margin (metres paved round the walk) must be 0 to 60"]
     return [*wide, *_bridges(level), *_water(level), *_river(level, arena)]

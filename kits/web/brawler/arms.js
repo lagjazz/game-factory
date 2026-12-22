@@ -1,0 +1,84 @@
+// Things picked up off the street and swung: a carrying pole, a bamboo punt pole, a bench, a folded umbrella; and the
+// spear of one who came with it (fighter "arm"). Armed, a fighter reaches further and hits harder; floored, he lets go,
+// and it lies there for the next hand; a few blows landed and it breaks. Pure: sim.js holds them, armory.js draws them.
+//
+// Where they lie: arena.arms {spots: [[x, y]...], chance (0..1 each spot has one), kinds: [names]}: drawn afresh each game.
+
+/** len: metres the weapon reaches past the fist. uses: blows it lasts. smash floors, swing staggers. */
+export const ARMS = {
+  pole: { len: 0.95, swing: 58, smash: 100, uses: 7, r: 0.16 },
+  bamboo: { len: 1.35, swing: 50, smash: 88, uses: 6, r: 0.15 },
+  bench: { len: 0.55, swing: 76, smash: 135, uses: 4, r: 0.26 },
+  umbrella: { len: 0.7, swing: 46, smash: 82, uses: 8, r: 0.15 },
+  spear: { len: 1.45, swing: 78, smash: 128, uses: Infinity, r: 0.15 },
+};
+export const PICK = { reach: 0.95, frames: 16 };
+const SEEK = 6.5; // metres a foe will go for one
+const CARE = 1.1; // not when the hero stands this near
+const CLIPS = { idle: "arm_idle", walk: "arm_walk", walk_back: "arm_walk", run: "arm_run" };
+const LETS_GO = new Set(["knockdown", "launched", "ko"]);
+
+/** Can this character hold one (its clips were baked with a stick in the hands)? */
+export const canArm = (f) => !!f.char.clips.arm_swing && !!f.char.clips.arm_smash;
+
+/** The clip a fighter plays for `clip`, with something in its hands. */
+export const armedClip = (f, clip) => (f.arm && CLIPS[clip] && f.char.clips[CLIPS[clip]] ? CLIPS[clip] : clip);
+
+/** The moves of a fighter with `kind` in hand: the weapon's two instead of its punches; the hero keeps kicks,
+ *  specials and supers, a foe only what the weapon does and what it had without fists. */
+export function armedMoves(base, kind, hero, tough = 1) {
+  const a = ARMS[kind];
+  const kept = Object.entries(base).filter(([, m]) => (hero ? !["LP", "HP"].includes(m.input) : m.kind === "special" && !m.projectile && (m.travel ?? 0) >= 2));
+  const of = (m) => ({ kind: "normal", tip: a.len, strike_r: a.r, armed: true, ...m });
+  return {
+    arm_swing: of({ clip: "arm_swing", input: "LP", damage: Math.round(a.swing * tough), tier: "medium", guard: "high", on_hit: "stun", travel: 0.35, push: 1.3, cancel: hero ? ["normal", "special", "super"] : [] }),
+    arm_smash: of({ clip: "arm_smash", input: "HP", damage: Math.round(a.smash * tough), tier: "heavy", guard: "overhead", on_hit: "knockdown", travel: 0.7, cancel: hero ? ["super"] : [] }),
+    ...Object.fromEntries(kept),
+  };
+}
+
+/** Which spots have what this game: [{id, kind, x, y, yaw, uses}]. */
+export function scatter(spec, rand) {
+  const kinds = spec?.kinds ?? [];
+  if (!kinds.length) return [];
+  return (spec.spots ?? []).flatMap(([x, y], id) => {
+    const [lucky, which, yaw] = [rand(), rand(), rand()]; // always three draws, so one spot does not move the others
+    if (lucky >= (spec.chance ?? 0.6)) return [];
+    const kind = kinds[Math.floor(which * kinds.length)];
+    return [{ id: id + 1, kind, x, y, yaw: (yaw - 0.5) * 1.2, uses: ARMS[kind].uses }];
+  });
+}
+
+/** The nearest thing lying within `reach` of f. */
+export function within(list, f, reach) {
+  let best = null;
+  for (const it of list) {
+    const d = Math.hypot(it.x - f.x, it.y - f.y);
+    if (d <= reach && (!best || d < best.d)) best = { it, d };
+  }
+  return best?.it ?? null;
+}
+
+/** f lost its footing: does it let go of what it holds? One who came with a weapon keeps it until he is beaten. */
+export const letsGo = (f) => !!f.arm && LETS_GO.has(f.state) && (f.state === "ko" || !f.arm.own);
+
+/** Where foe f is off to for a weapon, or null: one that lies near, that nobody else is going for. Rolled now and then,
+ *  the bolder the likelier. */
+export function seek(sim, f) {
+  const b = f.memory;
+  if (f.arm || f.def.boss || !canArm(f)) return null;
+  const hero = sim.player;
+  if (b.fetch) {
+    const still = sim.arms.find((it) => it.id === b.fetch);
+    if (still && Math.hypot(hero.x - still.x, hero.y - still.y) > CARE) return still;
+    b.fetch = null;
+    return null;
+  }
+  if (sim.frame < (b.seekAt ?? 0)) return null;
+  b.seekAt = sim.frame + 50;
+  if (sim.fighters.some((o) => o !== f && o.memory.fetch)) return null;
+  const it = within(sim.arms, f, SEEK);
+  if (!it || Math.hypot(hero.x - f.x, hero.y - f.y) < 1.6 || sim.rand() > 0.35 + 0.5 * (f.def.ai?.aggro ?? 0.6)) return null;
+  b.fetch = it.id;
+  return it;
+}

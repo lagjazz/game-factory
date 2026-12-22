@@ -1,9 +1,41 @@
 // Afterimages: a body's pose of a moment ago, held as a glowing cut-out that fades. For specials, dashes and supers.
 // Each ghost shares the body's geometry and owns a copy of its bone matrices, so nothing is skinned twice on the CPU.
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 const POOL = 4; // ghosts a body may have out at once
-const PARTS = 4; // a body's biggest parts make its shape; eyes, teeth and cords are not missed
+
+const whole = new WeakMap(); // a character's biggest skin -> its shape, all parts in one: a ghost is one draw
+
+const KEEP = { position: 3, normal: 3, skinIndex: 4, skinWeight: 4 };
+function plain(geo) {
+  const out = new THREE.BufferGeometry();
+  for (const [name, size] of Object.entries(KEEP)) {
+    const src = geo.attributes[name];
+    const a = name === "skinIndex" ? new Uint16Array(src.count * size) : new Float32Array(src.count * size);
+    for (let i = 0; i < src.count; i++) for (let k = 0; k < size; k++) a[i * size + k] = src.getComponent(i, k);
+    out.setAttribute(name, new THREE.BufferAttribute(a, size));
+  }
+  out.setIndex(geo.index ? Array.from(geo.index.array) : Array.from({ length: geo.attributes.position.count }, (_, i) => i));
+  return out;
+}
+
+/** The skins of a body that hang on one skeleton in one place, joined: [{src: the skin that lends its bones, geometry}]. */
+function shapesOf(body) {
+  const sets = [];
+  body.traverse((o) => {
+    if (!o.isSkinnedMesh || !o.geometry.attributes.normal) return;
+    const mate = sets.find(([m]) => m.skeleton.bones[0] === o.skeleton.bones[0] && m.skeleton.bones.length === o.skeleton.bones.length &&
+      m.parent === o.parent && m.matrix.equals(o.matrix) && m.bindMatrix.equals(o.bindMatrix));
+    if (mate) mate.push(o);
+    else sets.push([o]);
+  });
+  return sets.map((set) => {
+    const src = set.reduce((a, b) => (b.geometry.attributes.position.count > a.geometry.attributes.position.count ? b : a));
+    if (set.length > 1 && !whole.has(src.geometry)) whole.set(src.geometry, mergeGeometries(set.map((m) => plain(m.geometry))));
+    return { src, geometry: whole.get(src.geometry) ?? src.geometry };
+  });
+}
 
 // a dropped ghost's material waits here for the next: thrown away, its shader would be built again mid-fight
 const spare = [];
@@ -35,16 +67,14 @@ export function makeGhosts(scene) {
   const live = [];
   const ghostsOf = (body) => {
     if (sets.has(body)) return sets.get(body);
-    const skins = [];
-    body.traverse((o) => o.isSkinnedMesh && skins.push(o));
-    skins.sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count).splice(PARTS);
+    const shapes = shapesOf(body);
     const pool = Array.from({ length: POOL }, () => {
       const mat = matOf();
-      const parts = skins.map((src) => {
+      const parts = shapes.map(({ src, geometry }) => {
         const skeleton = new THREE.Skeleton(src.skeleton.bones, src.skeleton.boneInverses);
         skeleton.computeBoneTexture();
         skeleton.update = () => {}; // this pose stays
-        const m = new THREE.SkinnedMesh(src.geometry, mat);
+        const m = new THREE.SkinnedMesh(geometry, mat);
         m.bindMode = THREE.AttachedBindMode; // as the source is: three works its inverse out again every frame from matrixWorld
         m.skeleton = skeleton;
         m.bindMatrix.copy(src.bindMatrix);

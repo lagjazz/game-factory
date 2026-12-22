@@ -12,9 +12,12 @@ import { makeHitFx } from "./hitfx.js";
 import { TIERS } from "./rules.js";
 import { buildStreet } from "./street.js";
 import { drawnAt } from "./tween.js";
+import { LOOK, lightAt } from "./looks.js";
 import { groundOf } from "./level.js";
 import { chunkKey } from "./lamps.js";
 import { makeBuns, makeDebris } from "./debris.js";
+import { makeArmory } from "./armory.js";
+import { makeStilts } from "./stilts.js";
 import { makeCanal } from "./canal.js";
 import { blow, buildMasonry } from "./masonry.js";
 import { layGround, lift, stand } from "./ground.js";
@@ -29,19 +32,6 @@ import { anchorOf, frameOf } from "./cinema.js";
 const CHUNK = 56; // metres a side of a chapter's prop squares, counted from the ground's south-west corner
 
 const DIR = "./assets/arena/";
-// sun colour, strength, sky light, fog colour, fog density, exposure, where the sun is (degrees from +x toward +y, and up)
-const LOOK = {
-  golden: { sun: 0xffc48a, power: 5.0, sky: 0.7, fog: 0xe0b48c, dense: 0.0085, exposure: 1.0, from: 230, up: 22 },
-  noon: { sun: 0xfff2e0, power: 4.2, sky: 0.8, fog: 0xbfd0de, dense: 0.006, exposure: 0.95, from: 215, up: 52 },
-  // late afternoon in a narrow street: the sun low along it from the west, warm on what it touches, blue in the shade
-  sunset: { sun: 0xffb066, power: 6.4, sky: 0.68, fog: 0xd8a67c, dense: 0.0105, exposure: 1.08, from: 203, up: 31, grade: 1, warm: 0xffc987, bloom: [1.0, 0.86] },
-  // just after sunrise on the water: a pale gold sun low down the lane, the far roofs going into the mist
-  mist: { sun: 0xffcf92, power: 5.4, sky: 0.42, fog: 0xf0deb6, dense: 0.0145, exposure: 0.92, from: 318, up: 24, grade: 0.8, warm: 0xffd9a0, bloom: [0.7, 1.0], water: 0x16251c },
-  overcast: { sun: 0xdfe6f0, power: 1.4, sky: 1.15, fog: 0x9aa4ae, dense: 0.012, exposure: 1.0, from: 200, up: 50 },
-  moonlit: { sun: 0x9db8ff, power: 2.4, sky: 1.0, fog: 0x1a2436, dense: 0.02, exposure: 1.3, from: 205, up: 40 },
-  // a rainy night in a walled yard: a faint cold moon from high up; the signs and lamps do the lighting
-  neon: { sun: 0x8aa2ff, power: 0.7, sky: 0.3, fog: 0x0a0f1c, dense: 0.03, exposure: 1.2, from: 215, up: 68, night: 0x04060c, bloom: [1.35, 0.55] },
-};
 // metres the camera is knocked along a blow, by tier
 export const KICK = { light: 0.03, medium: 0.055, heavy: 0.09, crit_finisher: 0.14 };
 export const CAMERA = { fov: 36, pitch: 47, distance: 10.5, lift: 0.95 }; // a fighting game seen from above, not a map
@@ -397,7 +387,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   // a chapter's ground is paved under its whole walk; an arena's is its yard
   const arena = game.level ? { ...game.arena, ...groundOf(game.level), water: game.level.water, chapter: true } : game.arena;
   layGround(game.level?.bridges);
-  const look = LOOK[arena.lighting] ?? LOOK.golden;
+  let look = lightAt(arena.hours, game.level?.start?.[0] ?? 0, LOOK[arena.lighting] ?? LOOK.golden);
   const cam = { ...CAMERA, ...(arena.camera ?? {}) }; // a walled street pulls the camera back to show its walls
   renderer.toneMappingExposure = look.exposure;
 
@@ -414,8 +404,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   Object.assign(sun.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: 1, far: 140 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.035;
-  const a = THREE.MathUtils.degToRad(look.from);
-  const e = THREE.MathUtils.degToRad(look.up);
+  let a = THREE.MathUtils.degToRad(look.from);
+  let e = THREE.MathUtils.degToRad(look.up);
   sun.position.set(Math.cos(a) * Math.cos(e) * 60, Math.sin(e) * 60, -Math.sin(a) * Math.cos(e) * 60);
   scene.add(sun, sun.target);
   // a cool fill from the opposite side, so the shadow side of a face is not black
@@ -456,10 +446,16 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
 
   const ghosts = makeGhosts(scene);
   const scars = makeScars(scene);
-  const lightWay = sun.position.clone().normalize().negate();
-  const alive = arena.alive || arena.shafts ? makeAlive(scene, arena.alive ?? [], { dir: lightWay, warm: look.warm ?? 0xfff0d8, beams: arena.shafts ?? [], roofs: arena.shade ?? [],
+  const wayOf = (l) => {
+    const [r, h] = [THREE.MathUtils.degToRad(l.from), THREE.MathUtils.degToRad(l.up)];
+    return new THREE.Vector3(-Math.cos(r) * Math.cos(h), -Math.sin(h), Math.sin(r) * Math.cos(h));
+  };
+  const lightWay = wayOf(look);
+  const alive = arena.alive || arena.shafts ? makeAlive(scene, arena.alive ?? [], { dir: lightWay, dirAt: (x) => wayOf(lightAt(arena.hours, x, look)), warm: look.warm ?? 0xfff0d8, beams: arena.shafts ?? [], roofs: arena.shade ?? [],
     fire: (at, k, dt) => vfx.fire(at, k, dt), pop: (at) => vfx.pop(at), height: () => renderer.domElement.height }) : null;
   const canal = arena.water?.length ? makeCanal(scene, arena, look, lightWay, [...floats.values()]) : null;
+  const armory = await makeArmory(scene, game.arms);
+  const stilts = makeStilts(scene);
   say("People");
   const crowd = await makeCrowd(scene, arena.crowd, { mobile });
   canal?.mirror(camera);
@@ -584,6 +580,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         shaking.set(ev.b.prop, 0.3);
         debris.burst(ev.at, ev.dir ?? 0, breaks.get(ev.b.prop)?.color, 3, 0.6);
       }
+      if (ev.type === "topple") debris.burst([ev.f.x, ev.f.y, 0.5], ev.dir ?? 0, 0x9c6b3a, 16, 1.1);
+      if (ev.type === "arm_break") debris.burst(ev.at, ev.dir ?? 0, 0x8a6a45, 14, 0.8);
       if (ev.type === "smash") {
         shaking.delete(ev.b.prop);
         showProp(ev.b.prop, () => HIDDEN);
@@ -675,7 +673,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         // the struck body shivers in its hitstop, the striker holds still
         const shiver = f.hitstop > 0 && ["hitstun", "blockstun", "launched", "knockdown", "ko", "dizzy"].includes(f.state) && !reduced ? 0.035 : 0;
         const [fx, fy, fz] = drawnAt(f, tween); // between the last two sim steps: no 60 Hz judder at 180 Hz
-        b.group.position.set(fx + (Math.random() - 0.5) * shiver, fz + lift(fx, fy), -fy + (Math.random() - 0.5) * shiver);
+        b.group.position.set(fx + (Math.random() - 0.5) * shiver, fz + lift(fx, fy) + (f.stilts ?? 0), -fy + (Math.random() - 0.5) * shiver);
         b.draw(dt);
         this.shadowOf(f, b, dt);
         b.base ??= b.group.scale.x;
@@ -691,9 +689,12 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       for (const [id, b] of bodies) {
         if (s.fighters.some((f) => f.id === id)) continue;
         ghosts.drop(b.group);
+        armory.drop(b.group);
         b.remove();
         bodies.delete(id);
       }
+      armory.draw(s, bodies);
+      stilts.draw(s, bodies);
       brella.draw(dt, s, bodies, s.frame);
       vfx.update(dt, s);
       ghosts.update(dt);
@@ -703,6 +704,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       blow(time);
       crowd?.draw(dt, focus, s);
       weather.rain += (weather.want - weather.rain) * Math.min(1, dt * 0.8);
+      if (arena.hours) this.hour(focus.x);
       sun.intensity = look.power * (1 - 0.82 * weather.rain);
       scene.environmentIntensity = look.sky * (1 - 0.25 * weather.rain);
       hush = Math.max(0, hush - dt * 1.25);
@@ -713,6 +715,21 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       if (shot) this.film(dt);
       renderer.info.reset();
       composer.render(dt);
+    },
+    /** The time of day where the picture is: a chapter whose walk takes from sunrise to lamplight. */
+    hour(x) {
+      if (Math.abs(x - (this.hourX ?? 1e9)) < 0.05) return;
+      this.hourX = x;
+      look = lightAt(arena.hours, x, look);
+      a = THREE.MathUtils.degToRad(look.from);
+      e = THREE.MathUtils.degToRad(look.up);
+      sun.color.set(look.sun);
+      scene.fog.color.set(look.fog);
+      scene.fog.density = look.dense;
+      if (look.grade) scene.background.set(look.fog);
+      renderer.toneMappingExposure = look.exposure;
+      grade.set("uCool", look.grade ?? 0);
+      canal?.light(look, wayOf(look));
     },
     /** A cutscene's own camera, in place of the play one. */
     film(dt) {
@@ -811,6 +828,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         const extra = Object.values(chars).map((c) =>
           makeBody(files[c.name], { def: {}, height: c.height, char: c, clip: "idle", t: 0, yaw: 0, onGround: true }, scene));
         for (const b of extra) ghosts.stand(b.group);
+        armory.stand();
         const uncrowd = crowd?.stand() ?? (() => {});
         const unstand = vfx.stand();
         const undo = [];

@@ -88,5 +88,5 @@ export function toCapsule(p, x, y, z0, z1) {
 export function toWorld(f, p, scale = 1) {
   const c = Math.cos(f.yaw);
   const s = Math.sin(f.yaw);
-  return [f.x + (c * p[0] - s * p[1]) * scale, f.y + (s * p[0] + c * p[1]) * scale, f.z + p[2] * scale];
+  return [f.x + (c * p[0] - s * p[1]) * scale, f.y + (s * p[0] + c * p[1]) * scale, f.z + (f.stilts ?? 0) + p[2] * scale];
 }

@@ -13,6 +13,7 @@ import { chapterFlow, enterSection } from "./chapter.js";
 import { walkOf } from "./level.js";
 import { beginScene, sceneStep, holdActs } from "./scenes.js";
 import { BUMP, WALL, flying, splat, struckBy } from "./bump.js";
+import { PICK, armedClip, armedMoves, canArm, letsGo, scatter, within } from "./arms.js";
 import { SPLASH, goOver, heightOf, plunge, sink } from "./water.js";
 import { breakablesOf, bumpInto, damage, dropOf, eat, pushOut, struck, underFoot } from "./breakables.js";
 import { SIGN, covers, falls, hazardFor, phaseOf, soak, tick } from "./umbrella.js";
@@ -26,10 +27,12 @@ const STICK_DEAD = 0.35; // a stick pushed less than this aims nowhere: the lock
 const STICK_CONE = Math.PI / 3; // a foe within 60 degrees of the stick is the one it points at
 const STICK_REACH = 6;
 const FREE = new Set(["idle", "walk", "run", "crouch", "block"]);
-const LOOPS = new Set(["idle", "crouch", "block", "block_low", "dizzy"]);
-const STEPS = new Set(["walk", "walk_back", "run"]); // clips the body plays by ground covered (three/fighters.js)
+const LOOPS = new Set(["idle", "arm_idle", "crouch", "block", "block_low", "dizzy"]);
+const STEPS = new Set(["walk", "walk_back", "run", "arm_walk", "arm_run"]); // clips the body plays by ground covered (three/fighters.js)
 const AIRBORNE = new Set(["jump", "launched"]);
 
+const LEG = 0.15; // metres above the top of a stilt that still count as the leg
+const SWAY = 0.55; // a blow at the body of one on stilts does this much of its damage
 const AIR_TOP = 0.9; // metres a tumbling body reaches above its lowest point, whatever its head does
 
 /**
@@ -80,6 +83,8 @@ export class BrawlSim {
     this.props = breakablesOf(game.arena);
     this.hazards = []; // signs a boss called down, not yet landed (umbrella.js) // crates and stools that break (breakables.js)
     this.items = []; // what broken props left: buns
+    this.arms = scatter(game.arena?.arms, rng(seed * 31 + 7)); // poles and benches lying about (arms.js)
+    this.armId = 1000;
   }
 
   // ---------- flow ----------
@@ -153,6 +158,10 @@ export class BrawlSim {
       hitstop: 0, stunFrames: 0, juggle: 0, comboHits: 0, comboDamage: 0, onGround: true, crouch: false, guarding: false,
       flash: 0, target: null, stick: null, aimAt: null, chain: 0, linked: false, invuln: 0, air: false, input: new InputLog(), tapUsed: -Infinity, memory: {},
     };
+    f.stilts = def.stilts ?? 0; // metres of stilt under its feet, till a leg is swept from under it (hit)
+    f.bare = moves; // its moves with nothing in its hands
+    f.arm = null;
+    if (def.arm && canArm(f)) this.take(f, { id: ++this.armId, kind: def.arm, uses: Infinity }, true);
     this.fighters.push(f);
     return f;
   }
@@ -196,7 +205,8 @@ export class BrawlSim {
   }
 
   setClip(f, clip) {
-    const want = f.char.clips[clip] ? clip : "idle";
+    const mine = armedClip(f, clip);
+    const want = f.char.clips[mine] ? mine : armedClip(f, "idle");
     if (f.clip !== want) ((f.clip = want), (f.t = 0));
   }
 
@@ -211,7 +221,7 @@ export class BrawlSim {
     const row = f.char.clips[f.clip];
     const head = row?.head;
     if (!head) return 1.6;
-    return head[Math.min(head.length - 1, Math.max(0, Math.floor(f.t * (row.fps ?? 30))))] * f.scale;
+    return head[Math.min(head.length - 1, Math.max(0, Math.floor(f.t * (row.fps ?? 30))))] * f.scale + (f.stilts ?? 0);
   }
 
   // ---------- moves ----------
@@ -219,7 +229,7 @@ export class BrawlSim {
   throwVictim(f, move) {
     const reach = (move.reach ?? THROW_REACH) * f.scale;
     for (const o of this.foes(f)) {
-      if (!o.onGround || o.invuln > 0 || !(FREE.has(o.state) || o.state === "dash" || (o.state === "attack" && o.mt < 6))) continue;
+      if (!o.onGround || o.stilts || o.invuln > 0 || !(FREE.has(o.state) || o.state === "dash" || (o.state === "attack" && o.mt < 6))) continue;
       const d = Math.hypot(o.x - f.x, o.y - f.y);
       const a = Math.abs(wrap(Math.atan2(o.y - f.y, o.x - f.x) - f.yaw));
       if (d <= reach + 0.25 && a < 1.2) return o;
@@ -348,6 +358,7 @@ export class BrawlSim {
       this.bosses();
     }
     this.separate();
+    this.armsStep();
     this.propsAndItems();
     this.flow();
   }
@@ -375,6 +386,14 @@ export class BrawlSim {
     const want = wanted(f.input, f.list, {
       air: f.state === "jump", crouch: !!c.crouch, meter: f.meter, allowed: (m, k) => this.canStart(f, m, k),
     });
+    // a light punch beside something to swing picks it up
+    if (want?.button === "LP" && !f.arm && f.onGround && FREE.has(f.state) && canArm(f)) {
+      const it = within(this.arms, f, PICK.reach);
+      if (it) {
+        for (const fr of f.input.frames) fr.pressed.clear();
+        return { ...intent, take: it };
+      }
+    }
     if (!want) lateEx(this, f);
     if (want) {
       intent.move = want.key;
@@ -449,6 +468,10 @@ export class BrawlSim {
           this.setState(f, "idle", "idle");
         }
         break;
+      case "pickup":
+        if (f.st === Math.floor(PICK.frames / 2)) this.grab(f);
+        if (f.st >= PICK.frames) this.setState(f, "idle", "idle");
+        break;
       case "dizzy":
         if (f.st > DIZZY) ((f.stun = 0), this.setState(f, "idle", "idle"));
         break;
@@ -461,6 +484,7 @@ export class BrawlSim {
   }
 
   free(f, it, toT, tgt) {
+    if (it.take && !f.arm && f.onGround) return this.stoop(f, it.take);
     if (it.move) {
       f.button = it.button ?? null; // the button that asked for it (a fireball's look can depend on it)
       return this.startMove(f, it.move, f.moves[it.move], it.ex);
@@ -642,17 +666,26 @@ export class BrawlSim {
         return;
       }
       const track = row.limbs?.[blow.limb];
-      const p = track
-        ? toWorld(f, track[Math.min(track.length - 1, Math.floor(f.t * fps))], f.scale)
-        : toWorld(f, [blow.reach, 0, 1.2], f.scale);
+      const at = (tr) => toWorld(f, tr[Math.min(tr.length - 1, Math.floor(f.t * fps))], f.scale);
+      let p = track ? at(track) : toWorld(f, [blow.reach, 0, 1.2], f.scale);
+      let along = [p];
+      if (move.tip && track && row.limbs.rfist) {
+        // the baked stick is a metre long: stretch it to what is in hand, and strike with all of it
+        const fist = at(row.limbs.rfist);
+        along = [1, 0.72, 0.45].map((k) => fist.map((v, n) => v + (p[n] - v) * move.tip * k)).map(([x, y, z]) => [x, y, Math.max(0.05, z)]);
+        p = along[0];
+      }
       for (const o of this.foes(f)) {
         if (f.hitDone[i].has(o.id) || this.untouchable(o)) continue;
         if (o.state === "knockdown" || (o.state === "launched" && o.juggle >= JUGGLES)) continue;
-        if (!this.touches(p, o, move.strike_r ?? STRIKE_R[blow.limb] ?? 0.18)) continue;
+        const on = along.find((q) => this.touches(q, o, move.strike_r ?? STRIKE_R[blow.limb] ?? 0.18));
+        if (!on) continue;
+        if (move.armed) p = on;
         f.hitDone[i].add(o.id);
         const guard = this.blocks(o, f, move);
         if (guard) this.block(f, o, move, p, false, guard === "shield");
         else this.hit(f, o, move, p, i);
+        if (move.armed) this.wear(f);
       }
       for (const b of struck(this.props, p, move.strike_r ?? STRIKE_R[blow.limb] ?? 0.18)) {
         if (f.hitDone[i].has(`prop${b.prop}`)) continue;
@@ -735,6 +768,61 @@ export class BrawlSim {
     const at = [f.x, f.y, f.z + 1];
     this.events.push({ type: "wall", f, at, dir: Math.atan2(-ny, -nx), damage: dmg, frame: this.frame });
     if (f.hp <= 0 && f.state !== "ko") this.ko(f.sentBy, f, BUMP, at, Math.atan2(ny, nx));
+  }
+
+  // ---------- things picked up (arms.js) ----------
+
+  /** f bends down for `item`; it is in its hands halfway through (grab). */
+  stoop(f, item) {
+    f.reaching = item.id;
+    f.crouch = false;
+    this.setState(f, "pickup", "crouch");
+  }
+
+  grab(f) {
+    const item = this.arms.find((it) => it.id === f.reaching);
+    if (!item || f.arm || Math.hypot(item.x - f.x, item.y - f.y) > PICK.reach + 0.3) return;
+    this.arms = this.arms.filter((it) => it !== item);
+    this.take(f, item);
+    this.events.push({ type: "pickup", f, kind: item.kind, frame: this.frame });
+  }
+
+  /** `item` is in f's hands: its moves change with it. own: it came with it. */
+  take(f, item, own = false) {
+    f.arm = { ...item, own };
+    f.moves = armedMoves(f.bare, item.kind, f === this.player || f.team === "player", f.def.arm_power ?? 1);
+    this.newHands(f);
+  }
+
+  /** f's moves have just changed: what it reaches, planned and announced with the old ones is forgotten. */
+  newHands(f) {
+    f.list = ordered(f.moves);
+    Object.assign(f.memory, { reach: {}, plan: null, warn: null, fetch: null, next: 0 });
+  }
+
+  /** f's hands are empty again; what they held lies at its feet, unless it broke. */
+  lose(f, broken = false) {
+    const { kind, uses } = f.arm;
+    f.arm = null;
+    f.moves = f.bare;
+    this.newHands(f);
+    if (broken) return void this.events.push({ type: "arm_break", f, kind, at: [f.x + Math.cos(f.yaw) * 0.8, f.y + Math.sin(f.yaw) * 0.8, 1.1], dir: f.yaw, frame: this.frame });
+    const [x, y] = clampInto(this.shape, f.x + Math.cos(f.yaw) * 0.5, f.y + Math.sin(f.yaw) * 0.5, 0.5);
+    this.arms.push({ id: ++this.armId, kind, x, y, yaw: f.yaw + 0.9, uses: Number.isFinite(uses) ? uses : 10 });
+    this.events.push({ type: "arm_drop", f, kind, at: [x, y, 0.1], frame: this.frame });
+  }
+
+  /** A blow landed with it: one use gone. */
+  wear(f) {
+    if (f.arm && --f.arm.uses <= 0) f.arm.spent = true; // it breaks when the swing is over
+  }
+
+  armsStep() {
+    for (const f of this.fighters) {
+      if (!f.arm) continue;
+      if (letsGo(f)) this.lose(f);
+      else if (f.arm.spent && f.state !== "attack") this.lose(f, true);
+    }
   }
 
   /** A body knocked off the edge over water: a foe goes in and is out of the fight; the hero or a boss catches the kerb. */
@@ -830,6 +918,9 @@ export class BrawlSim {
   }
 
   hit(att, o, move, at, blowIndex, shot = false) {
+    const swept = o.stilts && at[2] < o.stilts + LEG;
+    if (o.stilts && !swept) move = { ...move, on_hit: "stun", tier: move.tier === "light" ? "light" : "medium", damage: move.damage * SWAY }; // up there he only sways
+    if (swept) move = { ...move, on_hit: "launch", tier: "heavy" };
     const tier = TIERS[move.tier];
     const comboing = ["hitstun", "launched", "dizzy"].includes(o.state) || (o.state === "knockdown" && o.st < 4);
     o.comboHits = comboing ? o.comboHits + 1 : 1;
@@ -879,6 +970,8 @@ export class BrawlSim {
     const limb = att.row?.hits?.[blowIndex]?.limb ?? "";
     this.events.push({ type: "hit", att, o, tier: move.tier, damage: dmg, at, dir, counter, punish, target: !!target, combo: o.comboHits, key: att.moveKey,
       limb, shot, rushed, ex: !!move.isEx, ko: o.hp <= 0, bump: !!move.bump, frame: this.frame });
+    const fell = swept ? o.stilts : 0;
+    if (fell) this.topple(o, dir);
     if (o.hp <= 0) return this.ko(att, o, move, at, dir);
     // a blow with more to come keeps the foe close: another in the move, or the move's follow-up (a super's finisher)
     const more = !shot && att.row && (blowIndex < att.row.hits.length - 1 || (!!move.then && att.moves[move.then]));
@@ -898,6 +991,14 @@ export class BrawlSim {
     return Math.ceil((row?.hits?.[0]?.window[0] ?? 0.2) * 60 * 1.1);
   }
 
+  /** A stilt is kicked away: the walker comes down from its height, and fights on from the ground. */
+  topple(o, dir) {
+    o.z += o.stilts;
+    o.toppled = o.stilts;
+    o.stilts = 0;
+    this.events.push({ type: "topple", f: o, dir, frame: this.frame });
+  }
+
   react(o, move, dir, tier, limb, more = false, extra = 0) {
     const back = (k) => ((o.px = Math.cos(dir) * k * 9 * (more ? 0.15 : 1)), (o.py = Math.sin(dir) * k * 9 * (more ? 0.15 : 1)));
     const air = o.state === "launched" || o.state === "jump" || (o.state === "attack" && o.air) || o.z > 0.25;
@@ -906,7 +1007,8 @@ export class BrawlSim {
       o.state = "launched";
       o.st = 0;
       o.onGround = false;
-      o.vz = air ? Math.max(o.vz, LAUNCH.up * 0.55) : LAUNCH.up;
+      o.vz = o.toppled ? 1.2 : air ? Math.max(o.vz, LAUNCH.up * 0.55) : LAUNCH.up;
+      o.toppled = 0;
       o.vx = Math.cos(dir) * LAUNCH.back;
       o.vy = Math.sin(dir) * LAUNCH.back;
       o.z = Math.max(o.z, 0.05);

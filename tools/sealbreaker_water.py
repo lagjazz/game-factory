@@ -201,6 +201,8 @@ def main() -> None:
     wares()
     arena = {"style": "street", "lighting": "mist", "floor": "concrete_floor_worn_001", "bounds": [10, 8], "yard": [12, 12], "wet": "flagstones", "rain": 0,
              "camera": {"distance": 8.8, "pitch": 14.5, "lift": 2.2}, "props": props, "lights": [], "steam": [[round(x - 0.3, 2), 2.3, 0.85] for x in STALLS], "alive": living(row), "crowd": people(),
+             "arms": {"spots": [[7.5, 1.9], [15.5, -2.6], [24.0, 1.7], [31.5, -1.9], [36.8, 1.8], [44.2, -2.4], [50.5, 1.8], [56.0, -2.7], [63.5, 1.9], [69.0, -2.4]],
+                      "kinds": ["pole", "bamboo", "bench", "umbrella"], "chance": 0.6},
              "river": {"x": [-22, END + 22], "y": [NEAR + 0.9, BANK - 0.9], "n": 26},
              "shafts": [[x, y, w, s] for x, y, w, s in ((9, 1, 3, .55), (24, -1, 2.6, .45), (45, 1.4, 3.2, .55), (61, 0, 3, .5))]}
     fighters = {k: v for k, v in game["fighters"].items() if k in ("jin", "yan")}

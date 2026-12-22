@@ -511,6 +511,20 @@ def to_char(v):
     return [round(-v.y, 3), round(v.x, 3), round(v.z, 3)]
 
 
+def grip_axis(arm):
+    """The way a stick lies in the right fist, tip toward the thumb, in the hand bone's own axes. Every model here rests
+    in a T-pose with its palms down: there the thumb points where the body faces."""
+    bone = arm.data.bones[bone_named(arm, "RightHand")]
+    return ((arm.matrix_world @ bone.matrix_local).to_3x3().normalized().inverted() @ Vector((0, -1, 0))).normalized()
+
+
+def grasp(arm, poses, roll):
+    """The hands of an armed clip rolled about the fingers so the stick runs along the fist, not through the palm.
+    roll: degrees for the right and the left hand (measured on the pack: which way it holds its weapon)."""
+    turns = {bone_named(arm, side + "Hand"): Quaternion((0, 1, 0), math.radians(deg)) for side, deg in zip(("Right", "Left"), roll) if deg}
+    return [(o, {**q, **{b: q.get(b, Quaternion()) @ t for b, t in turns.items()}}) for o, q in poses]
+
+
 def limb_tracks(arm, poses):
     """Where each striking point is, frame by frame, in character space, and where it reaches out from (shoulder, hip):
     ({limb: [[x, y, z], ...]}, {limb: [[x, y, z], ...]})."""
@@ -518,23 +532,27 @@ def limb_tracks(arm, poses):
     bones = {k: (arm.pose.bones[bone_named(arm, b)], t) for k, (b, t) in strikes.LIMBS.items()}
     root_bones = {k: arm.pose.bones[bone_named(arm, b)] for k, b in strikes.ROOTS.items()}
     hip_bone = arm.pose.bones[bone_named(arm, "Hips")]
-    out = {k: [] for k in strikes.LIMBS}
-    roots = {k: [] for k in strikes.LIMBS}
+    out = {k: [] for k in (*strikes.LIMBS, "tip")}  # tip: a metre up the stick in the right fist (an armed clip)
+    roots = {k: [] for k in out}
+    axis, hand = grip_axis(arm), bones["rfist"][0]
     hips = []
     for p in poses:
         set_pose(arm, p)
         for k, (pb, t) in bones.items():
             out[k].append(to_char(w @ pb.head.lerp(pb.tail, t)))
             roots[k].append(to_char(w @ root_bones[k].head))
+        fist = w @ hand.head.lerp(hand.tail, bones["rfist"][1])
+        out["tip"].append(to_char(fist + ((w @ hand.matrix).to_3x3().normalized() @ axis).normalized()))
+        roots["tip"].append(roots["rfist"][-1])
         hips.append(to_char(w @ hip_bone.head))
     return out, roots, hips
 
 
 def named_limbs(spec, limbs, roots):
     """The limbs a clip names ("limb": "rfoot" or a list), or all of them."""
-    want = spec.get("limb")
+    want = "tip" if spec.get("armed") else spec.get("limb")
     if not want:
-        return limbs, roots
+        return {k: v for k, v in limbs.items() if k != "tip"}, {k: v for k, v in roots.items() if k != "tip"}
     want = [want] if isinstance(want, str) else want
     return {k: limbs[k] for k in want}, {k: roots[k] for k in want}
 
@@ -781,13 +799,13 @@ def process(arm, meshes):
             poses = ground(arm, meshes, [(Vector((o.x, o.y, 0.0)), q) for o, q in poses], True)
         fist = JOB.get("hold") == "fist"
         if spec.get("attack") and fist:
-            limbs_all, roots_all, hips_all = limb_tracks(arm, poses)
+            limbs_all, roots_all, hips_all = limb_tracks(arm, grasp(arm, poses, spec["armed"]) if spec.get("armed") else poses)
             limbs_all, roots_all = named_limbs(spec, limbs_all, roots_all)
             if spec.get("blows") == "front":  # a spinning kick: each pass of the foot in front is a hit
                 blows = strikes.front_blows(next(iter(limbs_all.values())))
                 spec = {**spec, "hits": len(blows)} if len(blows) > 1 else spec
             else:
-                blows = strikes.find_blows(limbs_all, FPS, speed, roots_all, hips_all if spec.get("limb") else None)
+                blows = strikes.find_blows(limbs_all, FPS, speed, roots_all, hips_all if spec.get("limb") or spec.get("armed") else None)
             if not blows:
                 raise SystemExit(f"clip {spec['name']}: no blow found (no fist, elbow, knee or foot goes out fast)")
             if isinstance(spec.get("blows"), int):  # a flurry: one long run of quick punches, counted apart
@@ -803,6 +821,8 @@ def process(arm, meshes):
             sub, rate = poses[a : b + 1], speed
             if grip and spec.get("hands", "fist") == "fist":  # after the blows are found: the fist moves a little
                 sub = clench(sub, grip, wrists if spec.get("attack") else ())
+            if spec.get("armed"):
+                sub = grasp(arm, sub, spec["armed"])
             if spec.get("elbows") == "down":
                 sub = elbows_down(arm, sub)
             if spec.get("torso") and win:
@@ -825,6 +845,8 @@ def process(arm, meshes):
                 # the game reads tracks at time t * fps; window/limb/reach of the first blow, hits for all of them
                 row |= {"window": hits[0]["window"], "limb": hits[0]["limb"], "reach": hits[0]["reach"], "hits": hits, "fps": FPS * rate,
                         "limbs": {k: limbs[k] for k in sorted({h["limb"] for h in hits})}}
+                if spec.get("armed"):  # both ends of the metre of stick: the game stretches it to the weapon it is
+                    row["limbs"]["rfist"] = limb_tracks(arm, part)[0]["rfist"]
             elif spec.get("attack"):
                 base, tip = tracks(arm, weapon, top, part)
                 # the game reads these at time t * fps

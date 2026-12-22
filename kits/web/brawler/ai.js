@@ -5,6 +5,7 @@
 // aggro (0..1) how much it presses forward. Only two enemies at a time close in on the player ("attack tokens"); the
 // rest circle at a distance, so a crowd reads as a crowd, not a pile. And of those two only one swings at a time, with
 // a breath between turns, and none at a hero still blinking from getting up: two at once pin a hero to the floor.
+import { PICK, seek } from "./arms.js";
 import { METER_MAX, travelOf, wrap } from "./rules.js";
 import { contactOf } from "./sim.js";
 import { EX, canRush } from "./combo.js";
@@ -28,7 +29,7 @@ export function reachOf(f, key) {
   if (f.memory.reach[key] != null) return f.memory.reach[key];
   const move = f.moves[key];
   const row = f.char.clips[move.clip];
-  const r = move.projectile ? move.projectile.range * 0.8 : row?.hits?.length ? contactOf(row).reach * f.scale + travelOf(move) + 0.3 : 0.9;
+  const r = move.projectile ? move.projectile.range * 0.8 : row?.hits?.length ? contactOf(row).reach * f.scale + (move.tip ? move.tip - 1 : 0) + travelOf(move) + 0.3 : 0.9;
   f.memory.reach[key] = r;
   return r;
 }
@@ -171,6 +172,14 @@ function think(sim, f) {
   const d = Math.hypot(dx, dy);
   const toward = Math.atan2(dy, dx);
   const it = { sx: 0, sy: 0 };
+
+  // ---- something to swing lies near: go and get it ----
+  const lying = f.team === "enemy" && STANDING.has(f.state) ? seek(sim, f) : null;
+  if (lying) {
+    const away = Math.atan2(lying.y - f.y, lying.x - f.x);
+    if (Math.hypot(lying.x - f.x, lying.y - f.y) < PICK.reach * 0.6) return { ...it, take: lying };
+    return { ...it, sx: Math.cos(away), sy: Math.sin(away), run: true };
+  }
 
   // ---- out of a rush: the heavier blow it was for ----
   if (f.state === "dash" && f.rush) {

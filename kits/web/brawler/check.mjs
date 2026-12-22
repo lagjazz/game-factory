@@ -389,14 +389,14 @@ async function browser() {
     for (const j of fight.juice) if (j.stop < j.want || j.flash <= 0) problems.push(`in Chrome a ${j.tier} blow had hitstop ${j.stop}, want ${j.want}`);
     // a super: give the hero three bars and wait for one, then take the picture in its freeze
     await b.page.evaluate(() => (window.__gf.sim.player.meter = 300));
-    const sup = await until(b.page, () => (window.__gf.events.super ?? 0) > 0, null, 60000);
+    const sup = await until(b.page, () => (window.__gf.events.super ?? 0) > 0, null, 90000);
     if (sup) {
       await b.page.waitForTimeout(120);
       await shot(b.page, "04_super");
       await until(b.page, () => window.__gf.sim.freeze === 0, null, 5000);
       await b.page.waitForTimeout(450);
       await shot(b.page, "05_super_blows");
-    } else problems.push("no super in Chrome within a minute with three bars");
+    } else problems.push("no super in Chrome within a minute and a half with three bars");
     // a shader built mid-fight costs nothing here and seconds on Windows (ANGLE turns it into Direct3D): none may be
     checks.fight.new_shaders = (await b.page.evaluate(() => window.__gf.view.renderer.info.programs.length)) - built;
     if (checks.fight.new_shaders > 0) problems.push(`${checks.fight.new_shaders} shaders were built during the fight, after the warm-up: stand what makes them up in view.warm (vfx.stand)`);

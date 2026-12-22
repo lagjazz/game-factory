@@ -132,7 +132,7 @@ function mistOf(scene, water, look) {
     if (x1 - x0 < 20) return [];
     return Array.from({ length: Math.ceil((x1 - x0) / 7) }, (_, i) => ({ x: x0 + i * 7, y: y0 + (y1 - y0) * (0.35 + 0.6 * hash(i + k * 9)), z, w: 13 + 9 * hash(i + 5), h: 1.3 + 1.2 * hash(i + 77), k: hash(i + 31) * 6.3 }));
   });
-  if (!rows.length) return () => {};
+  if (!rows.length) return { color: new THREE.Color(), move: () => {} };
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { uColor: { value: new THREE.Color(look.fog) }, uTime: { value: 0 } },
     vertexShader: "varying vec2 vUv; varying float vI; void main() { vUv = uv; vI = float(gl_InstanceID); gl_Position = projectionMatrix * viewMatrix * modelMatrix * instanceMatrix * vec4(position, 1.0); }",
@@ -148,11 +148,11 @@ function mistOf(scene, water, look) {
   mesh.frustumCulled = false;
   scene.add(mesh);
   const m = new THREE.Matrix4();
-  return (t) => {
+  return { color: mat.uniforms.uColor.value, move: (t) => {
     mat.uniforms.uTime.value = t;
     rows.forEach((r, i) => mesh.setMatrixAt(i, m.makeScale(r.w, r.h, 1).setPosition(r.x + Math.sin(t * 0.05 + r.k) * 3, r.z - 0.1, -r.y)));
     mesh.instanceMatrix.needsUpdate = true;
-  };
+  } };
 }
 
 /**
@@ -165,21 +165,27 @@ export function makeCanal(scene, arena, look, sunWay, floats) {
   surface.rotation.x = -Math.PI / 2;
   surface.position.y = z;
   const u = surface.material.uniforms;
-  u.uFog.value.set(look.fog);
-  u.uDense.value = look.dense;
-  u.uSun.value.copy(sunWay).negate();
-  u.uWarm.value.set(look.sun);
   scene.add(surface);
   const drift = arena.river ? lanternsOf(scene, arena.river, z) : () => {};
   const drops = dropsOf(scene);
   const mist = mistOf(scene, arena.water, look);
   const seen = arena.water.reduce((b, { rect }) => Math.max(b, rect[3]), -Infinity);
   let next = 0;
+  const light = (l, way) => {
+    u.uFog.value.set(l.fog);
+    u.uDense.value = l.dense;
+    u.uSun.value.copy(way).negate();
+    u.uWarm.value.set(l.sun);
+    u.color.value.set(l.water ?? 0x24352c);
+    mist.color.set(l.fog);
+  };
   const pivot = new THREE.Matrix4();
   const turn = new THREE.Matrix4();
   const rock = new THREE.Matrix4();
+  light(look, sunWay);
   return {
     surface,
+    light,
     /** Marks what the water mirrors: the lights, the boats and every prop beyond the far edge. Once, after all is loaded. */
     mirror(camera) {
       surface.getReflectionCamera(camera).layers.set(FAR);
@@ -204,7 +210,7 @@ export function makeCanal(scene, arena, look, sunWay, floats) {
       for (const r of u.uRings.value) r.z += dt;
       drift(dt, t);
       drops.update(dt);
-      mist(t);
+      mist.move(t);
       floats.forEach(({ prop, parts }, n) => {
         const [px, py, pz = 0] = prop.at;
         pivot.makeTranslation(px, pz, -py);

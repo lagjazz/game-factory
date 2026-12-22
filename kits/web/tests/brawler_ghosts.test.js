@@ -7,6 +7,7 @@ import { makeGhosts } from "../brawler/ghosts.js";
 function body() {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute([0, 1, 0], 3));
+  geo.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, 1], 3));
   geo.setAttribute("skinIndex", new THREE.Uint16BufferAttribute([0, 0, 0, 0], 4));
   geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute([1, 0, 0, 0], 4));
   const mesh = new THREE.SkinnedMesh(geo, new THREE.MeshBasicMaterial());
