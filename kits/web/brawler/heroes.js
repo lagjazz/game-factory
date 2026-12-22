@@ -11,6 +11,17 @@ export function nextHero(game, key, dir) {
   return list[(i + dir + list.length) % list.length];
 }
 
+/** Has the player earned game.reward {arm, name, after (the chapter to win)}? won: the chapters won so far. */
+export const earned = (game, won) => !!game.reward && won.includes(game.reward.after);
+
+/** The game with every hero carrying the reward, or as it was. */
+export function carrying(game, on) {
+  if (!on || !game.reward) return game;
+  const heroes = heroesOf(game);
+  const fighters = Object.fromEntries(Object.entries(game.fighters).map(([k, f]) => [k, heroes.includes(k) ? { ...f, arm: game.reward.arm } : f]));
+  return { ...game, fighters };
+}
+
 /** The game with `key` as the player; the same game when it already is, or `key` is not a hero. */
 export function withHero(game, key) {
   if (key === game.player || !heroesOf(game).includes(key)) return game;

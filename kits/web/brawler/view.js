@@ -432,7 +432,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   await Promise.all([propsOf(arena, scene, look, breaks, floats), staticOf(arena, scene, look)]);
   const debris = makeDebris(scene);
   const buns = makeBuns(scene);
-  const brella = makeIronbrella(scene, debris); // the iron-umbrella boss's umbrella and falling signs
+  const brella = makeIronbrella(scene, debris, !!game.reward); // the iron-umbrella boss's umbrella and falling signs
   const shaking = new Map(); // prop index -> seconds left
   const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
   const showProp = (k, matrix) => {

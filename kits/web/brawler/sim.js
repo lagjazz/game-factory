@@ -13,7 +13,7 @@ import { chapterFlow, enterSection } from "./chapter.js";
 import { walkOf } from "./level.js";
 import { beginScene, sceneStep, holdActs } from "./scenes.js";
 import { BUMP, WALL, flying, splat, struckBy } from "./bump.js";
-import { PICK, setOf, armedClip, armedMoves, canArm, letsGo, scatter, within } from "./arms.js";
+import { ARMS, PICK, setOf, armedClip, armedMoves, canArm, letsGo, scatter, within } from "./arms.js";
 import { SPLASH, goOver, heightOf, plunge, sink } from "./water.js";
 import { breakablesOf, bumpInto, damage, dropOf, eat, pushOut, struck, underFoot } from "./breakables.js";
 import { SIGN, covers, falls, hazardFor, phaseOf, soak, tick , DRAGON, gored } from "./umbrella.js";
@@ -162,6 +162,7 @@ export class BrawlSim {
     f.bare = moves; // its moves with nothing in its hands
     f.arm = null;
     if (def.arm && canArm(f, def.arm)) this.take(f, { id: ++this.armId, kind: def.arm, uses: Infinity }, true);
+    f.clip = armedClip(f, "idle");
     this.fighters.push(f);
     return f;
   }
@@ -377,7 +378,7 @@ export class BrawlSim {
 
   playerIntent(f, c) {
     const digit = f.input.now?.d ?? 5;
-    const intent = { sx: c.sx ?? 0, sy: c.sy ?? 0, run: !!c.run, crouch: !!c.crouch, jump: !!c.jump, guard: !!c.guard || [4, 1, 7].includes(digit),
+    const intent = { sx: c.sx ?? 0, sy: c.sy ?? 0, run: !!c.run, crouch: !!c.crouch, jump: !!c.jump, hover: !!c.hover, guard: !!c.guard || [4, 1, 7].includes(digit),
       guardButton: !!c.guard,
       rise: !!(c.pressed?.length || c.jump) }; // any button while down: quick rise
     // a double tap is a dash: forward, back or to a side
@@ -412,6 +413,7 @@ export class BrawlSim {
 
   update(f, it) {
     f.st++;
+    f.gliding = false;
     f.flash = Math.max(0, f.flash - STEP);
     f.invuln = Math.max(0, f.invuln - 1);
     if (++f.stunIdle > STUN_DECAY_AFTER) f.stun = Math.max(0, f.stun - 0.5);
@@ -548,8 +550,16 @@ export class BrawlSim {
     return this.foes(f).some((o) => (o.state === "attack" && Math.hypot(o.x - f.x, o.y - f.y) < 3.2) || this.projectiles.some((p) => p.owner.team !== f.team && Math.hypot(p.x - f.x, p.y - f.y) < 4));
   }
 
-  fly(f) {
+  fly(f, it = {}) {
     f.vz -= GRAVITY * STEP;
+    const arm = ARMS[f.arm?.kind];
+    f.gliding = !!(arm?.glide && it.hover && f.state === "jump" && f.vz < 0);
+    if (f.gliding) {
+      // the umbrella open overhead: down slowly, wherever the stick leads
+      f.vz = Math.max(f.vz, -arm.glide);
+      f.vx += ((it.sx ?? 0) * arm.drift - f.vx) * 0.12;
+      f.vy += ((it.sy ?? 0) * arm.drift - f.vy) * 0.12;
+    }
     f.z += f.vz * STEP;
     f.x += f.vx * STEP;
     f.y += f.vy * STEP;
@@ -699,7 +709,7 @@ export class BrawlSim {
   /** Umbrellas come back up; a boss crossing into a phase says so; signs he calls down are warned, then land. */
   bosses() {
     for (const f of this.fighters) {
-      if (f.def.shield) tick(f);
+      if (f.def.shield || ARMS[f.arm?.kind]?.shield) tick(f);
       if (!f.def.phases || f.state === "ko") continue;
       const k = phaseOf(f);
       if (k > (f.phase ?? 0)) {
@@ -798,7 +808,7 @@ export class BrawlSim {
   /** `item` is in f's hands: its moves change with it. own: it came with it. */
   take(f, item, own = false) {
     f.arm = { ...item, own };
-    f.moves = armedMoves(f.bare, item.kind, f === this.player || f.team === "player", f.def.arm_power ?? 1, setOf(f, item.kind));
+    f.moves = armedMoves(f.bare, item.kind, f === this.player || f.team === "player", f.def.arm_power ?? 1, setOf(f, item.kind), f.char.clips);
     this.newHands(f);
   }
 

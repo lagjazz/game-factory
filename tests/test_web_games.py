@@ -167,6 +167,10 @@ def test_a_fighter_strikes_with_bare_hands_and_feet(char, tmp_path):
         char_worker.build_job({**fighter, "clips": {**fighter["clips"], "jab": {"fbx": "a.fbx", "attack": True, "elbows": "up"}}}, tmp_path)
     # a clip with a stick in the hands says how far each hand rolls onto it
     held = {"fbx": "a.fbx", "attack": True, "armed": [-85, 0]}
+    with pytest.raises(char_worker.CharSpecError, match="point"):
+        char_worker.build_job({**fighter, "clips": {**fighter["clips"], "swing": {"fbx": "a.fbx", "attack": True, "point": True}}}, tmp_path)
+    thrust = char_worker.build_job({**fighter, "clips": {**fighter["clips"], "swing": {**held, "point": True}}}, tmp_path)["clips"]
+    assert next(c for c in thrust if c["name"] == "swing")["point"] is True
     assert next(c for c in char_worker.build_job({**fighter, "clips": {**fighter["clips"], "swing": held}}, tmp_path)["clips"] if c["name"] == "swing")["armed"] == [-85, 0]
     for bad in (True, [10], [10, 400], "stick"):
         with pytest.raises(char_worker.CharSpecError, match="armed"):

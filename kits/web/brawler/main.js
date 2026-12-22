@@ -1,7 +1,7 @@
 // Runs a brawler: a top-down fighting trial (kits/web/brawler). Started by core/main.js.
 // ?bot=1 the computer plays the hero (the gate) · ?seed=N the dice · ?reduced=1 no shake or punch, fewer sparks
 // ?wave=N start at trial N · ?skip=1 no title screen · ?demo=1 every move and combo of the hero, slowed (demo.js)
-// ?hero=KEY play that one of game.heroes (heroes.js); the title screen offers the choice too. Do not edit: change game.json instead.
+// ?hero=KEY play that one of game.heroes (heroes.js); the title screen offers the choice too · ?carry=1 with the reward (game.reward) in hand. Do not edit: change game.json instead.
 import { Sound } from "../core/audio.js";
 import { Music } from "../core/music.js";
 import { fightsOf } from "./level.js";
@@ -13,12 +13,20 @@ import { Hud } from "./hud.js";
 import { listen } from "./input.js";
 import { A, LB, LEFT, RB, RIGHT, rumble, watcher } from "./pad.js";
 import { Demo } from "./demo.js";
-import { withHero } from "./heroes.js";
+import { carrying, earned, withHero } from "./heroes.js";
 
 const SPEEDS = [0.05, 0.1, 0.25, 0.5, 1];
 
 const query = new URLSearchParams(location.search);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+/** What localStorage has under `key`, or `or` (nothing there, or not readable). */
+const stored = (key, or) => {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? or;
+  } catch {
+    return or;
+  }
+};
 const HIT_SOUND = { light: "light", medium: "medium", heavy: "heavy", crit_finisher: "crit" };
 
 export async function run(game, gf, loading = { say() {}, done() {} }) {
@@ -28,7 +36,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   const scenes = !query.has("noscenes"); // the gate's hands test the controls, not the story
   const reduced = query.has("reduced") || matchMedia("(prefers-reduced-motion: reduce)").matches;
   let seed = Number(query.get("seed") ?? 1);
-  game = withHero(game, query.get("hero") ?? game.player); // a new game object: the one passed in stays as it was
+  game = carrying(withHero(game, query.get("hero") ?? game.player), query.has("carry")); // a new game object: the one passed in stays as it was
   loading.say("Fighters' moves");
   const names = [...new Set(Object.values(game.fighters).map((f) => f.char))];
   const chars = Object.fromEntries(await Promise.all(names.map(async (n) => {
@@ -197,12 +205,13 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     if (result === "won") {
       // one chapter of several (factory/pipelines/web_chapters.py): remembered as won, and on to the next
       if (game.chapter) {
-        const won = new Set(JSON.parse(localStorage.getItem("chapters-cleared") ?? "[]"));
+        const won = new Set(stored("chapters-cleared", []));
         localStorage.setItem("chapters-cleared", JSON.stringify([...won.add(game.chapter)]));
       }
       if (game.chapter) {
+        const gained = game.reward?.after === game.chapter ? `<p class="gained">得到 <b>${esc(game.reward.name)}</b><br>${esc(game.reward.note ?? "")}</p>` : "";
         const on = game.next ? `Ⓐ 或点击：${esc(game.next.name)}` : "Ⓐ 或点击：回到选章";
-        await hud.screen(`<h2>${esc(game.subtitle ?? "")} · 完</h2><p class="stats">${lines}</p><p class="go">${on}</p>`);
+        await hud.screen(`<h2>${esc(game.subtitle ?? "")} · 完</h2><p class="stats">${lines}</p>${gained}<p class="go">${on}</p>`);
         location.href = game.next ? `${game.next.url}?hero=${encodeURIComponent(game.player)}` : "../";
         return;
       }
@@ -265,9 +274,11 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
   Object.assign(gf, { sim, view, hud, clock: 0, ready: true });
   loading.done();
   if (!bot && !query.has("skip") && !query.has("demo")) {
-    const chosen = await hud.title(game.player);
-    if (chosen !== game.player) {
-      game = withHero(game, chosen);
+    const gift = earned(game, stored("chapters-cleared", [])) ? { on: stored("reward-carried", true) } : null;
+    const chosen = await hud.title(game.player, gift);
+    if (gift) localStorage.setItem("reward-carried", JSON.stringify(gift.on));
+    if (chosen !== game.player || gift?.on) {
+      game = carrying(withHero(game, chosen), gift?.on);
       hud.setHero(game);
       sim = gf.sim = new BrawlSim(game, chars, seed, { autoplay: bot, scenes });
       view.reset(sim);

@@ -549,7 +549,10 @@ def limb_tracks(arm, poses):
 
 
 def named_limbs(spec, limbs, roots):
-    """The limbs a clip names ("limb": "rfoot" or a list), or all of them."""
+    """The limbs a clip names ("limb": "rfoot" or a list), or all of them. "point": what is held points ahead all through
+    the clip (a thrust: a stick lies across a fist, and no straight arm can aim it), and the game draws it so."""
+    if spec.get("point"):
+        limbs = {**limbs, "tip": [[round(x + 1, 3), y, z] for x, y, z in limbs["rfist"]]}
     want = "tip" if spec.get("armed") else spec.get("limb")
     if not want:
         return {k: v for k, v in limbs.items() if k != "tip"}, {k: v for k, v in roots.items() if k != "tip"}
@@ -847,6 +850,8 @@ def process(arm, meshes):
                         "limbs": {k: limbs[k] for k in sorted({h["limb"] for h in hits})}}
                 if spec.get("armed"):  # both ends of the metre of stick: the game stretches it to the weapon it is
                     row["limbs"]["rfist"] = limb_tracks(arm, part)[0]["rfist"]
+                if spec.get("point"):
+                    row["point"] = True
             elif spec.get("attack"):
                 base, tip = tracks(arm, weapon, top, part)
                 # the game reads these at time t * fps

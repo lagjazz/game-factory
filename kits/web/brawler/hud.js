@@ -1,7 +1,7 @@
 // Text and bars over the fight (kits/web/brawler): health with a falling damage trail, the three-bar meter, the boss
 // bar, small bars over thugs, the combo counter, round and VS banners, the super's name, K.O., boon cards, the move
 // list, an input display, and the title and end screens. Plain DOM.
-import { gamepad } from "./pad.js";
+import { gamepad, Y } from "./pad.js";
 import { PICK, canArm, within } from "./arms.js";
 import "./style.css";
 import { A, LEFT, MENU, RIGHT, watcher } from "./pad.js";
@@ -491,8 +491,9 @@ export class Hud {
   }
 
   /** The title screen; with more than one hero (game.heroes) a choice of them: ← → (A D, the d-pad or the stick) or a
-   *  click on a hero changes it, Enter / Ⓐ / a click elsewhere begins. Resolves with the hero chosen. */
-  title(first = this.game.player) {
+   *  click on a hero changes it, Enter / Ⓐ / a click elsewhere begins. Resolves with the hero chosen.
+   *  gift: {on} when the reward (game.reward) is earned: E, Ⓨ or a click takes it along or leaves it; its `on` changes. */
+  title(first = this.game.player, gift = null) {
     const g = this.game;
     const heroes = heroesOf(g);
     let pick = heroes.includes(first) ? first : g.player;
@@ -506,10 +507,12 @@ export class Hud {
     const choice = heroes.length < 2 ? "" : `<div class="heroes" data-nogo>${heroes.map((k) =>
       `<button type="button" data-hero="${esc(k)}" class="${k === pick ? "on" : ""}">${esc(g.fighters[k].name)}</button>`).join("")}
       <span class="hint">← → choose your fighter</span></div>`;
+    const reward = !gift ? "" : `<div class="gift" data-nogo><button type="button" data-gift>${esc(g.reward.name)}</button>
+      <span class="hint">${esc(g.reward.note ?? "")} · Ⓨ / E</span></div>`;
     const shown = this.screen(`<div class="title-card">
       <h1>${esc(en)}<em>${esc(cn ?? "")}</em></h1>
       <p class="sub">${esc(g.subtitle ?? "")}</p>
-      ${choice}
+      ${choice}${reward}
       <div class="cols">
         <div><h3>Controls</h3><ul class="keys">
           <li><kbd>W A S D</kbd> move — the stick turns with your target: → is toward the foe</li>
@@ -532,19 +535,30 @@ export class Hud {
       this.root.dataset.hero = key;
     };
     const step = (dir) => show(nextHero(g, pick, dir));
+    const wear = (change) => {
+      if (!gift) return;
+      if (change) gift.on = !gift.on;
+      const b = root.querySelector("[data-gift]");
+      b.classList.toggle("on", gift.on);
+      b.textContent = `${gift.on ? "带着" : "不带"} ${g.reward.name}`;
+    };
+    wear(false);
     const keys = (e) => {
+      if (e.code === "KeyE") wear(true);
       if (["ArrowLeft", "KeyA"].includes(e.code)) step(-1);
       if (["ArrowRight", "KeyD"].includes(e.code)) step(1);
     };
     const click = (e) => {
       const b = e.target.closest?.("[data-hero]");
       if (b) show(b.dataset.hero);
+      if (e.target.closest?.("[data-gift]")) wear(true);
     };
-    if (heroes.length > 1) {
+    const picks = heroes.length > 1 || gift;
+    if (picks) {
       addEventListener("keydown", keys);
       root.addEventListener("click", click);
     }
-    const stop = heroes.length > 1 ? this.padLoop((fresh) => (fresh.has(LEFT) ? step(-1) : fresh.has(RIGHT) && step(1))) : () => {};
+    const stop = picks ? this.padLoop((fresh) => (fresh.has(Y) ? wear(true) : fresh.has(LEFT) ? step(-1) : fresh.has(RIGHT) && step(1))) : () => {};
     this.root.dataset.hero = pick;
     return shown.then(() => {
       removeEventListener("keydown", keys);

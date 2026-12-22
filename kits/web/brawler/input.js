@@ -12,7 +12,7 @@ import { A, B, buttonsOf, gamepad, LB, LT, MENU, R3, RB, RT, VIEW, X, Y } from "
 const PAD = { [X]: "LP", [Y]: "HP", [A]: "LK", [B]: "HK", [RT]: "SP" };
 export const RUN_TILT = 0.9; // the left stick pushed this far runs, as in most action games
 
-/** A pad's axes and held buttons -> movement: {x, y, guard, crouch, run}. The stick pushed all the way runs
+/** A pad's axes and held buttons -> movement: {x, y, guard, crouch, hover, run}. The stick pushed all the way runs
  * (unless guarding); a little tilt walks facing the foe; the d-pad walks. */
 export function padMove(axes, down) {
   let [x, y] = [axes[0] ?? 0, -(axes[1] ?? 0)];
@@ -21,7 +21,7 @@ export function padMove(axes, down) {
   if (down[15]) x = 1;
   if (down[12]) y = 1;
   if (down[13]) y = -1;
-  return { x, y, guard: !!down[RB], crouch: !!down[LT], run: tilt >= RUN_TILT && !down[RB] };
+  return { x, y, guard: !!down[RB], crouch: !!down[LT], hover: !!down[LB], run: tilt >= RUN_TILT && !down[RB] };
 }
 
 export function listen({ onPause = () => {}, onMoves = () => {}, onPick = () => {} } = {}) {
@@ -83,6 +83,7 @@ export function listen({ onPause = () => {}, onMoves = () => {}, onPick = () => 
         run: held.has("ShiftLeft") || held.has("ShiftRight") || !!g?.run,
         guard: held.has("KeyL") || !!g?.guard,
         jump: !!once.jump,
+        hover: held.has("Space") || !!g?.hover, // jump kept down: an umbrella opens overhead (arms.js glide)
         lock: !!once.lock,
       };
       pressed = new Set();

@@ -162,6 +162,18 @@ gf web-serve $P                # 4. 自己玩
 
 人物写 `stilts`（米）。打上身只让他晃，伤害减半、不会倒；打到腿（高跷顶往上 0.15 米以内）就从上面摔下来，之后是普通人。规则在 `sim.js` 的 `hit`、`topple`，画面在 `stilts.js`。
 
+## 主角自己的武器：铁骨伞（`arms.js` 的 `iron`）
+
+带着它时轻拳横扫、重拳下劈，脚、必杀、超必杀都还在；昏倒、倒地也不会脱手。
+
+- **挡**：防守（RB / L）时撑开，正面 170° 的拳脚和气功都挡住，不掉血，上段下段都算。连挨 7 下会被打落，2.5 秒后恢复；摔投和"不可防"的招照样中。数值在 `ARMS.iron.shield`，规则和铁叔的伞是同一套（`umbrella.js` 的 `shieldOf`）。
+- **刺**：推着摇杆按重拳，往前冲 1.5 米直刺，打倒。
+- **滑翔**：跳起后按住跳，伞撑在头顶慢慢落，摇杆能带方向（`glide` 落速，`drift` 横移速度）。
+
+撑开的伞在 `ironbrella.js`，收起的用路边那把油纸伞的模型（`looks`）。
+
+直刺的动作写 `"point": true`（只能用在 `armed` 的动作上）：棍子横在拳里，手臂伸直了也指不向前方，所以这种动作整段都让武器指着正前方，烘焙的打击点和画面用同一条规则。
+
 ## 时辰（`arena.hours`）
 
 `[{"x": 0, "look": "mist"}, {"x": 80, "look": "forenoon", "over": 26}, ...]`：走到哪儿就是几点，灯光、雾、水色、曝光在到达前 `over` 米内慢慢变过去。灯光表在 `brawler/looks.js`。
@@ -383,7 +395,7 @@ Mixamo 的动作头尾有很长的站姿，烘焙自动按出拳的快慢切掉�
 
 ## 几章合成一个游戏（`factory/pipelines/web_chapters.py`）
 
-项目里放 `chapters.json`：`{"title": "Sealbreaker 破印", "chapters": [{"dir": "one", "number": "第一章", "name": "还伞", "about": "...", "picture": "/图.png"}, ...]}`，每个 `dir` 是一个完整的游戏项目（自己的 `game.json`）。`gf web-build 项目` 把每章都构建好放进 `dist/`，入口是选章页（`kits/web/chapters/index.html`）。构建时把下一章写进 `game.json` 的 `next`，打通后按 Ⓐ 直接过去，主角不变。`gf web-check 项目` 逐章跑门禁。
+项目里放 `chapters.json`：`{"title": "Sealbreaker 破印", "chapters": [{"dir": "one", "number": "第一章", "name": "还伞", "about": "...", "picture": "/图.png"}, ...]}`，每个 `dir` 是一个完整的游戏项目（自己的 `game.json`）。`gf web-build 项目` 把每章都构建好放进 `dist/`，入口是选章页（`kits/web/chapters/index.html`）。构建时把下一章写进 `game.json` 的 `next`，打通后按 Ⓐ 直接过去，主角不变。`"reward": {"arm": "iron", "name": "铁骨伞", "note": "一句说明", "after": "two"}`：打通 `after` 那章后，每一章的标题画面都多一个开关（E / Ⓨ / 点一下），两位主角带着它开打；没打通时加 `?carry=1` 可以试。`gf web-check 项目` 逐章跑门禁。
 
 ## 门禁查什么（`kits/web/brawler/check.mjs`）
 

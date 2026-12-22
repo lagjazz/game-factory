@@ -57,3 +57,20 @@ def test_mistakes_are_named(project, change, words):
     (project / "chapters.json").write_text(json.dumps(spec), encoding="utf-8")
     with pytest.raises(wc.ChaptersError, match=words):
         wc.load(project)
+
+
+def test_a_reward_reaches_every_chapter_and_leaves_when_dropped(tmp_path):
+    for d in ("one", "two"):
+        (tmp_path / d).mkdir()
+        (tmp_path / d / "game.json").write_text("{}", encoding="utf-8")
+    rows = [{"dir": d, "number": d, "name": d} for d in ("one", "two")]
+    reward = {"arm": "iron", "name": "伞", "after": "two"}
+    (tmp_path / "chapters.json").write_text(json.dumps({"title": "T", "chapters": rows, "reward": reward}), encoding="utf-8")
+    wc.link(tmp_path, wc.load(tmp_path))
+    games = [json.loads((tmp_path / d / "game.json").read_text(encoding="utf-8")) for d in ("one", "two")]
+    assert [g["reward"] for g in games] == [reward, reward]
+    wc.link(tmp_path, {"title": "T", "chapters": rows})
+    assert "reward" not in json.loads((tmp_path / "one/game.json").read_text(encoding="utf-8"))
+    (tmp_path / "chapters.json").write_text(json.dumps({"title": "T", "chapters": rows, "reward": {**reward, "after": "nine"}}), encoding="utf-8")
+    with pytest.raises(wc.ChaptersError):
+        wc.load(tmp_path)

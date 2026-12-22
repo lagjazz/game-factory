@@ -3,6 +3,7 @@ own (game.json) -> PROJECT/dist: a page to choose from (kits/web/chapters) and e
 
 chapters.json: {"title": "Sealbreaker 破印", "chapters": [{"dir": "one", "number": "第一章", "name": "还伞", "about": "...",
 "picture": "/path/to/a/picture.png"}, ...]}. A chapter won leads on to the next (game.json "next", written here).
+"reward": {"arm", "name", "note", "after": a chapter's dir}: what winning that chapter puts in the heroes' hands, in every chapter.
 """
 from __future__ import annotations
 
@@ -42,6 +43,9 @@ def load(project: Path) -> dict[str, Any]:
             raise ChaptersError(f"chapters[{i}]: no {r['dir']}/game.json")
         if "picture" in r and not Path(r["picture"]).is_file():
             raise ChaptersError(f"chapters[{i}].picture: no such file {r['picture']}")
+    reward = spec.get("reward")
+    if reward is not None and (not isinstance(reward, dict) or not all(isinstance(reward.get(k), str) and reward[k] for k in ("arm", "name", "after")) or reward["after"] not in dirs):
+        raise ChaptersError("reward needs arm, name, and after: the dir of the chapter won for it")
     return spec
 
 
@@ -51,9 +55,10 @@ def link(project: Path, spec: dict[str, Any]) -> None:
     for r, after in zip(rows, [*rows[1:], None]):
         path = project / r["dir"] / "game.json"
         game = json.loads(path.read_text(encoding="utf-8"))
-        want = {"chapter": r["dir"], **({"next": {"url": f"../{after['dir']}/", "name": f"{after['number']} · {after['name']}"}} if after else {})}
-        if {k: game.get(k) for k in ("chapter", "next") if k in game} != want:
-            game.pop("next", None)
+        want = {"chapter": r["dir"], **({"next": {"url": f"../{after['dir']}/", "name": f"{after['number']} · {after['name']}"}} if after else {}),
+                **({"reward": spec["reward"]} if spec.get("reward") else {})}
+        if {k: game.get(k) for k in ("chapter", "next", "reward") if k in game} != want:
+            game = {k: v for k, v in game.items() if k not in ("next", "reward")}
             path.write_text(json.dumps({**game, **want}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
 
 

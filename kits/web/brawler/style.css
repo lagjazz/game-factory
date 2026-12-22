@@ -160,6 +160,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; }
 .title-card .heroes button { font: 600 18px/1 system-ui, sans-serif; letter-spacing: 0.12em; padding: 12px 26px; color: #d8c8a8;
   background: #1a1410cc; border: 1px solid #e9c27a44; border-radius: 3px; cursor: pointer; }
 .title-card .heroes button.on { color: #1a1208; background: var(--gold); border-color: var(--gold-hi); box-shadow: 0 0 22px #e9c27a66; }
+.title-card .gift { display: flex; gap: 14px; justify-content: center; align-items: center; margin: 14px 0 0; }
+.title-card .gift button { font: 600 16px/1 system-ui, sans-serif; padding: 10px 20px; color: #d8c8a8; background: #1a1410cc; border: 1px solid #6b5636; cursor: pointer; }
+.title-card .gift button.on { color: #fff1dc; background: #a3211a; border-color: #e3b65c; }
+.title-card .gift .hint { font-size: 14px; color: #bfae90; }
+.gained { margin: 18px 0; font-size: 20px; line-height: 1.8; color: #e8d6b4; }
+.gained b { color: #ffcf7a; font-size: 26px; }
 .title-card .heroes .hint { font-size: 13px; letter-spacing: 0.2em; color: #bfae90; }
 .bw-screen h2 { font-size: 64px; margin: 0; color: var(--gold-hi); letter-spacing: 0.06em; }
 .bw-screen .stats { font-size: 16px; color: #e8dcc6; letter-spacing: 0.08em; line-height: 1.8; }

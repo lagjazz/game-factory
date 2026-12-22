@@ -12,6 +12,9 @@ export const ARMS = {
   umbrella: { len: 0.7, swing: 46, smash: 82, uses: 8, r: 0.15 },
   spear: { len: 1.45, swing: 78, smash: 128, uses: Infinity, r: 0.15 },
   blades: { len: 0.66, swing: 54, smash: 96, uses: Infinity, r: 0.17, pair: true, set: "dual" }, // one in each fist, with clips of their own
+  // the hero's own, mended (heroes.js carrying): opened by the guard it stops all that comes from the front till it is
+  // battered down (umbrella.js), thrusts, and held open in the air it lets the body down slowly
+  iron: { len: 0.7, swing: 52, smash: 92, thrust: 84, uses: Infinity, r: 0.16, shield: { arc: 170, breaks: 7, rest: 150 }, glide: 1.7, drift: 3.4, looks: "umbrella" },
 };
 export const PICK = { reach: 0.95, frames: 16 };
 const SEEK = 6.5; // metres a foe will go for one
@@ -37,15 +40,26 @@ export function armedClip(f, clip) {
 /** The moves of a fighter with `kind` in hand: the weapon's two instead of its punches; the hero keeps kicks,
  *  specials and supers, a foe only what the weapon does, its rushes, and the specials it does with the weapon
  *  ("armed": true on the move: they reach as far as it does). */
-export function armedMoves(base, kind, hero, tough = 1, set = "arm") {
+export function armedMoves(base, kind, hero, tough = 1, set = "arm", clips = null) {
   const a = ARMS[kind];
   const kept = Object.entries(base).filter(([, m]) => (hero ? !["LP", "HP"].includes(m.input) : m.kind === "special" && (m.armed || (!m.projectile && (m.travel ?? 0) >= 2))));
   const of = (m) => ({ kind: "normal", tip: a.len, strike_r: a.r, armed: true, ...m });
   return {
     arm_swing: of({ clip: `${set}_swing`, input: "LP", damage: Math.round(a.swing * tough), tier: "medium", guard: "high", on_hit: "stun", travel: 0.35, push: 1.3, cancel: hero ? ["normal", "special", "super"] : [] }),
     arm_smash: of({ clip: `${set}_smash`, input: "HP", damage: Math.round(a.smash * tough), tier: "heavy", guard: "overhead", on_hit: "knockdown", travel: 0.7, cancel: hero ? ["super"] : [] }),
+    // the stick pushed and the heavy button: a long lunge behind the point
+    ...(a.thrust && (!clips || clips[`${set}_thrust`]) ? { arm_thrust: of({ clip: `${set}_thrust`, input: "6HP", damage: Math.round(a.thrust * tough), tier: "heavy", guard: "high", on_hit: "knockdown", travel: 1.5, push: 1.5, name: "Ribbed Thrust 伞骨刺", cancel: hero ? ["special", "super"] : [] }) } : {}),
     ...Object.fromEntries(kept.map(([k, m]) => [k, m.armed ? { ...m, tip: a.len, strike_r: a.r } : m])),
   };
+}
+
+const AIM = 0.12; // seconds a pointing clip takes to level the weapon, and to let it back
+/** How far (0..1) what f holds is levelled straight ahead: a clip baked with "point" (a thrust). */
+export function aimed(f) {
+  const row = f.char.clips[f.clip];
+  if (!row?.point) return 0;
+  const k = Math.max(0, Math.min(1, f.t / AIM, (row.duration - f.t) / AIM));
+  return k * k * (3 - 2 * k);
 }
 
 /** Which spots have what this game: [{id, kind, x, y, yaw, uses}]. */
@@ -70,8 +84,9 @@ export function within(list, f, reach) {
   return best?.it ?? null;
 }
 
-/** f lost its footing: does it let go of what it holds? One who came with a weapon keeps it until he is beaten. */
-export const letsGo = (f) => !!f.arm && LETS_GO.has(f.state) && (f.state === "ko" || !f.arm.own);
+/** f lost its footing: does it let go of what it holds? One who came with a weapon keeps it until he is beaten,
+ *  the hero for good. */
+export const letsGo = (f) => !!f.arm && LETS_GO.has(f.state) && (!f.arm.own || (f.state === "ko" && f.team !== "player"));
 
 /** Where foe f is off to for a weapon, or null: one that lies near, that nobody else is going for. Rolled now and then,
  *  the bolder the likelier. */

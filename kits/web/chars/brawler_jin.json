@@ -219,6 +219,7 @@
     "arm_walk": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Walk.fbx", "loop": true, "armed": [-85, 0]},
     "arm_run": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Equip_Run01.fbx", "loop": true, "armed": [-85, 0]},
     "arm_swing": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack01.fbx", "attack": true, "armed": [-85, 0]},
+    "arm_thrust": {"fbx": "lib:anims/longsword_pro/Longs_Attack_Thrust2.fbx", "attack": true, "armed": [0, 0], "point": true, "timing": {"startup": 11, "active": 4, "hold": 6, "recovery": 16}},
     "arm_smash": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack05.fbx", "attack": true, "armed": [-85, 0]}
   }
 }

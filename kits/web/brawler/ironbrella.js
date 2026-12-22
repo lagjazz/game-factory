@@ -3,6 +3,8 @@
 // as the sign comes, the sign falling the last moments, splinters and a shake when it lands, the sign lying there.
 // All built from a few shapes: the pack has no umbrella and no hanging sign with a strong enough read from above.
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { ARMS } from "./arms.js";
 import { stand } from "./ground.js";
 import { up } from "./umbrella.js";
 
@@ -32,6 +34,61 @@ function umbrellaMesh() {
   return { g, open, shut };
 }
 
+/** Red oiled paper, the ribs showing through, a gold rim and a ring of folded lanterns' corners. */
+function paperTexture() {
+  const c = Object.assign(document.createElement("canvas"), { width: 1024, height: 256 }); // round the canopy, rim at the bottom
+  const x = c.getContext("2d");
+  const g = x.createLinearGradient(0, 0, 0, 256);
+  for (const [at, colour] of [[0, "#5c0f0c"], [0.25, "#a3211a"], [0.8, "#c2342a"], [1, "#8e1a14"]]) g.addColorStop(at, colour);
+  x.fillStyle = g;
+  x.fillRect(0, 0, 1024, 256);
+  for (let i = 0; i < FOLDS; i++) {
+    const at = (i * 1024) / FOLDS;
+    x.fillStyle = "rgb(40 8 4 / 0.55)";
+    x.fillRect(at - 2, 0, 5, 256);
+    x.fillStyle = "rgb(255 190 130 / 0.14)";
+    x.fillRect(at + 5, 0, 22, 256);
+    x.fillStyle = "#e3b65c"; // the fold Tie taught Xiaoman: one corner turned in
+    x.beginPath();
+    x.moveTo(at + 22, 176);
+    x.lineTo(at + 42, 176);
+    x.lineTo(at + 32, 198);
+    x.fill();
+  }
+  x.fillStyle = "#e3b65c";
+  x.fillRect(0, 236, 1024, 7);
+  x.fillRect(0, 150, 1024, 3);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+const FOLDS = 20;
+
+/** The hero's umbrella, open (his folded one is armory.js's model): the point along +y. */
+function paperBrella() {
+  const g = new THREE.Group();
+  const bow = [[0.012, 0.16], [0.12, 0.125], [0.3, 0.055], [0.5, -0.03], [0.68, -0.13], [0.76, -0.19]].map(([r, y]) => new THREE.Vector2(r, y));
+  const canopy = new THREE.Mesh(new THREE.LatheGeometry(bow, FOLDS), new THREE.MeshStandardMaterial({ map: paperTexture(), roughness: 0.45, side: THREE.DoubleSide }));
+  canopy.geometry.attributes.uv.needsUpdate = true;
+  const uv = canopy.geometry.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i)); // the profile runs from the point out, the picture from the top down
+  const wood = new THREE.MeshStandardMaterial({ color: 0x3b2110, roughness: 0.5 });
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.015, 1.1, 8), wood);
+  shaft.position.y = -0.36;
+  const ribs = Array.from({ length: FOLDS / 2 }, (_, i) => {
+    const a = (i / (FOLDS / 2)) * Math.PI * 2;
+    const [from, to] = [new THREE.Vector3(0, -0.22, 0), new THREE.Vector3(Math.cos(a) * 0.5, -0.045, Math.sin(a) * 0.5)];
+    const rib = new THREE.CylinderGeometry(0.005, 0.005, from.distanceTo(to), 4);
+    const turn = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize()));
+    return rib.applyMatrix4(turn.setPosition(from.add(to).multiplyScalar(0.5)));
+  });
+  g.add(canopy, shaft, new THREE.Mesh(mergeGeometries(ribs), wood));
+  for (const m of g.children) m.castShadow = true;
+  g.visible = false;
+  return g;
+}
+
 function signTexture(text, colour) {
   const c = document.createElement("canvas");
   c.width = 256;
@@ -52,7 +109,11 @@ function signTexture(text, colour) {
   return t;
 }
 
-export function makeIronbrella(scene, debris) {
+/** @param carried does a hero of this game carry one (game.reward)? Then it is made now: nothing is built mid-fight. */
+export function makeIronbrella(scene, debris, carried = false) {
+  const paper = carried ? paperBrella() : null;
+  if (paper) scene.add(paper);
+  let spread = 0; // 0 folded, 1 open
   const brellas = new Map(); // fighter id -> {g, open, shut, hand}
   const rings = [];
   const signs = SIGNS.map(([text, colour]) => {
@@ -109,7 +170,30 @@ export function makeIronbrella(scene, debris) {
       debris.burst([s.at[0], s.at[1], 0.3], 0, 0x7a5230, 18, 1);
       debris.burst([s.at[0], s.at[1], 0.2], Math.PI, 0xe9dfc6, 8, 0.8);
     },
+    /** The hero's: snapped open before him while he guards, overhead while he glides. */
+    carry(dt, sim, bodies) {
+      const f = sim.player;
+      const on = !!ARMS[f?.arm?.kind]?.shield && !f.acting && (up(f) || f.gliding);
+      spread = on ? Math.min(1, spread + dt * 9) : 0;
+      paper.visible = on;
+      if (!on) return;
+      const k = f.scale ?? 1;
+      const wide = 0.35 + 0.65 * spread * (2 - spread) + 0.12 * Math.sin(Math.PI * spread); // a little past open, and back
+      paper.scale.set(wide, 1, wide);
+      const at = bodies.get(f.id)?.group.position ?? v3(f.x, f.y, f.z);
+      if (f.gliding) {
+        paper.position.set(at.x, at.y + 2.12 * k, at.z);
+        paper.rotation.set(0.06 * f.vy, f.yaw, -0.06 * Math.hypot(f.vx, f.vy));
+        return;
+      }
+      const ahead = 0.62 - (f.state === "blockstun" ? 0.12 : 0);
+      paper.position.set(at.x + Math.cos(f.yaw) * ahead, at.y + (f.state === "crouch" || f.crouch ? 0.72 : 1.12) * k, at.z - Math.sin(f.yaw) * ahead);
+      paper.rotation.set(0, f.yaw, 0);
+      paper.rotateZ(-Math.PI / 2 + 0.22);
+      paper.rotateY(sim.frame * 0.01);
+    },
     draw(dt, sim, bodies, frame) {
+      if (paper) this.carry(dt, sim, bodies);
       // the umbrellas: open toward the foe in front of him, furled in his hand when he swings or reels
       for (const f of sim.fighters) {
         if (!f.def.shield) continue;

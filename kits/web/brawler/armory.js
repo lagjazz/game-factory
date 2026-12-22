@@ -1,8 +1,9 @@
 // The things of arms.js in the picture: lying on the street, or in the right fist of whoever took them. A few copies of
 // each kind stand ready, so nothing is loaded or built mid-fight. A model lies along +z, the fist at its origin.
 import * as THREE from "three";
-import { ARMS, setOf } from "./arms.js";
+import { ARMS, aimed, setOf } from "./arms.js";
 import { stand } from "./ground.js";
+import { up } from "./umbrella.js";
 import { gltf } from "../three/environment.js";
 
 const COPIES = 6;
@@ -54,12 +55,16 @@ export async function makeArmory(scene, models) {
   const grips = new Map(); // body group -> its grip
   const a = new THREE.Vector3();
   const b = new THREE.Vector3();
+  const ahead = new THREE.Quaternion();
   return {
     pools,
     /** After the bodies are posed: every weapon where it is now. */
     draw(sim, bodies) {
       const used = {};
-      const next = (kind) => pools[kind]?.[(used[kind] = (used[kind] ?? -1) + 1)];
+      const next = (of) => {
+        const kind = ARMS[of]?.looks ?? of;
+        return pools[kind]?.[(used[kind] = (used[kind] ?? -1) + 1)];
+      };
       const hero = sim.player;
       const far = (it) => (hero ? Math.abs(it.x - hero.x) : 0);
       // those in hands first: they must never go without; then what lies nearest
@@ -76,7 +81,8 @@ export async function makeArmory(scene, models) {
     },
     held(sim, bodies, next) {
       for (const f of sim.fighters) {
-        const body = f.arm && !f.drowned ? bodies.get(f.id) : null;
+        const open = ARMS[f.arm?.kind]?.shield && (up(f) || f.gliding); // ironbrella.js draws it open
+        const body = f.arm && !f.drowned && !open ? bodies.get(f.id) : null;
         if (!body) continue;
         if (!grips.has(body.group)) grips.set(body.group, ["Right", "Left"].map((side) => gripOf(body.group, side)));
         body.group.updateMatrixWorld(true);
@@ -88,6 +94,8 @@ export async function makeArmory(scene, models) {
           grip.hand.getWorldPosition(a);
           g.position.copy(grip.finger.getWorldPosition(b)).lerp(a, 0.4);
           grip.hand.getWorldQuaternion(g.quaternion).multiply(grip.turn);
+          const level = aimed(f);
+          if (level) g.quaternion.slerp(ahead.setFromUnitVectors(Z, b.set(Math.cos(f.yaw), 0.04, -Math.sin(f.yaw)).normalize()), level);
         }
       }
     },

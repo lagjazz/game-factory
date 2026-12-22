@@ -9,6 +9,8 @@
 // a phase with a hazard calls a sign down where the hero stands every `every` frames, warned `warn` frames before it
 // lands, hurting anyone within r (his own men too).
 
+import { ARMS } from "./arms.js";
+
 const UP_STATES = new Set(["idle", "walk", "run", "crouch", "block", "blockstun"]);
 export const FORGET = 120; // frames without a blow on the umbrella before the battering is forgotten
 export const SCATTER = 1.0; // metres a sign may land from the hero: stand still and it hits, keep moving and it may not
@@ -18,25 +20,33 @@ export const SIGN = { kind: "normal", tier: "heavy", guard: "unblockable", on_hi
 
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+const GUARDS = new Set(["block", "blockstun", "crouch"]);
+
+/** What f's umbrella does: a boss's is part of him; one carried as a weapon opens only behind a raised guard. */
+export function shieldOf(f) {
+  return f.def?.shield ?? (f.guarding && GUARDS.has(f.state) ? ARMS[f.arm?.kind]?.shield : null) ?? null;
+}
+
 /** Is the umbrella open? */
 export function up(f) {
-  return !!f.def?.shield && f.onGround !== false && (f.shieldDown ?? 0) <= 0 && UP_STATES.has(f.state);
+  return !!shieldOf(f) && f.onGround !== false && (f.shieldDown ?? 0) <= 0 && UP_STATES.has(f.state);
 }
 
 /** Does the open umbrella stand between him and what comes from `from` (anything with x, y)? */
 export function covers(f, from) {
   if (!up(f)) return false;
   const off = Math.abs(wrap(Math.atan2(from.y - f.y, from.x - f.x) - f.yaw));
-  return off <= ((f.def.shield.arc ?? 140) * Math.PI) / 360;
+  return off <= ((shieldOf(f).arc ?? 140) * Math.PI) / 360;
 }
 
 /** A blow taken on the umbrella. True when it is battered down by it. */
 export function soak(f) {
+  const shield = shieldOf(f);
   f.shieldHits = (f.shieldHits ?? 0) + 1;
   f.shieldIdle = 0;
-  if (f.shieldHits < (f.def.shield.breaks ?? 6)) return false;
+  if (f.shieldHits < (shield.breaks ?? 6)) return false;
   f.shieldHits = 0;
-  f.shieldDown = f.def.shield.rest ?? 120;
+  f.shieldDown = shield.rest ?? 120;
   return true;
 }
 

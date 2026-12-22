@@ -76,6 +76,8 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
         armed = c.get("armed")
         if armed is not None and not (isinstance(armed, list) and len(armed) == 2 and all(isinstance(v, (int, float)) and abs(v) <= 180 for v in armed)):
             raise CharSpecError(f"clips.{clip_name}.armed: [right, left], the degrees each hand rolls onto the stick it holds")
+        if "point" in c and (c["point"] is not True or not armed):
+            raise CharSpecError(f"clips.{clip_name}.point: true, for an armed clip: what is held points ahead, as in a thrust")
         if "timing" in c:
             if "hits" in c or "split" in c:
                 raise CharSpecError(f"clips.{clip_name}.timing is for one blow: not with hits or split")

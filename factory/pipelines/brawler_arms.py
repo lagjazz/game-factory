@@ -8,7 +8,8 @@ from typing import Any
 from factory.asset_lib import AssetLibError, resolve
 from factory.workers.char_worker import _web_glb
 
-KINDS = ("pole", "bamboo", "bench", "umbrella", "spear", "blades")  # arms.js ARMS; models lib:weapons/arm_KIND.glb
+KINDS = ("pole", "bamboo", "bench", "umbrella", "spear", "blades", "iron")  # arms.js ARMS; models lib:weapons/arm_KIND.glb
+LOOKS = {"iron": "umbrella"}  # a kind drawn with another's model (arms.js looks)
 
 
 def _xy(v: Any) -> bool:
@@ -21,6 +22,9 @@ def arms_problems(game: dict[str, Any]) -> list[str]:
     wrong = [f"fighters.{k}.arm must be {known}" for k, f in game.get("fighters", {}).items() if "arm" in f and f["arm"] not in KINDS]
     wrong += [f"fighters.{k}.stilts (metres of stilt under its feet) must be 0.3 to 1.2" for k, f in game.get("fighters", {}).items()
               if "stilts" in f and not (isinstance(f["stilts"], (int, float)) and 0.3 <= f["stilts"] <= 1.2)]
+    reward = game.get("reward")
+    if reward is not None and (not isinstance(reward, dict) or reward.get("arm") not in KINDS or not reward.get("name") or not reward.get("after")):
+        wrong.append(f"reward is {{arm: {known}, name, after: the chapter won for it, note}}")
     spec = game["arena"].get("arms")
     if spec is None:
         return wrong
@@ -38,6 +42,9 @@ def arms_problems(game: dict[str, Any]) -> list[str]:
 def pack_arms(game: dict[str, Any], out: Path) -> dict[str, str]:
     """The models of every kind this game may show -> out; {kind: url}."""
     kinds = {*(game["arena"].get("arms") or {}).get("kinds", []), *(f["arm"] for f in game["fighters"].values() if "arm" in f)}
+    if game.get("reward"):
+        kinds.add(game["reward"]["arm"])
+    kinds = {LOOKS.get(k, k) for k in kinds}
     urls = {}
     for kind in sorted(kinds):
         try:
