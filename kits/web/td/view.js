@@ -10,6 +10,9 @@ import { buildScenery } from "./scenery.js";
 import { makeEffects } from "./effects.js";
 import { makeMood } from "./mood.js";
 import { voidBackground } from "./slab.js";
+import { AIRS } from "./airs.js";
+import { makeWildlife } from "./wildlife.js";
+import { makeWarFx } from "../shooter/warfx.js";
 import { makeUnits, weathered } from "./units.js";
 import { GAIT, dressWith, loadUnits } from "./realunits.js";
 
@@ -43,11 +46,11 @@ export async function createView(stage, game, first, env, say = () => {}) {
   stage.append(renderer.domElement);
   const scene = new THREE.Scene();
   say("Ground, sky and buildings");
-  const ground = await buildScenery(scene, renderer, first, env, mobile);
+  const ground = await buildScenery(scene, renderer, first, env, mobile, { open: true });
   const { look: light } = ground;
   const lift = (x, y) => ground.groundAt(x, y);
   renderer.toneMappingExposure = light.exposure;
-  const backdrop = voidBackground();
+  const backdrop = voidBackground(true);
   scene.background = backdrop.texture;
   scene.fog = new THREE.Fog(light.haze, light.near, light.far);
   const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 400);
@@ -65,7 +68,10 @@ export async function createView(stage, game, first, env, say = () => {}) {
   scene.add(sun, sun.target);
   say("Smoke and fire");
   const fx = await makeEffects(scene, env, light, ground);
-  const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game, ground, backdrop, air: (env.paint ?? {}).mood, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
+  const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game, ground, backdrop, air: (env.paint ?? {}).mood, times: AIRS, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
+  // earth and stones thrown out, the ring of dust, scorched ground and small fires left: the shooter's, at this scale
+  const war = makeWarFx(scene, { map: { cover: [] }, lift, fx, mood, scale: 0.6 });
+  const life = makeWildlife(scene, { ...ground, road: ground.roadOff });
   say("Vehicles and soldiers");
   const units = makeUnits(scene, await loadUnits("./assets/units/", dressWith(weathered)));
 
@@ -115,7 +121,7 @@ export async function createView(stage, game, first, env, say = () => {}) {
     Object.assign(ao.configuration, { aoRadius: 1.6, distanceFalloff: 1, intensity: 2.4, halfRes: true, gammaCorrection: false });
     composer.addPass(ao);
   }
-  composer.addPass(new EffectPass(camera, new BloomEffect({ intensity: 0.7, luminanceThreshold: 1.0, luminanceSmoothing: 0.2, mipmapBlur: true }), new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), mood.grade, new HueSaturationEffect({ saturation: -0.04 }), new BrightnessContrastEffect({ contrast: 0.08 }), new VignetteEffect({ darkness: 0.5, offset: 0.28 }), new SMAAEffect()));
+  composer.addPass(new EffectPass(camera, new BloomEffect({ intensity: 0.7, luminanceThreshold: 1.0, luminanceSmoothing: 0.2, mipmapBlur: true }), new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), mood.grade, new HueSaturationEffect({ saturation: 0.08 }), new BrightnessContrastEffect({ contrast: 0.08 }), new VignetteEffect({ darkness: 0.34, offset: 0.3 }), new SMAAEffect()));
   if (!mobile) composer.addPass(new EffectPass(camera, new TiltShiftEffect({ offset: 0, focusArea: 0.9, feather: 0.12, kernelSize: KernelSize.VERY_SMALL })));
 
   const look = { x: (x0 + x1) / 2, y: (y0 + y1) / 2, far: 40 };
@@ -131,6 +137,7 @@ export async function createView(stage, game, first, env, say = () => {}) {
   function aim() {
     const across = look.far * Math.cos(angle.pitch);
     camera.position.set(look.x + Math.sin(angle.yaw) * across, look.far * Math.sin(angle.pitch), -look.y + Math.cos(angle.yaw) * across);
+    camera.position.y = Math.max(camera.position.y, ground.height(camera.position.x, -camera.position.z) + 2.5); // over the hills round about, not in them
     camera.lookAt(look.x, 0, -look.y);
     if (shake > 0.003) camera.position.add(new THREE.Vector3((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, 0));
     camera.updateMatrixWorld();
@@ -178,7 +185,7 @@ export async function createView(stage, game, first, env, say = () => {}) {
   let hpWas = new Map();
   let trailDue = 0;
   // fires burning up on the ridge at the back
-  const far = [0.2, 0.62].map((k, i) => ({ x: x0 + (x1 - x0) * k, y: y1 - 2.5 - i * 1.5, due: i * 0.3 }));
+  const far = [0.2, 0.62].map((k, i) => ({ x: x0 + (x1 - x0) * k, y: y1 + 24 + i * 14, due: i * 0.3 }));
 
   let warming = false;
   const sharp = renderer.getPixelRatio();
@@ -272,6 +279,7 @@ export async function createView(stage, game, first, env, say = () => {}) {
       }
       if (e.type === "boom") {
         fx.boom(e.at, e.weapon === "flak" ? 0.7 : e.r);
+        if (e.weapon !== "flak" && e.at[2] < 2) war.boom(e.at, e.r, e.weapon === "strike" ? 14 : 4);
         mood.flash(e.at, e.weapon === "flak" ? 0.8 : e.r);
         if (e.r > 2) shake = Math.max(shake, e.weapon === "strike" ? 0.9 : 0.16);
       }
@@ -279,6 +287,7 @@ export async function createView(stage, game, first, env, say = () => {}) {
         const { z, yaw, def } = e.e;
         const [x, y] = inLane(e.e);
         const man = def.size !== undefined && def.size < 0.5;
+        if (!man && !def.air) war.boom([x, y, z], def.size > 1 ? 2.2 : 1.5, 8);
         if (!man) (fx.boom([x, y, z], def.size > 1 ? 2.2 : 1.5), mood.flash([x, y, z], 2));
         wrecks.push({ model: e.e.model, x, y, z, yaw, t: 0, man, air: !!def.air, spin: e.e.phase, big: def.scale ?? 1 });
         if (e.e.boss) (shake = Math.max(shake, 1), fx.boom([x, y, z + 1], 3.2), mood.flash([x, y, z + 1], 3));
@@ -294,6 +303,7 @@ export async function createView(stage, game, first, env, say = () => {}) {
       hpWas = new Map();
       flash.clear();
       fx.clear();
+      war.clear();
       mood.reset();
       ground.growAll();
     },
@@ -407,6 +417,8 @@ export async function createView(stage, game, first, env, say = () => {}) {
       mood.update(dt, sim, sim.towers);
       ground.update(dt);
       fx.update(dt);
+      war.update(dt);
+      life.update(dt, mood.lamps);
       boardOf(scene).settle(FOCUS.set(look.x, 0, -look.y));
       renderer.info.reset();
       composer.render(real);

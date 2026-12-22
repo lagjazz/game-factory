@@ -6,7 +6,7 @@ import { boardOf } from "../core/lightboard.js";
 const around = (v) => (Math.random() - 0.5) * 2 * v;
 const pick = (a, b) => a + Math.random() * (b - a);
 const WIND = [0.75, 0, -0.3];
-const DIRT = [0.36, 0.28, 0.2];
+const EARTH = [0.36, 0.28, 0.2];
 const SOOT = [0.05, 0.047, 0.045];
 const GREY = [0.4, 0.38, 0.36];
 const PALE = [0.78, 0.76, 0.73];
@@ -129,6 +129,7 @@ function specks(scene, max, bright) {
 
 export async function makeEffects(scene, env, look, ground) {
   const at3 = ([x, y, z]) => new THREE.Vector3(x, z + ground.groundAt(x, y), -y); // game height is above the ground
+  const DIRT = ground.puff ?? EARTH; // what a blast throws up: snow, sand, brick dust
   const loader = new THREE.TextureLoader();
   const sheet = async (kind) => {
     const t = await loader.loadAsync(`${env.dir ?? "./assets/env/0/"}${env.flipbooks[kind]}`);
@@ -232,7 +233,7 @@ export async function makeEffects(scene, env, look, ground) {
       flash(p.clone().add(new THREE.Vector3(0, r * 0.3, 0)), r * 4.2, 0.5, 0.13);
       shine(p, 70 * r);
       const size = r * 1.35;
-      blasts.emit(time, p, { life: 1.5 + r * 0.22, from: size * 1.75, to: size * 1.45, tint: air ? SOOT : [0.15, 0.12, 0.095], glow: 1.5, lift: air ? 0 : 0.34, turn: around(0.12) });
+      blasts.emit(time, p, { life: 1.5 + r * 0.22, from: size * 1.75, to: size * 1.45, tint: air ? SOOT : ground.puff ? DIRT.map((v) => v * 0.42) : [0.15, 0.12, 0.095], glow: 1.5, lift: air ? 0 : 0.34, turn: around(0.12) });
       if (r > 2.2) for (let i = 0; i < 3; i++) blasts.emit(time + pick(0.03, 0.16), p.clone().add(new THREE.Vector3(around(r * 0.5), pick(0, r * 0.3), around(r * 0.5))), { life: pick(1.2, 2), from: size * 0.95, to: size * 0.8, tint: [0.12, 0.1, 0.085], glow: 1.3, lift: 0.3, turn: around(0.4) });
       const n = Math.round(8 + r * 10);
       for (let i = 0; i < n; i++) sparks.emit(time, p, [around(r * 4), pick(2, 3 + r * 4), around(r * 4)], pick(0.3, 0.9), pick(0.02, 0.05), 5);

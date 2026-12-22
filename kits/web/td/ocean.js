@@ -85,6 +85,11 @@ varying float vWaveH;
 varying float vCrest;
 varying float vCamDist;
 
+// bends the wave fronts, or four straight trains of waves cross into a tartan seen from above
+vec2 bent(vec2 p) {
+  return p + vec2(sin(p.y * 0.071 + 1.3) + 0.6 * sin(p.y * 0.19 + p.x * 0.05), sin(p.x * 0.063 + 0.7) + 0.6 * sin(p.x * 0.17 - p.y * 0.06)) * 3.4;
+}
+
 // 4-octave Gerstner wave sum with shoreline damping
 vec3 gerstner(vec2 xz, float t, float damp, out float crest) {
   vec3 disp = vec3(0.0);
@@ -124,7 +129,7 @@ void main() {
   float damp = uWaveScale * shoreDamp * farDamp;
 
   float crest = 0.0;
-  vec3 d = gerstner(wp0.xz, uTime, damp, crest);
+  vec3 d = gerstner(bent(wp0.xz), uTime, damp, crest);
   vec3 wp = vec3(wp0.x + d.x, uWaterY + d.y, wp0.z + d.z);
   vWorldPos = wp;
   vWaveH = max(0.0, d.y);
@@ -142,6 +147,8 @@ uniform float uTime;
 uniform float uWaveScale;
 uniform float uFoamStrength;
 uniform float uClarity;
+uniform float uGlow; // light through the crests
+uniform float uBody; // how much light the water itself gives back
 uniform vec3 uSunDir;
 uniform vec3 uSunColor;
 uniform vec3 uSkyColor;
@@ -166,8 +173,13 @@ float ggx(float NoH, float r) {
   return a2 / (PI * d * d + 1e-5);
 }
 
+vec2 bent(vec2 p) {
+  return p + vec2(sin(p.y * 0.071 + 1.3) + 0.6 * sin(p.y * 0.19 + p.x * 0.05), sin(p.x * 0.063 + 0.7) + 0.6 * sin(p.x * 0.17 - p.y * 0.06)) * 3.4;
+}
+
 // Analytical multi-octave wave slope (4 directional cascades for crisp specular & reflections)
-vec2 waveSlope(vec2 xz, float t, float scale) {
+vec2 waveSlope(vec2 at, float t, float scale) {
+  vec2 xz = bent(at);
   vec2 s = vec2(0.0);
   s += vec2(0.82, 0.57)   * cos(dot(vec2(0.82, 0.57), xz)   * 0.36 + t * 1.15) * 0.14;
   s += vec2(-0.42, 0.91)  * cos(dot(vec2(-0.42, 0.91), xz)  * 0.68 + t * 1.55) * 0.12;
@@ -177,7 +189,8 @@ vec2 waveSlope(vec2 xz, float t, float scale) {
   float fA = sin(xz.x * 3.7 + xz.y * 2.1 + t * 3.1);
   float fB = cos(xz.x * 2.9 - xz.y * 4.3 + t * 2.7);
   s += vec2(fA * 0.055 + fB * 0.04, fB * 0.055 - fA * 0.04) * smoothstep(140.0, 15.0, vCamDist);
-  return s * scale;
+  // seen low and from afar the long waves turn into zebra stripes of sky and haze: they flatten, the ripples stay
+  return s * scale * mix(0.75, 0.2, smoothstep(22.0, 95.0, vCamDist));
 }
 
 void main() {
@@ -206,13 +219,13 @@ void main() {
   vec3 absorb = vec3(0.58, 0.16, 0.11) * mix(1.65, 0.65, uClarity);
   vec3 T = exp(-absorb * (depth * 2.15 + 0.28));
   vec3 deepScatter = mix(uShallowColor, uScatterColor, smoothstep(0.45, 4.2, depth));
-  vec3 inScatter = deepScatter * (uSkyColor * 0.68 + uSunColor * sunVis * 0.92 + vec3(0.06, 0.14, 0.18));
+  vec3 inScatter = deepScatter * (uSkyColor * 0.68 + uSunColor * sunVis * 0.92 + vec3(0.06, 0.14, 0.18)) * uBody;
   vec3 underwater = bedCol * T + inScatter * (1.0 - T);
 
   // Emerald wave-crest subsurface scattering (backlit wave glow from sweethome)
   float sssView = pow(clamp(dot(V, -L + N * 0.55), 0.0, 1.0), 2.6);
   float sss = (sssView * 0.78 + 0.28) * clamp(vWaveH * 2.8 + vCrest * 0.48, 0.0, 1.25) * sunVis;
-  underwater += uShallowColor * vec3(0.45, 1.45, 1.25) * uSunColor * sss * 0.72;
+  underwater += uShallowColor * vec3(0.45, 1.45, 1.25) * uSunColor * sss * uGlow;
 
   // Schlick Fresnel sky & horizon reflection
   vec3 R = reflect(-V, N);
@@ -261,15 +274,17 @@ function makeWaterMaterial({ waterY, isCoast }) {
       uTime: { value: 0 },
       uWaveScale: { value: isCoast ? 0.92 : 0.35 },
       uWaterY: { value: waterY },
-      uFoamStrength: { value: isCoast ? 1.18 : 0.65 },
-      uClarity: { value: isCoast ? 0.68 : 0.48 },
+      uFoamStrength: { value: isCoast ? 0.95 : 0.3 },
+      uClarity: { value: isCoast ? 0.68 : 0.62 },
+      uGlow: { value: isCoast ? 0.22 : 0.1 },
+      uBody: { value: isCoast ? 0.62 : 0.36 },
       uSunDir: { value: new THREE.Vector3(0.6, 0.45, 0.6).normalize() },
       uSunColor: { value: new THREE.Color(0xffcfa0) },
       uSkyColor: { value: new THREE.Color(0x6e8ec8) },
       uHorizonColor: { value: new THREE.Color(0xa89282) },
-      uScatterColor: { value: new THREE.Color(isCoast ? 0x0a4d6c : 0x166862) },
-      uShallowColor: { value: new THREE.Color(isCoast ? 0x14a8a4 : 0x249684) },
-      uBedColor: { value: new THREE.Color(isCoast ? 0x527a78 : 0x4b5c52) },
+      uScatterColor: { value: new THREE.Color(isCoast ? 0x0b5470 : 0x1d4a60) },
+      uShallowColor: { value: new THREE.Color(isCoast ? 0x2fb0a8 : 0x4a8296) },
+      uBedColor: { value: new THREE.Color(isCoast ? 0x7f8a78 : 0x5a5a4c) },
       uFogNear: { value: 70 },
       uFogFar: { value: 210 },
     },

@@ -7,10 +7,10 @@ import { commandPost } from "./models.js";
 import { weathered } from "./units.js";
 import { WATER, buildBridges, buildWater, fbm, lineDistance, noise, shapeLand, smooth } from "./land.js";
 import { buildFalls, buildWalls } from "./slab.js";
+import { farGround, farWoods, woodland } from "./beyond.js";
 import { buildRuins, siteHouses } from "./ruins.js";
 
 let DIR = "./assets/env/0/"; // set from env.dir: each level has its own
-const SPLAT = 12; // pixels per metre
 const LAYERS = 5; // grass, dirt, road, burnt, rock: the order of td_env.py
 
 // sun colour and strength, strength of the sky, haze colour, exposure, where the sun stands (degrees)
@@ -39,7 +39,7 @@ async function layers(file, color) {
 }
 
 // red = bare earth, green = road, blue = wheel ruts
-function paintSplat(box, roads, water) {
+function paintSplat(box, roads, water, SPLAT = 12) {
   const [x0, y0, x1, y1] = box;
   const c = document.createElement("canvas");
   c.width = Math.round((x1 - x0) * SPLAT);
@@ -106,6 +106,9 @@ function groundMaterial(textures, metres, splat, burn, box, look, paint = FIELD)
     tColour: { value: textures[0] }, tDetail: { value: textures[1] }, tSplat: { value: splat }, tBurn: { value: burn }, uTime: clock,
     uBox: { value: new THREE.Vector4(box[0], box[1], box[2] - box[0], box[3] - box[1]) }, uMetres: { value: new THREE.Vector4(...metres) }, uRock: { value: metres[4] ?? 4.5 }, uClouds: { value: look.clouds },
     uGreen: { value: paint.green }, uDirt: { value: paint.dirt }, uRoadTint: { value: new THREE.Vector3(...paint.road) },
+    uFirst: { value: new THREE.Vector3(...(paint.first ?? [1, 1, 1])) }, // the first layer when it is no grass: sand, rubble, snow
+    uEarth: { value: new THREE.Vector3(...(paint.earth ?? [1, 1, 1])) },
+    uRockSat: { value: paint.rockSat ?? 1 },
     uRockTint: { value: new THREE.Vector3(...(paint.rock ?? [0.85, 0.85, 0.85])) }, // steep faces: a snow cliff is paler and colder than rock
   };
   mat.onBeforeCompile = (s) => {
@@ -114,7 +117,7 @@ function groundMaterial(textures, metres, splat, burn, box, look, paint = FIELD)
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
         varying vec3 vW; varying vec3 vWN;
-        uniform highp sampler2DArray tColour, tDetail; uniform sampler2D tSplat, tBurn; uniform vec4 uBox, uMetres; uniform float uTime, uClouds, uRock, uGreen, uDirt; uniform vec3 uRoadTint, uRockTint;
+        uniform highp sampler2DArray tColour, tDetail; uniform sampler2D tSplat, tBurn; uniform vec4 uBox, uMetres; uniform float uTime, uClouds, uRock, uGreen, uDirt; uniform float uRockSat; uniform vec3 uFirst, uEarth; uniform vec3 uRoadTint, uRockTint;
         float gfRough; vec3 gfNormal;
         float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
@@ -133,8 +136,8 @@ function groundMaterial(textures, metres, splat, burn, box, look, paint = FIELD)
         float rough1 = vn(gp * 1.7) * 0.6 + vn(gp * 5.3) * 0.4;
         vec3 c0, d0, c1, d1, c2, d2, c3, d3;
         layer(gp, 0.0, uMetres.x, c0, d0); layer(gp, 1.0, uMetres.y, c1, d1); layer(gp, 2.0, uMetres.z, c2, d2); layer(gp, 3.0, uMetres.w, c3, d3);
-        c0 = mix(c0, mix(vec3(dot(c0, vec3(0.3, 0.6, 0.1))), c0, 0.55) * mix(vec3(1.25, 1.85, 0.95), vec3(1.9, 1.9, 1.0), vn(gp * 0.16 + 9.0)), uGreen); // grass, if the first layer is grass
-        c1 = mix(vec3(dot(c1, vec3(0.33))), c1, 0.75) * uDirt;
+        c0 = mix(c0, mix(vec3(dot(c0, vec3(0.3, 0.6, 0.1))), c0, 0.55) * mix(vec3(1.25, 1.85, 0.95), vec3(1.9, 1.9, 1.0), vn(gp * 0.16 + 9.0)), uGreen) * uFirst; // grass, if the first layer is grass
+        c1 = mix(vec3(dot(c1, vec3(0.33))), c1, 0.75) * uDirt * uEarth;
         float l0 = dot(c0, vec3(0.33)), l1 = dot(c1, vec3(0.33));
         float wDirt = smoothstep(0.2, 0.85, sp.r + (l1 - l0) * 0.5 + (rough1 - 0.5) * 0.5);
         float wRoad = smoothstep(0.35, 0.6, sp.g + (rough1 - 0.5) * 0.45 + (vn(gp * 0.33 + 4.0) - 0.5) * 0.5); // ragged edges, grass creeping in
@@ -151,8 +154,10 @@ function groundMaterial(textures, metres, splat, burn, box, look, paint = FIELD)
         gc *= 1.0 - uClouds * smoothstep(0.45, 0.75, cloud);
         // rock on every steep face, mapped from the side so it is not stretched down the cliff
         float steep = smoothstep(0.42, 0.62, 1.0 - vWN.y + (vn(gp * 0.9) - 0.5) * 0.25);
-        vec2 rp = abs(vWN.x) > abs(vWN.z) ? vec2(-vW.z, vW.y) : vec2(vW.x, vW.y);
-        vec3 c4 = texture(tColour, vec3(rp / uRock, 4.0)).rgb; vec3 d4 = texture(tDetail, vec3(rp / uRock, 4.0)).rgb;
+        float side = smoothstep(0.35, 0.65, abs(vWN.x) / (abs(vWN.x) + abs(vWN.z) + 1e-4));
+        vec2 rx = vec2(-vW.z, vW.y) / uRock, rz = vec2(vW.x, vW.y) / uRock;
+        vec3 c4 = mix(texture(tColour, vec3(rz, 4.0)).rgb, texture(tColour, vec3(rx, 4.0)).rgb, side); vec3 d4 = mix(texture(tDetail, vec3(rz, 4.0)).rgb, texture(tDetail, vec3(rx, 4.0)).rgb, side);
+        c4 = mix(vec3(dot(c4, vec3(0.33))), c4, uRockSat);
         gc = mix(gc, c4 * uRockTint, steep); gd = mix(gd, d4, steep);
         diffuseColor.rgb = gc;
         gfRough = mix(gd.b, 0.65, rut * 0.5);
@@ -216,6 +221,18 @@ function buildWeather(box, groundAt, mobile, strength, cfg) {
   };
 }
 
+/** Snow lies on whatever looks up: the crowns of firs, boulders, junk. */
+function snowOn(mat, amount) {
+  const before = mat.onBeforeCompile;
+  mat.onBeforeCompile = (s, r) => {
+    before?.call(mat, s, r);
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vUpN;").replace("#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n#ifdef USE_INSTANCING\nvUpN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);\n#else\nvUpN = normalize(mat3(modelMatrix) * objectNormal);\n#endif");
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vUpN;")
+      .replace("#include <map_fragment>", `#include <map_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.91, 0.98), ${amount.toFixed(2)} * smoothstep(0.05, 0.6, vUpN.y + (fract(sin(dot(floor(vMapUv * 90.0), vec2(12.9, 78.2))) * 43758.5) - 0.5) * 0.5));`);
+  };
+  mat.customProgramCacheKey = () => `snow${amount}${before ? before.toString().length : 0}`;
+}
+
 async function skyLight(scene, renderer, file, look) {
   const hdr = await new HDRLoader().loadAsync(DIR + file);
   hdr.mapping = THREE.EquirectangularReflectionMapping;
@@ -225,14 +242,14 @@ async function skyLight(scene, renderer, file, look) {
 }
 
 // props: false leaves out the cars and junk along the roads (a shooter places its own, solid cover)
-export async function buildScenery(scene, renderer, sim, env, mobile, { props = true } = {}) {
+export async function buildScenery(scene, renderer, sim, env, mobile, { props = true, open = false } = {}) {
   DIR = env.dir ?? DIR;
   const { map } = sim.game;
-  const paint = env.paint ?? FIELD;
+  const paint = { ...(env.paint ?? FIELD), ...(open ? env.paint?.open : {}) };
   const look = paint.air ? { ...LIGHT[env.lighting], ...paint.air } : LIGHT[env.lighting]; // a theme may pale and cool the air (snow) without touching the lighting table
   const [x0, y0, x1, y1] = map.size;
   const n = noise(9);
-  const land = shapeLand(map, n);
+  const land = shapeLand(map, n, open);
   const box = land.slab;
   const [w, h] = [box[2] - box[0], box[3] - box[1]];
   const mid = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
@@ -258,14 +275,28 @@ export async function buildScenery(scene, renderer, sim, env, mobile, { props = 
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setY(i, height(pos.getX(i) + mid[0], -pos.getZ(i) + mid[1]));
   geo.computeVertexNormals();
-  const floor = new THREE.Mesh(geo, groundMaterial(textures, env.ground.metres, paintSplat(box, roads, water), burn, box, look, env.paint));
+  const floor = new THREE.Mesh(geo, groundMaterial(textures, env.ground.metres, paintSplat(box, roads, water), burn, box, look, paint));
   floor.position.set(mid[0], 0, -mid[1]);
   floor.receiveShadow = true;
   scene.add(floor);
   const isCoast = map.theme === "coast";
-  const river = buildWater(scene, land.river, { slab: box, height, isCoast });
-  const walls = isCoast ? null : buildWalls(scene, box, height);
-  const falls = isCoast ? { update() {} } : buildFalls(scene, land.river, box, WATER);
+  const river = buildWater(scene, land.stream, { slab: open ? land.wide : box, height, isCoast, open });
+  const walls = isCoast || open ? null : buildWalls(scene, box, height);
+  const falls = isCoast || open ? { update() {} } : buildFalls(scene, land.river, box, WATER);
+  // a town's other streets, round the field
+  const [sw, sh] = [box[2] - box[0], box[3] - box[1]];
+  const streets = open && map.theme === "city" ? [
+    ...[-42, -22, sw + 18, sw + 40].map((d, i) => [[box[0] + d, land.wide[1]], [box[0] + d + (i - 1.5) * 3, box[1] + sh * 0.5], [box[0] + d, land.wide[3]]]),
+    ...[-34, -15, sh + 16, sh + 38].map((d, i) => [[land.wide[0], box[1] + d], [box[0] + sw * 0.5, box[1] + d + (i - 1.5) * 2.5], [land.wide[2], box[1] + d]]),
+  ] : [];
+  if (open) {
+    const none = new THREE.DataTexture(new Uint8Array(4), 1, 1); // nothing burns out there
+    none.needsUpdate = true;
+    const country = new THREE.Mesh(farGround(box, land.wide, height), groundMaterial(textures, env.ground.metres, paintSplat(land.wide, [...land.ways, ...streets], water, 5), none, land.wide, look, paint));
+    country.receiveShadow = true;
+    country.name = "country";
+    scene.add(country);
+  }
   buildBridges(scene, land.bridges);
 
   // two roads may end at the same post
@@ -307,7 +338,7 @@ export async function buildScenery(scene, renderer, sim, env, mobile, { props = 
           if (leaves) softLeaves(o.geometry, mat, grass);
           mat.color.multiplyScalar(grass ? 1.5 : 1.15);
         }
-        if ((paint.frost ?? 0) > 0 && !grass) mat.color.lerp(FROST, paint.frost); // plants, rocks and junk come dusted with snow
+        if ((paint.frost ?? 0) > 0 && !grass) open && mat.map ? snowOn(mat, Math.min(1, paint.frost * 2.4)) : mat.color.lerp(FROST, paint.frost); // plants, rocks and junk come dusted with snow
         const mesh = new THREE.InstancedMesh(o.geometry, mat, mine.length);
         mine.forEach(([x, y, yaw, s], i) => {
           m4.compose(new THREE.Vector3(x, height(x, y) - 0.04, -y), new THREE.Quaternion().setFromAxisAngle(UP, yaw), new THREE.Vector3().setScalar(s * fit));
@@ -351,8 +382,36 @@ export async function buildScenery(scene, renderer, sim, env, mobile, { props = 
     props && plant(env.models.junk, spots(Math.round(34 * less / (env.paint ?? FIELD).nature ** 0.5), (x, y) => clearOfPost(x, y) && dry(x, y) && ((road(x, y) > 2.45 && road(x, y) < 2.9 && outside(x, y) === 0) || (outside(x, y) > 1 && outside(x, y) < 4 && road(x, y) > 4 && rnd() < 0.3))), { scale: 0.7 }),
   ]);
 
-  // ---- a town's bombed houses ----
+  // ---- the forests beyond ----
+  const glow = { value: new THREE.Color(1, 1, 1) }; // the light on them (mood.js through `far`)
+  if (open) {
+    const kinds = [...(env.models.big?.length ? env.models.big : []), ...(env.models.tree ?? [])].filter((m) => m.height > 1).slice(0, 4);
+    const roots = await Promise.all(kinds.map(async (m) => {
+      const { scene: root } = await gltf.loadAsync(DIR + m.glb);
+      root.traverse((o) => o.isMesh && (o.material.alphaTest > 0 || o.material.transparent) && Object.assign(o.material, { alphaTest: 0.3, transparent: false, side: THREE.DoubleSide }));
+      if ((paint.frost ?? 0) > 0) root.traverse((o) => o.isMesh && o.material.map && snowOn(o.material, Math.min(1, paint.frost * 2.4)));
+      return root;
+    }));
+    const count = Math.round((paint.woods?.count ?? 3000) * less);
+    const rows = woodland({ slab: box, wide: land.wide, ways: [...land.ways, ...streets], water, height, n, rnd: seeded(63), distance: lineDistance, tall: 7, ...(paint.woods ?? {}), count });
+    farWoods(scene, renderer, roots, rows, height, glow, paint.woods?.tint);
+  }
+
+  // ---- a town goes on past the field: streets of the same ruins, thinning out ----
   const sites = env.ruins ? siteHouses({ houses: env.ruins.houses, circles: map.ruins ?? [], field: map.size, box, road, water, outside, level: height, rnd, most: mobile ? 8 : 20 }) : [];
+  if (open && env.ruins) {
+    const roadsOff = (x, y) => lineDistance([...land.ways, ...streets], x, y);
+    const off = (x, y) => Math.hypot(Math.max(box[0] - x, x - box[2], 0), Math.max(box[1] - y, y - box[3], 0));
+    const put = [...sites];
+    for (let i = 0; i < 4000 && put.length < sites.length + (mobile ? 14 : 60); i++) {
+      const [x, y] = [box[0] - 48 + rnd() * (box[2] - box[0] + 96), box[1] - 34 + rnd() * (box[3] - box[1] + 84)];
+      const house = env.ruins.houses[Math.floor(rnd() * env.ruins.houses.length)];
+      const r = Math.hypot(house.w, house.d) / 2;
+      if (off(x, y) < r || roadsOff(x, y) < r + 2.2 || water(x, y) < r + 3 || put.some((p) => Math.hypot(p.x - x, p.y - y) < r + Math.hypot(p.house.w, p.house.d) / 2 + 0.6)) continue;
+      put.push({ x, y, yaw: Math.round(rnd() * 4) * (Math.PI / 2) + (rnd() - 0.5) * 0.12, house, scale: 1, z: Math.min(height(x - r * 0.6, y), height(x + r * 0.6, y), height(x, y - r * 0.6), height(x, y + r * 0.6)) - 0.15 });
+    }
+    sites.push(...put.slice(sites.length));
+  }
   const fires = await buildRuins(scene, gltf, DIR + (env.ruins?.glb ?? ""), sites);
 
   const set = (c, show) => {
@@ -370,8 +429,8 @@ export async function buildScenery(scene, renderer, sim, env, mobile, { props = 
   quads.visible = false;
   scene.add(quads);
   return {
-    look, height, groundAt: land.groundAt, floor, walls, slab: box, bridges: land.bridges, roads, outside, fires,
-    clearCell: (x, y) => set(key(x, y), false),
+    far: glow, look, height, groundAt: land.groundAt, floor, walls, slab: box, bridges: land.bridges, roads, outside, water, theme: map.theme, puff: open ? paint.puff : null, fires,
+    roadOff: road, clearCell: (x, y) => set(key(x, y), false),
     growCell: (x, y) => set(key(x, y), true),
     growAll() {
       for (const c of cells.keys()) set(c, true);

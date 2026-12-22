@@ -23,11 +23,11 @@ export function timeOfWave(wave, waves) {
 }
 
 // the look at a point along a list of times: numbers and colours blended
-export function blend(names, t) {
+export function blend(names, t, times = TIMES) {
   const k = t * (names.length - 1);
   const i = Math.min(names.length - 2, Math.floor(k));
-  if (names.length === 1) return { ...TIMES[names[0]] };
-  const [a, b, f] = [TIMES[names[i]], TIMES[names[i + 1]], k - i];
+  if (names.length === 1) return { ...times[names[0]] };
+  const [a, b, f] = [times[names[i]], times[names[i + 1]], k - i];
   const out = {};
   for (const key of Object.keys(a)) {
     const [x, y] = [a[key], b[key]];
@@ -88,7 +88,7 @@ export function roadLamps(roads, slab, groundAt, count = POSTS) {
 }
 const LAMPS = 64;
 
-export function makeMood({ scene, renderer, sun, lighting, game, ground, centre, backdrop, air = {} }) {
+export function makeMood({ scene, renderer, sun, lighting, game, ground, centre, backdrop, air = {}, times = TIMES }) {
   const names = ORDER[lighting] ?? ORDER.day;
   const fill = new THREE.HemisphereLight(0xffffff, 0x000000, 0);
   scene.add(fill);
@@ -137,7 +137,7 @@ export function makeMood({ scene, renderer, sun, lighting, game, ground, centre,
   });
 
   let t = timeOfWave(0, game.waves.length);
-  let look = Object.assign(blend(names, t), air); // air: a theme's own light (a snowfield's cold pale hour), winning over the time-of-day table
+  let look = Object.assign(blend(names, t, times), air); // air: a theme's own light (a snowfield's cold pale hour), winning over the time-of-day table
   const m = new THREE.Matrix4();
 
   function apply() {
@@ -153,6 +153,8 @@ export function makeMood({ scene, renderer, sun, lighting, game, ground, centre,
     Object.assign(scene.fog, { near: look.near, far: look.far });
     scene.environmentIntensity = look.env;
     renderer.toneMappingExposure = look.exposure;
+    // what falls on the pictures of trees far off (beyond.js)
+    if (ground.far) ground.far.value.copy(sun.color).multiplyScalar(look.power * 0.17 * Math.max(0.5, Math.sin(deg(look.up)) + 0.35)).add(fill.color.clone().multiplyScalar(look.fill * 0.22 + look.env * 0.2));
     grade.uniforms.get("dark").value.set(...look.dark);
     grade.uniforms.get("light").value.set(...look.light);
     grade.uniforms.get("amount").value = look.grade;
@@ -185,7 +187,7 @@ export function makeMood({ scene, renderer, sun, lighting, game, ground, centre,
       const goal = timeOfWave(sim.wave + (sim.rest !== null ? 1 : 0), game.waves.length);
       if (Math.abs(goal - t) > 1e-4) {
         t += Math.sign(goal - t) * Math.min(Math.abs(goal - t), dt * 0.05); // the sun sinks over a few seconds
-        look = Object.assign(blend(names, t), air);
+        look = Object.assign(blend(names, t, times), air);
         apply();
       }
       for (const s of pool) {

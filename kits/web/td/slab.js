@@ -127,7 +127,8 @@ export function buildFalls(scene, river, slab, water) {
 }
 
 // the dark around the slab: lighter in the middle, black at the corners
-export function voidBackground() {
+// open: the haze over a country that goes on, the same all over
+export function voidBackground(open = false) {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
   const p = c.getContext("2d");
@@ -137,6 +138,12 @@ export function voidBackground() {
     texture: t,
     paint(hex) {
       const col = new THREE.Color(hex);
+      if (open) {
+        p.fillStyle = `#${col.getHexString()}`;
+        p.fillRect(0, 0, 256, 256);
+        t.needsUpdate = true;
+        return;
+      }
       const g = p.createRadialGradient(128, 110, 10, 128, 128, 190);
       g.addColorStop(0, `#${col.getHexString()}`);
       g.addColorStop(1, `#${col.multiplyScalar(0.18).getHexString()}`);

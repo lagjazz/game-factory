@@ -69,7 +69,7 @@ function holeTexture() {
 }
 
 /** @param map game.map @param lift ground height @param fx td/effects.js @param mood td/mood.js */
-export function makeWarFx(scene, { map, lift, fx, mood }) {
+export function makeWarFx(scene, { map, lift, fx, mood, scale = 1 }) {
   const { puffs, sparks, at3, now } = fx.parts;
   const walls = map.cover.filter((s) => ["wall", "sill", "high", "ruin"].includes(s[4]));
   const m4 = new THREE.Matrix4();
@@ -151,13 +151,14 @@ export function makeWarFx(scene, { map, lift, fx, mood }) {
 
   return {
     smoulder,
-    boom([x, y, z], r) {
+    /** smoke: puffs of it that stand over the place afterwards */
+    boom([x, y, z], r, smoke = 16) {
       const low = z < 2;
       const n = Math.round(10 + r * 5);
       for (let i = 0; i < n; i++) {
         const a = Math.random() * Math.PI * 2;
-        const s = pick(1.5, 3.2 + r * 1.3);
-        lump([x + Math.cos(a) * 0.3, y + Math.sin(a) * 0.3, lift(x, y) + z + 0.2], [Math.cos(a) * s, Math.sin(a) * s, pick(3, 5 + r * 1.1)], pick(0.07, 0.24), [PALE, BRICK, EARTH][i % 3]);
+        const s = pick(1.5, 3.2 + r * 1.3) * scale;
+        lump([x + Math.cos(a) * 0.3, y + Math.sin(a) * 0.3, lift(x, y) + z + 0.2], [Math.cos(a) * s, Math.sin(a) * s, pick(3, 5 + r * 1.1) * Math.sqrt(scale)], pick(0.07, 0.24) * scale, [PALE, BRICK, EARTH][i % 3]);
       }
       if (!low) return;
       Object.assign(rings[nextRing++ % RINGS], { t: 0, life: 0.42, r: r * 1.5, at: [x, y] });
@@ -165,7 +166,7 @@ export function makeWarFx(scene, { map, lift, fx, mood }) {
       burnMesh.instanceMatrix.needsUpdate = true;
       const time = now();
       // smoke standing over the place, leaning with the wind
-      for (let i = 0; i < 16; i++) puffs.emit(time + 0.15 + i * 0.22, at3([x + around(0.7), y + around(0.7), 0.5]), { vel: [around(0.3), pick(1.4, 2.4), around(0.3)], drag: 0.35, life: pick(3.5, 6), from: 1.1, to: pick(3.2, 5.0), tint: SMOKE, alpha: 0.5, turn: pick(0, 6) });
+      for (let i = 0; i < smoke; i++) puffs.emit(time + 0.15 + i * 0.22, at3([x + around(0.7), y + around(0.7), 0.5]), { vel: [around(0.3), pick(1.4, 2.4), around(0.3)], drag: 0.35, life: pick(3.5, 6), from: 1.1, to: pick(3.2, 5.0), tint: SMOKE, alpha: 0.5, turn: pick(0, 6) });
       for (let i = 0; i < 26; i++) sparks.emit(time, at3([x, y, 0.3]), [around(9), pick(3, 12), around(9)], pick(0.7, 1.7), pick(0.018, 0.04), 2);
       const k = 2 + Math.floor(Math.random() * 3);
       for (let i = 0; i < k; i++) fires.push({ x: x + around(r * 0.5), y: y + around(r * 0.5), z: -0.4, left: pick(2.5, 6), heat: pick(0.3, 0.55) });

@@ -82,6 +82,10 @@ function extend(pts, slab, start = true, end = false) {
   };
   return clipLine([...(start ? [far(pts[0], pts[1])] : []), ...pts, ...(end ? [far(pts.at(-1), pts.at(-2))] : [])], slab);
 }
+export const REACH = 95; // metres of country round the slab when the land goes on (beyond.js)
+export const wideOf = ([x0, y0, x1, y1]) => [x0 - REACH, y0 - REACH, x1 + REACH, y1 + REACH];
+const farRoads = (map, box) => Object.values(map.roads).map((pts, k) => extend(natural(pts, k + 1), box));
+const farRiver = (map, box) => (map.river ? extend(rounded(map.river, 6), box, true, true) : null);
 export const roadsOf = (map) => Object.values(map.roads).map((pts, k) => extend(natural(pts, k + 1), slabOf(map))); // the same road the enemies drive
 export const riverOf = (map) => (map.river ? extend(rounded(map.river, 6), slabOf(map), true, true) : null);
 
@@ -104,36 +108,49 @@ export function lineDistance(lines, x, y) {
   return best;
 }
 
-// height of the ground, and of what drives on it (a bridge deck over the river)
-export function shapeLand(map, n) {
+// height of the ground, and of what drives on it (a bridge deck over the river). open: the land goes on past the slab,
+// roads and river too, to low hills in the haze; a coast's back is the mainland and its other sides the sea
+export function shapeLand(map, n, open = false) {
   const [x0, y0, x1, y1] = map.size;
   const roads = roadsOf(map);
   const river = riverOf(map);
+  const wide = open ? wideOf(slabOf(map)) : null;
+  const [ways, stream] = open ? [farRoads(map, wide), farRiver(map, wide)] : [roads, river];
+  const level = map.flat || (open && map.theme === "city"); // a town stands on level ground, not between cliffs
   const hills = map.hills ?? [];
   const outside = (x, y) => Math.hypot(Math.max(x0 - x, x - x1, 0), Math.max(y0 - y, y - y1, 0));
-  const water = (x, y) => (river ? lineDistance([river], x, y) : Infinity);
+  const water = (x, y) => (stream ? lineDistance([stream], x, y) : Infinity);
   const knolls = (x, y) => hills.reduce((s, [hx, hy, r, h]) => s + terrace(h * smooth(r, r * 0.25, Math.hypot(x - hx, y - hy)), Math.max(0.6, h / 2)), 0); // stepped mounds
   const slab = slabOf(map);
   const height = (x, y) => {
     const w = water(x, y);
-    const open = smooth(2.5, 6, lineDistance(roads, x, y)) * smooth(RIVER_HALF + 1, RIVER_HALF + 5, w); // roads and the river run through gorges
+    const gap = smooth(2.5, 6, lineDistance(ways, x, y)) * smooth(RIVER_HALF + 1, RIVER_HALF + 5, w); // roads and the river run through gorges
     const front = y < y0 ? 0.3 : 1; // the edge towards the camera stays low, so the field is seen
     const out = outside(x, y) + (fbm(n, x * 0.2 + 11, y * 0.2) - 0.5) * 2.4;
-    const cliff = (map.flat ? 0 : 1) * smooth(0.8, 3.2, out) * open * front * terrace(2.4 + fbm(n, x * 0.09 + 5, y * 0.09) * 5.5 + smooth(3, 9, out) * 2, 1.7);
-    const rolling = ((fbm(n, x * 0.07 + 30, y * 0.07) - 0.5) * 1.8 + (fbm(n, x * 0.16 + 3, y * 0.16) - 0.5) * 0.5) * smooth(3, 8, w) * (map.flat ? smooth(0, 6, outside(x, y)) : 1); // swells and dips, even in the field (a town is flat)
+    const off = open ? Math.hypot(Math.max(slab[0] - x, x - slab[2], 0), Math.max(slab[1] - y, y - slab[3], 0)) : 0;
+    const cliff = (level ? 0 : 1) * smooth(0.8, 3.2, out) * gap * front * (1 - 0.55 * smooth(4, 26, off)) * terrace(2.4 + fbm(n, x * 0.09 + 5, y * 0.09) * 5.5 + smooth(3, 9, out) * 2, 1.7);
+    const rolling = ((fbm(n, x * 0.07 + 30, y * 0.07) - 0.5) * 1.8 + (fbm(n, x * 0.16 + 3, y * 0.16) - 0.5) * 0.5) * smooth(3, 8, w) * (level ? smooth(0, 6, outside(x, y)) : 1); // swells and dips, even in the field (a town is flat)
     const ragged = w + (fbm(n, x * 0.18 + 7, y * 0.18) - 0.5) * 2.2; // banks are not ruler-straight
     const cut = BED * smooth(RIVER_HALF + BANK, RIVER_HALF - 0.5, ragged);
-    let h = cliff + knolls(x, y) + rolling - cut;
+    // the far country: long swells that grow with the distance, lower on the side the camera looks in from
+    const hillsOff = off ? smooth(10, 60, off) * smooth(3, 16, lineDistance(ways, x, y)) * smooth(RIVER_HALF + 2, RIVER_HALF + 16, w) * (y < y0 ? 0.45 : 1) * (fbm(n, x * 0.028 + 60, y * 0.028) * 15 - 3.5) : 0;
+    let h = cliff + knolls(x, y) + rolling + hillsOff - cut;
     // Coastal peninsula: taper outer sea edges smoothly below WATER (-0.8) into a natural sandy/rocky seabed
     if (map.theme === "coast") {
-      const roadKeep = smooth(3.6, 1.4, lineDistance(roads, x, y)); // keep coastal approach roads above tide
+      const roadKeep = smooth(3.6, 1.4, lineDistance(ways, x, y)); // keep coastal approach roads above tide
       const coastOut = Math.hypot(Math.max(x0 - x, x - x1, 0), Math.max(y0 - y, 0)) + (fbm(n, x * 0.15 + 19, y * 0.15) - 0.5) * 2.4;
       const seaDrop = 3.2 * smooth(1.6, 5.8, coastOut) * (1 - roadKeep * 0.92);
-      h -= seaDrop;
+      h -= seaDrop * (open ? smooth(y1 + 16, y1 + 4, y) : 1);
+      if (open) {
+        // the shore falls away under the sea on three sides, ragged; behind lies the mainland
+        const sea = Math.max(x0 - x, x - x1, 0) + Math.max(y0 - y, 0) + (fbm(n, x * 0.07 + 80, y * 0.07) - 0.5) * 9;
+        const keep = roadKeep * smooth(26, 10, off);
+        h -= 17 * smooth(3, 17, sea) * smooth(y1 + 26, y1 + 6, y + (fbm(n, x * 0.05, 12) - 0.5) * 16) * (1 - keep);
+      }
     }
     return h;
   };
-  const bridges = river ? findBridges(roads, river, height) : [];
+  const bridges = river ? findBridges(ways, stream, height) : [];
   const groundAt = (x, y) => {
     for (const b of bridges) {
       const along = (x - b.a[0]) * b.ux + (y - b.a[1]) * b.uy;
@@ -142,7 +159,7 @@ export function shapeLand(map, n) {
     }
     return height(x, y);
   };
-  return { height, groundAt, roads, river, water, outside, bridges, slab };
+  return { height, groundAt, roads, river, water, outside, bridges, slab, wide, ways, stream };
 }
 
 // where a road runs over the cut of the river: one straight span from bank to bank
@@ -201,6 +218,7 @@ export function buildWater(scene, river, opts = {}) {
     height: opts.height,
     waterY: WATER,
     isCoast: Boolean(opts.isCoast),
+    open: Boolean(opts.open),
   });
 }
 
