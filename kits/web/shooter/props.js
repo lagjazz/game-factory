@@ -68,6 +68,35 @@ function floats(g) {
   return g;
 }
 
+/** Where the player stands (scene): leaves between him and the camera thin out. view.js moves it. */
+export const under = { value: new THREE.Vector3(0, -99, 0) };
+
+/** Leaves and wire as cut-outs. Far off, a leaf's picture shrinks to a few pixels and its alpha thins out below the cut:
+ * the alpha is raised again by how far the picture has shrunk. */
+function cutout(m) {
+  if (m.userData.cutout) return;
+  m.userData.cutout = true;
+  Object.assign(m, { transparent: false, depthWrite: true, alphaTest: Math.max(m.alphaTest, 0.4), side: THREE.DoubleSide }); // a see-through material comes without depth: the ground drawn after it covered every leaf
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uUnder = under;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vLeaf;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvec4 leafAt = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nleafAt = instanceMatrix * leafAt;\n#endif\nvLeaf = (modelMatrix * leafAt).xyz;");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vLeaf; uniform vec3 uUnder;")
+      .replace("#include <alphatest_fragment>", `{
+      vec3 ray = uUnder - cameraPosition; float whole = length(ray); ray /= whole;
+      float along = dot(vLeaf - cameraPosition, ray); float off = length(vLeaf - cameraPosition - ray * along);
+      float thin = smoothstep(3.4, 1.6, off) * step(along, whole - 0.4) * step(uUnder.y + 1.4, vLeaf.y);
+      if (thin * 0.92 > fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))))) discard;
+      }
+      #if defined(USE_MAP) && defined(USE_ALPHATEST)
+      vec2 leafSize = vMapUv * vec2(textureSize(map, 0)); vec2 leafX = dFdx(leafSize), leafY = dFdy(leafSize);
+      diffuseColor.a *= 1.0 + 0.55 * max(0.0, 0.5 * log2(max(dot(leafX, leafX), dot(leafY, leafY))));
+      #endif
+      #include <alphatest_fragment>`);
+  };
+  m.customProgramCacheKey = () => "cutout";
+}
+
 /** A model's parts with the model stood up: on the ground, centred, long side along x. */
 export function templateOf(root, flat = false) {
   root.updateMatrixWorld(true);
@@ -88,7 +117,7 @@ export function templateOf(root, flat = false) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     const g = floats(o.geometry.clone()).applyMatrix4(new THREE.Matrix4().multiplyMatrices(fix, o.matrixWorld));
-    for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.alphaTest > 0 || m.transparent) Object.assign(m, { transparent: false, alphaTest: Math.max(m.alphaTest, 0.4), side: THREE.DoubleSide });
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.alphaTest > 0 || m.transparent) cutout(m);
     parts.push({ geometry: g, material: o.material });
   });
   return { parts, size: turn ? [size.z, size.y, size.x] : [size.x, size.y, size.z] };

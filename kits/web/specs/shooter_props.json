@@ -11,5 +11,10 @@
  "tank": ["lib:props/storage_tank_1.glb"],
  "tree": ["lib:props/tree_street_1.glb", "lib:props/tree_street_2.glb", "lib:props/tree_park_1.glb"],
  "supply": ["lib:props/supply_crate_1.glb"],
- "case": ["lib:props/weapon_case_1.glb"]
+ "case": ["lib:props/weapon_case_1.glb"],
+ "scraps": ["lib:props/kw_junk_news.glb", "lib:props/mp_garbage1e.glb", "lib:props/mp_garbage1g.glb", "lib:props/kw_junk_sodacan.glb"],
+ "bricks": ["lib:props/mp_debris_el2.glb", "lib:props/mp_debris_el4.glb", "lib:props/mp_stone_detail3.glb"],
+ "planks": ["lib:props/mp_garbage_wood3.glb", "lib:props/mp_garbage_wood1.glb"],
+ "bag": ["lib:props/kw_clutter_trashbag_01.glb", "lib:props/kw_clutter_trashbag_02.glb"],
+ "bin": ["lib:props/kw_clutter_trashbin_02_closed.glb"]
 }

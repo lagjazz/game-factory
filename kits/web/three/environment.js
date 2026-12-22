@@ -157,7 +157,7 @@ export async function buildEnvironment(scene, renderer, env) {
     const before = scene.children.length;
     instanced(root, b.at, (o) => {
       const mat = o.material;
-      if (mat.alphaTest > 0 || mat.transparent) Object.assign(mat, { alphaTest: 0.4, transparent: false, side: THREE.DoubleSide });
+      if (mat.alphaTest > 0 || mat.transparent) Object.assign(mat, { alphaTest: 0.4, transparent: false, depthWrite: true, side: THREE.DoubleSide });
       if (mat.alphaTest > 0) softLeaves(o.geometry, mat, b.wind);
       return mat;
     });

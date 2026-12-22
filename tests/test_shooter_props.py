@@ -7,7 +7,7 @@ import json
 from factory.config import REPO_ROOT
 from factory.workers import shooter_props
 
-KINDS_IN_VIEW = ("barrier", "car", "sandbag", "rubble", "wire", "crate", "planter", "monument", "barrel", "tank", "tree", "supply", "case")
+KINDS_IN_VIEW = ("barrier", "car", "sandbag", "rubble", "wire", "crate", "planter", "monument", "barrel", "tank", "tree", "supply", "case", "scraps", "bricks", "planks", "bag", "bin")
 
 
 def test_the_kit_table_names_only_kinds_the_view_draws():

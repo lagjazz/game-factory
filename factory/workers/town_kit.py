@@ -25,6 +25,13 @@ SURFACES = {
     "concrete": "concrete_wall_008",
     "wood": "wood_floor_worn",
     "tiles": "floor_tiles_02",  # the floors inside: grey stone tiles
+    # underfoot (kits/web/shooter/streets.js): road, pavement, square, back lane, depot yard, front garden
+    "asphalt": "asphalt_02",
+    "pavers": "concrete_pavement",
+    "setts": "cobblestone_floor_08",
+    "cobble": "cobblestone_05",
+    "slabs": "cracked_concrete",
+    "weeds": "sparse_grass",
 }
 _SCRIPT = Path(__file__).with_name("townkit_blender.py")
 

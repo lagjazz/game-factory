@@ -5,6 +5,7 @@
 // what blocks bullets and feet is map.cover, this only draws it.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { furnish, furnitureParts } from "./interiors.js";
 import { HIGH, THICK } from "./map.js";
 
 const HEAD = 2.13; // top of a window or door opening (townkit_blender.py)
@@ -111,6 +112,9 @@ export function kitMaterials(kit, cut) {
     plinth: surfaceMaterial(s.concrete, 0x8f9498),
     floor: surfaceMaterial(s.tiles, 0xc4cacf),
     rail: slots.metal(),
+    room_wood: cut(surfaceMaterial(s.wood, 0xffffff, { vertexColors: true }), "squash"),
+    room_cloth: cut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), "squash"),
+    room_metal: cut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.35 }), "squash"),
   };
   for (const [k, make] of Object.entries(slots)) {
     out[k] = cut(make(), "hide");
@@ -233,6 +237,7 @@ export function houseParts(cover, t, lift, kit, rnd) {
     g.translate((b.foot[0] + b.foot[2]) / 2, ground(...b.foot) + 0.02, -(b.foot[1] + b.foot[3]) / 2);
     parts.floor.push(metreUVs(g));
   }
+  for (const [stuff, list] of Object.entries(furnitureParts(furnish(t, cover), ground))) parts[`room_${stuff}`] = list;
   const index = new Map(buildings.map((b, i) => [b, i]));
   // how much of a two-storey house's upper floor still stands above (x, y): whole stretches and gaps
   const upperTop = (house, x, y) => {

@@ -15,9 +15,10 @@ import { makeGunFx } from "./gunfx.js";
 import { FUSE, MUZZLE } from "./sim.js";
 import { makeSoldiers } from "./soldiers.js";
 import { loadTroops, makeTroop } from "./troops.js";
-import { loadProps, alongSegment } from "./props.js";
+import { loadProps, alongSegment, under } from "./props.js";
 import { buildTown, cutaway, cutDepth, occludersOf, setCuts, tagCut } from "./townview.js";
 import { CutPlan } from "./cutplan.js";
+import { SKIES } from "./skies.js";
 import { SightShade } from "./fog.js";
 import { Reveal } from "./reveal.js";
 import { loadTownKit } from "./townkit.js";
@@ -46,7 +47,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   // the battlefield is drawn as the tower defence draws it; it only needs the map
   const stand = { game: { map: game.map }, ends: [], roads: [], cellAt: (x, y) => [Math.round(x / 2) * 2, Math.round(y / 2) * 2] };
   const ground = await buildScenery(scene, renderer, stand, env, false, { props: false });
-  const light = ground.look;
+  const light = { ...ground.look, ...SKIES[env.lighting]?.light };
   const lift = (x, y) => ground.groundAt(x, y);
   renderer.toneMappingExposure = light.exposure;
   const backdrop = voidBackground();
@@ -67,7 +68,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const hooks = {}; // onTink(kind, at): a case rings on the ground
   const gunfx = makeGunFx(scene, fx, (x, y) => ground.groundAt(x, y), hooks);
   const [x0, y0, x1, y1] = ground.slab;
-  const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game: { waves: [0] }, ground, backdrop, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
+  const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game: { waves: [0] }, ground, backdrop, air: SKIES[env.lighting]?.air, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
   say("Vehicles and soldiers");
   const units = makeUnits(scene, await loadUnits("./assets/units/", dressWith(weathered)));
   const troops = await loadTroops(game);
@@ -78,7 +79,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const brick = cutaway(weathered(new THREE.MeshStandardMaterial({ color: 0x8a7462, roughness: 0.95 }), { camo: false }));
   const kit = game.map.town ? await loadTownKit("./assets/town/") : null;
   const models = await loadProps("./assets/props/"); // detailed models where there are some (shooter_props.json)
-  buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }), kit, models);
+  buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }), kit, models, SKIES[env.lighting]);
   if (game.map.port) buildPort(scene, game.map, lift, models); // containers, the sea, the ship, the cranes
   // what can hide the player: whole buildings and lone high walls, cut open by cutplan.js
   const occluders = occludersOf(game.map);
@@ -207,6 +208,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     camera.updateMatrixWorld();
     sun.position.set(look.x + sunFrom.x, sunFrom.y, -look.y + sunFrom.z);
     sun.target.position.set(look.x, 0, -look.y);
+    under.value.set(sim.player.x, lift(sim.player.x, sim.player.y) + 0.9, -sim.player.y);
   }
   function resize() {
     renderer.setSize(innerWidth, innerHeight);

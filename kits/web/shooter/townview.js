@@ -8,6 +8,8 @@ import { seeded } from "../core/sim.js";
 import { HIGH, LOW, THICK } from "./map.js";
 import { houseParts, kitMaterials } from "./townkit.js";
 import { alongSegment, overBox, standing } from "./props.js";
+import { litter } from "./interiors.js";
+import { buildStreets } from "./streets.js";
 
 const LOOK = {
   street: [0x45433f, 0.95],
@@ -214,17 +216,19 @@ function looseTown(map) {
   return { props: props.filter((p) => p.kind !== "tank"), rounds: props.filter((p) => p.kind === "tank").map(({ at: [x, y], r }) => [x, y, r, "tank"]) };
 }
 
-export function buildTown(scene, map, lift, dress = (m) => m, kit = null, models = null) {
+export function buildTown(scene, map, lift, dress = (m) => m, kit = null, models = null, weather = {}) {
   const t = map.town ?? looseTown(map); // typed cover (cars, sandbags...) and scenery are drawn here on any map
   const occ = occludersOf(map);
   const parts = Object.fromEntries(Object.keys(LOOK).map((k) => [k, []]));
   const rnd = seeded(7);
-  for (const r of t.lanes ?? []) parts.lane.push(slab(r, 0.03, 0.1, lift));
-  for (const r of t.yards ?? []) parts.yard.push(slab(r, 0.035, 0.1, lift));
-  for (const r of t.gardens ?? []) parts.garden.push(slab(r, 0.04, 0.1, lift));
-  for (const r of t.plazas ?? []) parts.plaza.push(slab(r, 0.06, 0.1, lift));
+  const paved = buildStreets(scene, t, lift, kit, weather);
+  const flat = paved ? {} : t;
+  for (const r of flat.lanes ?? []) parts.lane.push(slab(r, 0.03, 0.1, lift));
+  for (const r of flat.yards ?? []) parts.yard.push(slab(r, 0.035, 0.1, lift));
+  for (const r of flat.gardens ?? []) parts.garden.push(slab(r, 0.04, 0.1, lift));
+  for (const r of flat.plazas ?? []) parts.plaza.push(slab(r, 0.06, 0.1, lift));
   // a street: the road, and a pavement each side standing a kerb (14 cm) above it
-  for (const [x0, y0, x1, y1] of t.streets ?? []) {
+  for (const [x0, y0, x1, y1] of flat.streets ?? []) {
     const across = x1 - x0 < y1 - y0;
     const walk = across ? Math.min(1.5, (x1 - x0) / 4) : Math.min(1.5, (y1 - y0) / 4);
     const [road, sides] = across
@@ -265,6 +269,7 @@ export function buildTown(scene, map, lift, dress = (m) => m, kit = null, models
     if (kind === "wall") parts.top.push(bar(ax, ay, bx, by, 0.04, THICK + 0.01, lift, height)); // the cut: dark, so walls read from above
   }
   props(parts, t.props ?? [], lift, rnd, models);
+  if (t.buildings && models) scatter(models, litter(t, map.cover), lift);
   for (const [x, y, r, kind] of t.rounds ?? []) {
     if (kind === "leg") continue; // a crane's leg: portview.js draws the crane
     if (models?.has(kind)) {
@@ -329,6 +334,17 @@ function fitted(models, kind, ax, ay, bx, by, lift, rnd) {
   const places = how === "run" ? alongSegment(model, ax, ay, bx, by, m.size, height, depth) : [overBox(...flip, m.size, height, depth, how === "keep")];
   models.put(m, places, lift);
   return true;
+}
+
+const LITTER = { bin: 1, bag: 1.15, scraps: 0.95, bricks: 0.95, planks: 0.62 }; // over the models' own size
+/** Rubbish (interiors.js) as copies of its models, each at its own size. */
+function scatter(models, list, lift) {
+  for (const { kind, x, y, yaw, size, pick } of list) {
+    if (!models.has(kind)) continue;
+    const k = size * LITTER[kind];
+    const up = (px, py) => lift(px, py) + 0.13; // on the pavement
+    models.put(models.pick(kind, pick), [{ x, y, yaw, sx: k, sy: k, sz: k }], up);
+  }
 }
 
 /** A heap of broken masonry along a segment: lumps, biggest in the middle. */

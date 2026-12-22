@@ -8,7 +8,7 @@ import { eyeOf, sightFan } from "./sight.js";
 
 export const RAYS = 360;
 export const REACH = 40; // metres the fan looks
-const SHADE = 0.7; // how dark what he cannot see lies: plain to read, never black
+const SHADE = 0.5; // how dark what he cannot see lies: plain to read, never black
 const EDGE = 0.35; // metres of soft edge where a shadow starts behind a wall
 
 const FRAG = /* glsl */ `
