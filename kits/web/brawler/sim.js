@@ -17,7 +17,7 @@ import { ARMS, PICK, setOf, armedClip, armedMoves, canArm, letsGo, scatter, with
 import { SPLASH, goOver, heightOf, plunge, sink } from "./water.js";
 import { breakablesOf, bumpInto, damage, dropOf, eat, pushOut, struck, underFoot } from "./breakables.js";
 import { SIGN, covers, falls, hazardFor, phaseOf, soak, tick , DRAGON, gored } from "./umbrella.js";
-import { carry, graspOf, isLunge, isOpen, leaveOpen, letGo, OPEN, riseFrom, takeHold, throwable } from "./grapple.js";
+import { carry, graspOf, isLunge, isOpen, leaveOpen, letGo, OPEN, riseFrom, strikeDown, takeHold, throwable } from "./grapple.js";
 import { COUNTER_STUN, EX, JUMP_IN, PUNISH_STUN, RUSH, THEN_AFTER, canRush, exOf, lateEx, startRush } from "./combo.js";
 
 const RECOVER = 0.35; // share of health back between trials (game.json "recover")
@@ -703,11 +703,12 @@ export class BrawlSim {
     const row = f.row;
     const move = f.move;
     const fps = row.fps ?? 30;
+    if (f.holding) return strikeDown(this, f);
     row.hits.forEach((blow, i) => {
       if (f.t < blow.window[0] - 0.002 || f.t > blow.window[1] + STEP * 2) return; // the data rounds to a thousandth
       if (move.projectile) return;
       if (move.kind === "throw") {
-        if (f.hitDone[i].size || f.holding) return;
+        if (f.hitDone[i].size) return;
         const o = this.throwVictim(f, move);
         f.hitDone[i].add(o?.id ?? -1);
         if (o) this.thrown(f, o, move);

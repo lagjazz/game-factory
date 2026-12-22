@@ -205,7 +205,7 @@ def group(name: str, x: float, y: float, who: dict[str, int], r: float = 9, **mo
 
 ENCOUNTERS = [
     group("收数的人", 26, 0, {"boxer_a": 1, "runner_a": 2, "runner_b": 1}),
-    group("猪肉荣", 86, 1, {"sport_a": 1, "fem_a": 1, "runner_b": 1}, r=10, boss="butcher"),
+    group("猪肉荣", 86, 1, {"sport_a": 1, "fem_a": 1}, r=10, boss="butcher"),
     group("堂口", 131, 0, {"suit_a": 1, "suit_b": 1, "masked": 1, "fem_b": 1, "boxer_b": 1}, r=8),
     {"name": "铸铁蛮牛", "at": [172, 1], "r": 10, "from": [[180, 1]], "boss": "bram", "boon": True},
     {"name": "死镰", "at": [206, 1], "r": 9, "from": [[213, 1]], "boss": "kade", "boon": True},
@@ -277,6 +277,8 @@ def main() -> None:
         side.k.props[-1].pop("cast", None)
     # the near row of market stalls stood between the low camera and the fight
     arena["props"][:] = [p for p in arena["props"] if not (p["at"][1] < -5.2 and any(k in p["model"] for k in ("food_cart", "steamers", "wok_burner", "cardboard", "bottle_crate")))]
+    # neon tubes say nothing by day, and each one costs several draws
+    arena["props"][:] = [p for p in arena["props"] if "kw_sign_neon" not in p["model"]]
     paint(arena["props"])
     doors = [p["at"] for p in arena["props"] if "rolling_door_open" in p["model"] and p["yaw"] == 90]
     pics = ["tea", "herbs", "roast", "umbrella", "hardware", "barber"]

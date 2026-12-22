@@ -400,7 +400,7 @@ export class Hud {
     if (this.grab.className !== cls) this.grab.className = cls;
     const text = show.open ? `${pad ? "Ⓧ" : "U"} 背摔` : `${pad ? "RB + Ⓧ" : "L + U"} 背摔`;
     if (this.grab.textContent !== text) this.grab.textContent = text;
-    this.grab.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
+    this.grab.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, calc(-100% - 26px))`; // clear of his name and health;
   }
 
   overHeads(sim, view) {

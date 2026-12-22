@@ -15,6 +15,7 @@ import { clipTimeAt, drawnAt, yawAt } from "./tween.js";
 import { LOOK, lightAt } from "./looks.js";
 import { groundOf } from "./level.js";
 import { chunkKey } from "./lamps.js";
+import { partsOf } from "./parts.js";
 import { makeBuns, makeDebris } from "./debris.js";
 import { makeQuality } from "../core/quality.js";
 import { warmUp } from "../core/warm.js";
@@ -273,9 +274,7 @@ async function propsOf(arena, scene, look, breaks = new Map(), floats = new Map(
     const file = key.split("|")[0];
     const { glow, glow_power: power, cast } = rows[0];
     const root = (await loadOnce(DIR + file)).scene;
-    root.updateMatrixWorld(true);
-    root.traverse((o) => {
-      if (!o.isMesh) return;
+    for (const o of partsOf(root)) {
       let mat = o.material;
       // a sign or a lit window: its own colours, brightened, give the light (neon tubes bright, the backing dark)
       if (glow) {
@@ -289,7 +288,7 @@ async function propsOf(arena, scene, look, breaks = new Map(), floats = new Map(
       const m = new THREE.Matrix4();
       rows.forEach((p, i) => {
         const at = placed(p);
-        mesh.setMatrixAt(i, m.copy(at).multiply(o.matrixWorld));
+        mesh.setMatrixAt(i, m.copy(at).multiply(o.at));
         if (paint) mesh.setColorAt(i, new THREE.Color(p.tint ?? "#ffffff"));
         if (p.float) {
           if (!floats.has(p)) floats.set(p, { prop: p, parts: [] }); // a boat: every part of it rocks (canal.js)
@@ -308,7 +307,7 @@ async function propsOf(arena, scene, look, breaks = new Map(), floats = new Map(
       mesh.receiveShadow = true;
       mesh.computeBoundingSphere();
       scene.add(mesh);
-    });
+    }
   }));
 }
 

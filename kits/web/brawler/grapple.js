@@ -78,7 +78,7 @@ export function takeHold(sim, f, o) {
 
 const heldBy = (sim, f) => sim.fighters.find((o) => o.id === f.holding?.id);
 
-/** One step of the throw: both bodies to their places at the thrower's clip time; the slam when it comes. */
+/** One step of the throw: both bodies to their places at the thrower's clip time. */
 export function carry(sim, f) {
   const h = f.holding;
   const o = heldBy(sim, f);
@@ -93,10 +93,15 @@ export function carry(sim, f) {
   const [fx, fy, ox, oy] = spot.map((v, n) => h.from[n] + (v - h.from[n]) * k * (2 - k));
   Object.assign(f, { x: fx, y: fy });
   if (o.state === "held" || !h.done) Object.assign(o, { x: ox, y: oy, t: f.t });
-  if (!h.done && f.t >= row.hits[0].window[0]) {
-    h.done = true;
-    sim.slam(f, o, f.move);
-  }
+}
+
+/** The slam, when it comes: with the step's other blows, after everyone has moved, so both freeze alike. */
+export function strikeDown(sim, f) {
+  const h = f.holding;
+  const o = heldBy(sim, f);
+  if (!o || h.done || f.t < f.row.hits[0].window[0]) return;
+  h.done = true;
+  sim.slam(f, o, f.move);
 }
 
 /** A body the clip has turned round is turned round for good; the drawing keeps it still through the change (fighters.js). */

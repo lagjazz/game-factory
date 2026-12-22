@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { BrawlSim } from "../brawler/sim.js";
 import { decide, isRush } from "../brawler/ai.js";
+import { TIERS } from "../brawler/rules.js";
 import { BUMP } from "../brawler/bump.js";
 import { CHARS, GAME, MOVES, blow, clip, duel, idle, press } from "./brawler_fixture.js";
 
@@ -79,7 +80,9 @@ describe("the throw", () => {
     const seen = [];
     for (let i = 0; i < 130 && d.state === "held"; i++) {
       sim.step(idle);
-      seen.push(...sim.drain());
+      const now = sim.drain();
+      if (now.some((e) => e.slam)) expect([p.hitstop, d.hitstop]).toEqual([TIERS.heavy.stop, TIERS.heavy.stop]);
+      seen.push(...now);
       expect(d.clip).toBe("thrown");
       expect(sim.untouchable(p)).toBe(true); // nobody cuts in
       if (d.state === "held") expect(Math.abs(d.t - p.t)).toBeLessThan(0.03);
