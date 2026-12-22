@@ -517,6 +517,19 @@ def test_a_flying_clip_may_drop_its_own_jump(char, tmp_path):
             char_worker.build_job({**fighter, "clips": {**clips, "jump_k": bad}}, tmp_path)
 
 
+def test_the_two_halves_of_a_throw_run_on_one_clock(char, tmp_path):
+    """The hero's "throw" and every foe's "thrown" are one capture (grapple.js): cut alike, or the hands close on air."""
+    specs = {p.stem: json.loads(p.read_text(encoding="utf-8"))["clips"] for p in (REPO_ROOT / "kits/web/chars").glob("brawler_*.json")}
+    heroes = [specs[k]["throw"] for k in ("brawler_jin", "brawler_yan")]
+    foes = [c["thrown"] for c in specs.values() if "thrown" in c]
+    assert len(foes) >= 17
+    assert {(tuple(c["trim"]), c["speed"]) for c in heroes + foes} == {((1.667, 4.067), 1.5)}
+    clips = {"idle": "a.fbx", "run": "a.fbx", "hurt": "a.fbx", "death": "a.fbx", "jab": {"fbx": "a.fbx", "attack": True}}
+    for bad, says in (({"turn": "left"}, "turn"), ({"slam": [2, 1]}, "slam"), ({"slam": [1, 2], "attack": True}, "slam")):
+        with pytest.raises(char_worker.CharSpecError, match=says):
+            char_worker.build_job({**char, "hold": "fist", "clips": {**clips, "t": {"fbx": "a.fbx", **bad}}}, tmp_path)
+
+
 BROKEN_LOW_CLIPS = ("KB_crouch_p_LowKick_L", "KB_crouch_m_LowKickRound_R")
 
 

@@ -78,6 +78,8 @@ STYLES["nuo"] = {**STYLES["suit"], "dual_idle": {"fbx": DU.format("Idle"), "loop
 STYLES["mistress"] = {**STYLES["fem"], "idle": MX.format("fighting_idle"), "run": "lib:anims/ue_action_female/A_Female_Custom_Run.fbx",
                       "walk": "lib:anims/ue_action_female/A_Female_ThirdPersonWalk.fbx",
                       "spear_flurry": blow(SP, "Skill01", armed=FRANK), "arm_smash": blow(OS, "attack05", armed=ORIENT), "spear_moon": blow(OS, "attack12", armed=ORIENT), "spear_sweep": blow(SP, "Combo03_1", None, BIG, armed=FRANK)}
+# thrown over the hero's shoulder: the other half of the pair the heroes' "throw" plays (kits/web/brawler/grapple.js)
+THROWN = {"thrown": {"fbx": "lib:anims/iclone_throw/16_shoulder_throw__victim.fbx", "trim": [1.667, 4.067], "turn": -90, "flying": True, "speed": 1.5}}
 ACTS = {"act_stand": {"fbx": "lib:anims/mixamo_act/stand.fbx", "loop": True}, "act_kneel": {"fbx": "lib:anims/mixamo_act/kneel.fbx", "loop": True}}  # for scenes
 OUTFITS = {"runner": {"teal": 1.68, "red": 1.72}, "boxer": {"mustard": 1.8, "green": 1.8}, "masked": {"black": 1.86},
            "sport": {"green": 1.82, "orange": 1.82}, "fem": {"crimson": 1.7, "violet": 1.7}, "suit": {"black": 1.84, "wine": 1.84},
@@ -91,7 +93,7 @@ def main() -> None:
         for look, height in outfits.items():
             name = f"{style}_{look}".strip("_")
             spec = {"name": f"brawler_sb_{name}", "model": BODY.get(style, f"lib:chars/sb_{name}.glb"), "height": height, "faces": 40000, "hold": "fist",
-                    "clips": {**{k: base[k] for k in COMMON}, **({} if style == "butcher" else ARMED), **STYLES[style], **ACTS}}
+                    "clips": {**{k: base[k] for k in COMMON}, **({} if style == "butcher" else ARMED), **STYLES[style], **THROWN, **ACTS}}
             (CHARS / f"brawler_sb_{name}.json").write_text(json.dumps(spec, indent=2) + "\n", encoding="utf-8")
 
 

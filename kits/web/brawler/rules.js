@@ -6,10 +6,10 @@ export const TIERS = {
   // hitstop after docs/VFX_AND_COMBAT_JUICE_SPEC.md's appendix (light 85 ms, heavy 155, finisher 190): long enough to
   // feel the blow land; push is the knockback the struck body slides, easing out
   //           hitstop  hitstun blockstun push(m) trauma fov   flash(s) sparks jitter(m)
-  light:         { stop: 5, stun: 19, block: 12, push: 0.32, trauma: 0.2, fov: -0.4, flash: 0.07, sparks: 18, jitter: 0.02 },
-  medium:        { stop: 7, stun: 24, block: 15, push: 0.5, trauma: 0.38, fov: -1.4, flash: 0.09, sparks: 28, jitter: 0.03 },
-  heavy:         { stop: 9, stun: 29, block: 19, push: 0.8, trauma: 0.6, fov: -2.6, flash: 0.11, sparks: 42, jitter: 0.04 },
-  crit_finisher: { stop: 12, stun: 34, block: 22, push: 1.25, trauma: 0.8, fov: -3.8, flash: 0.13, sparks: 60, jitter: 0.045 },
+  light:         { stop: 6, stun: 22, block: 14, push: 0.34, trauma: 0.28, fov: -0.9, flash: 0.08, sparks: 24, jitter: 0.03 },
+  medium:        { stop: 9, stun: 27, block: 17, push: 0.5, trauma: 0.46, fov: -1.9, flash: 0.1, sparks: 34, jitter: 0.04 },
+  heavy:         { stop: 12, stun: 33, block: 21, push: 0.8, trauma: 0.6, fov: -2.6, flash: 0.11, sparks: 42, jitter: 0.04 },
+  crit_finisher: { stop: 14, stun: 38, block: 24, push: 1.25, trauma: 0.8, fov: -3.8, flash: 0.13, sparks: 60, jitter: 0.045 },
 };
 // a normal steps into its blow, so it has weight and reaches: metres by tier unless the move sets its own travel
 export const LUNGE = { light: 0.15, medium: 0.3, heavy: 0.45, crit_finisher: 0.5 };
@@ -37,16 +37,19 @@ export const CHASE = { speed: 7, far: 3.2 }; // m/s, and metres beyond which it 
 export const travelOf = (move) => move.travel ?? (move.kind === "normal" && !move.air ? LUNGE[move.tier] ?? 0 : 0);
 // the swing's own tempo (anticipation and follow-through): a heavier blow winds up slower, then hangs at full
 // stretch after contact before it comes back, so a heavy never reads like a jab. wind: clip speed before the first
-// blow; hold: clip speed for hang seconds of clip after the last blow; 1 elsewhere
+// blow; hold: clip speed for hang seconds of clip after the last blow; back: clip speed from there to the guard
 export const TEMPO = {
-  light: { wind: 1, hold: 0.6, hang: 0.04 },
-  medium: { wind: 0.95, hold: 0.6, hang: 0.07 },
-  heavy: { wind: 0.9, hold: 0.5, hang: 0.09 },
-  crit_finisher: { wind: 0.88, hold: 0.45, hang: 0.1 },
+  light: { wind: 0.85, hold: 0.55, hang: 0.05, back: 0.85 },
+  medium: { wind: 0.8, hold: 0.55, hang: 0.08, back: 0.82 },
+  heavy: { wind: 0.76, hold: 0.48, hang: 0.1, back: 0.8 },
+  crit_finisher: { wind: 0.76, hold: 0.45, hang: 0.1, back: 0.8 },
 };
+export const FOE_PACE = 0.86; // the foes' own blows a little slower again: each can be seen, and answered
+// how many men one move may land on: a punch is for one, a turning kick for two; only a super or a pole clears a space
+export const MOST = { normal: 1, special: 2, super: 4, follow: 4, armed: 2 };
 // a normal chained out of a blow that landed (LP LP HP) skips its slow wind-up and snaps out, or the light's short
 // hitstun would end before the heavy arrives and the chain would never combo
-export const LINK_WIND = 1.25;
+export const LINK_WIND = 1.12;
 /** Clip speed at clip time t of a move whose blows run from first[0] to last[1]. Only normals: a special or super
  * cancelled out of a normal must come out at its own speed, or the combo drops. linked: chained from a landed blow. */
 export function tempoAt(move, t, first, last, linked = false) {
@@ -54,7 +57,7 @@ export function tempoAt(move, t, first, last, linked = false) {
   if (!k) return 1;
   if (t < first[0]) return linked ? LINK_WIND : k.wind;
   if (t > last[1] && t < last[1] + k.hang) return k.hold;
-  return 1;
+  return t > last[1] ? k.back : 1;
 }
 // a blow into the recovery of a move that hit nothing (a whiff) is a punish: it hurts more and stops longer, so
 // reading a foe's swing and answering it pays (the spec's 挥空惩罚)

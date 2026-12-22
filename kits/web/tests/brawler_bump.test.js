@@ -37,7 +37,7 @@ describe("a wall", () => {
 });
 
 describe("in the sim", () => {
-  it("a heavy blow on one foe knocks down the one behind him", () => {
+  it("a heavy blow on one foe jostles the one behind him, and leaves him on his feet", () => {
     const { sim, p, d } = duel(1.0);
     // a second dummy right behind the first
     const mate = sim.spawn(d.fighterKey ?? Object.keys(sim.game.fighters).find((k) => k !== sim.game.player), "enemy", 1.7, 0.05);
@@ -50,9 +50,9 @@ describe("in the sim", () => {
     sim.hit(p, d, { damage: 50, tier: "heavy", on_hit: "knockdown", kind: "normal" }, [d.x, d.y, 1], 0, true);
     const ev = run(sim, 40);
     expect(ev.some((e) => e.type === "hit" && e.o === mate && e.bump)).toBe(true);
-    expect(["knockdown", "launched"]).toContain(mate.state);
+    expect(["knockdown", "launched", "ko"]).not.toContain(mate.state);
     expect(mate.hp).toBeLessThan(mate.hpMax);
-    void BUMP;
+    expect(mate.hpMax - mate.hp).toBeLessThanOrEqual(BUMP.damage * 2);
   });
   it("a foe knocked into the edge of the ground slams into it and bounces off", () => {
     const { sim, p, d } = duel(1.0);

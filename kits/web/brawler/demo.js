@@ -95,7 +95,7 @@ export class Demo {
     const p = sim.player;
     for (const f of [p, this.dummy]) {
       Object.assign(f, { state: "idle", clip: "idle", st: 0, t: 0, z: 0, vz: 0, vx: 0, vy: 0, px: 0, py: 0, stun: 0, stunFrames: 0, juggle: 0,
-        move: null, moveKey: null, air: false, onGround: true, hp: 99999, hpMax: 99999, hitstop: 0, invuln: 0 });
+        move: null, moveKey: null, air: false, onGround: true, hp: 99999, hpMax: 99999, hitstop: 0, invuln: 0, open: 0, holding: null, lying: false });
     }
     Object.assign(p, { x: hx, y: hy, yaw: 0, meter: 300, target: this.dummy.id });
     Object.assign(this.dummy, { yaw: Math.PI, def: { ...this.dummy.def, ai: { skill: 0, aggro: 0 } } });

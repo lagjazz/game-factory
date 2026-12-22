@@ -662,7 +662,7 @@ describe("the swing's weight", async () => {
     expect(tempoAt(heavy, 0.1, first, last)).toBeLessThan(tempoAt(jab, 0.1, first, last));
     expect(tempoAt(heavy, 0.33, first, last)).toBe(1); // the blow itself at full speed
     expect(tempoAt(heavy, 0.38, first, last)).toBe(TEMPO.heavy.hold);
-    expect(tempoAt(heavy, 0.36 + TEMPO.heavy.hang + 0.01, first, last)).toBe(1);
+    expect(tempoAt(heavy, 0.36 + TEMPO.heavy.hang + 0.01, first, last)).toBe(TEMPO.heavy.back);
   });
   it("specials, supers and throws keep their speed, so a cancel still combos", () => {
     for (const kind of ["special", "super", "throw"]) expect(tempoAt({ kind, tier: "heavy" }, 0.1, first, last)).toBe(1);

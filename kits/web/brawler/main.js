@@ -116,7 +116,10 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       if (e.shot) {
         say("ki_hit", 1, e.at, 0.05);
         say("crack", 0.5, e.at, 0.05);
-      } else say(e.throw ? "throw" : HIT_SOUND[e.tier] ?? "light", e.tier === "light" ? 0.7 : 0.95, e.at, 0.03, e.att === p ? climb(e.combo, e.tier) : 1);
+      } else say(e.throw ? "throw" : HIT_SOUND[e.tier] ?? "light", e.tier === "light" ? 0.85 : 0.95, e.at, 0.03, e.att === p ? climb(e.combo, e.tier) : 1);
+      // every fist and foot has a body under it: a low thump beneath the smaller blows
+      if (!e.shot && !e.throw && !e.bump && (e.tier === "light" || e.tier === "medium")) say("heavy", e.tier === "light" ? 0.32 : 0.45, e.at, 0.03, 0.78);
+      if (e.slam) (say("fall", 1, e.at, 0.05, 0.85), say("heavy", 0.9, e.at, 0.05, 0.7));
       if (!bot && (e.o === p || e.att === p)) rumble({ light: 0.25, medium: 0.45, heavy: 0.7, crit_finisher: 1 }[e.tier] ?? 0.3, e.o === p ? 180 : 90);
       if (e.tier !== "light" && Math.random() < 0.55) say("pain", e.o === p ? 0.55 : 0.6, e.at, 0.35);
       if (e.shot) say("blast", 0.5, e.at, 0.05);
@@ -150,6 +153,7 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
     }
     if (e.type === "prop_hit") say("knock", 0.7, e.at, 0.05);
     if (e.type === "eat") say("click", 0.6, null, 0.2, 0.7);
+    if (e.type === "open") (say("block", 1, [e.f.x, e.f.y, 1.2], 0.05, 0.75), !bot && rumble(0.5, 140)); // his rush stopped dead on a guard
     if (e.type === "warn") say("warn", 0.9, [e.f.x, e.f.y, 1.6], 0.2); // a foe about to rush shouts first
     if (e.type === "startup") {
       if ((e.move.kind === "special" || e.move.kind === "follow") && Math.random() < 0.6) say("shout", 0.6, [e.f.x, e.f.y, 1.6], 0.4);

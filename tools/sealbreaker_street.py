@@ -224,21 +224,33 @@ def hero_moves(sets: dict) -> None:
     jin["hook"].update(travel=0.55, push=1.3)
     jin["roundhouse"].update(travel=0.35)
     jin["low_upper"].update(travel=0.5, strike_r=0.3)
-    jin["sweep"].update(clip="slide", travel=1.5)
-    jin["crane_rise"].update(strike_r=0.42, travel=0.9)
-    jin["gale_wheel"].update(travel=2.6)
-    jin["tide_rush"].update(damage=30, travel=1.6)
-    jin["tide_final"].update(damage=240, travel=1.2)
-    yan["sweep"].update(travel=1.4)
-    yan["scissor_wind"].update(travel=2.2)
-    yan["cross"].update(travel=0.5)
-    yan["cross"].update(strike_r=0.3)
+    jin["sweep"].update(clip="slide", travel=1.0)
+    jin["crane_rise"].update(strike_r=0.42, travel=0.6)
+    jin["gale_wheel"].update(travel=1.5)
+    jin["gale_wheel"]["ex"].update(travel=2.2)
+    jin["tide_rush"].update(travel=1.6)
+    jin["tide_final"].update(travel=1.2)
+    yan["sweep"].update(travel=1.0)
+    yan["swallow_dive"].update(travel=1.9)
+    yan["swallow_dive"]["ex"].update(travel=2.6)
+    yan["scissor_wind"].update(travel=1.4, strike_r=0.34)
+    yan["scissor_wind"]["ex"].update(travel=2.0)
+    yan["cross"].update(travel=0.5, strike_r=0.3)
     yan["crescent"].update(travel=0.35)
-    yan["scissor_wind"].update(strike_r=0.34)
-    # she lands fewer blows in a row than he does, so each counts for more (numbers, not factors: this file is read back)
-    for k, d in {"jab": 39, "cross": 94, "side_kick": 55, "crescent": 115, "low_upper": 92, "sweep": 98, "jump_kick": 90, "feather_dart": 75,
-                 "swallow_dive": 110, "rising_feather": 132, "scissor_wind": 136, "feathers": 52, "feathers_end": 240}.items():
-        yan[k].update(damage=d)
+    # fists, feet and throws win the fight; rushes, balls and supers only help. She lands fewer blows in a row than he
+    # does, so each counts for more (numbers, not factors: this file is read back)
+    for moves, sheet in ((jin, JIN_HITS), (yan, YAN_HITS)):
+        for k, d in sheet.items():
+            moves[k].update(damage=d)
+            if "projectile" in moves[k]:
+                moves[k]["projectile"]["damage"] = d
+    jin["tide_palm"]["projectile"]["by_button"]["HP"]["damage"] = 66
+
+
+JIN_HITS = {"jab": 44, "hook": 122, "front_kick": 60, "roundhouse": 130, "low_jab": 38, "low_upper": 112, "low_kick": 46, "sweep": 104, "jump_kick": 84, "jump_strike": 80,
+            "tide_palm": 58, "crane_rise": 112, "gale_wheel": 88, "tide_rush": 25, "tide_final": 200, "ebb_toss": 185}
+YAN_HITS = {"jab": 48, "cross": 118, "side_kick": 68, "crescent": 136, "low_jab": 38, "low_upper": 114, "low_kick": 46, "sweep": 106, "jump_kick": 90,
+            "feather_dart": 52, "swallow_dive": 84, "rising_feather": 116, "scissor_wind": 98, "feathers": 42, "feathers_end": 200, "wing_toss": 175}
 
 
 PACE = 0.9  # the whole fight a tenth slower: every blow can be seen

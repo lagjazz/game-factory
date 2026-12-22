@@ -21,10 +21,11 @@ gf web-serve $P                # 4. 自己玩
 | `C`（按住） | 蹲；`2LP` 这类招是"蹲着按 LP" |
 | `Space` | 跳；空中 `j.LP` `j.HP`（跳拳）`j.LK`（下踩）`j.HK`（飞踢），全是 overhead |
 | `Shift`（按住） | 跑；方向连按两下 = 冲刺 |
+| `L` + `U`（贴身） | 背摔；对方突进被防住时单按 `U` 就摔 |
 | `L` 或按住背向对手 | 防御（蹲着防下段，站着防中段/上段，跳劈 overhead 必须站防） |
 | `Tab` / `M` / `Esc` | 换目标 / 招式表 / 暂停（手柄 Menu 键再按一次就继续：暂停时 `input.poll()` 仍在看手柄；暂停时显示招式表：必杀、目标连段、连招规则、防御说明） |
 
-手柄：左摇杆，X/Y 拳，A/B 脚，LB 跳，RB 防，LT 蹲，RT 跑。URL：`?bot=1` 电脑替你打，`?seed=N`，`?wave=N` 从第 N 关开始，`?skip=1` 跳过标题，`?reduced=1` 关掉震屏和 FOV 冲击（系统"减少动态效果"也会关）。
+手柄：左摇杆，X/Y 拳，A/B 脚，LB 跳，RB 防，RB + X 贴身背摔，LT 蹲，RT 跑。URL：`?bot=1` 电脑替你打，`?seed=N`，`?wave=N` 从第 N 关开始，`?skip=1` 跳过标题，`?reduced=1` 关掉震屏和 FOV 冲击（系统"减少动态效果"也会关）。
 
 ## game.json
 
@@ -216,6 +217,23 @@ gf web-serve $P                # 4. 自己玩
 - **挨打的人定格时已经歪了**（`sim.js` 的 `REEL`）：受击动作从 0.13 秒处开始，顿帧里看到的是被打弯的身体，不是还摆着架势。
 - 换动作先量再看：手最多伸出约 0.9 米，腿约 1 米，差别在蓄力拉多开、转体到不到位。**不要靠放大关节来加大幅度**，会畸形。
 
+## 一拳一脚地打（2026-12-22）
+
+用户说"被逼得只有用快冲或远程才能打倒敌人"、"大家都用突进，飞来飞去"、"一脚踹到一大片，两脚全部杀掉，没乐趣"。量过：当时主角 20–41% 的伤害、敌人 25–37% 的伤害来自突进，拳脚只占 25–38%，气功波从没被防住过。现在的规矩：
+
+- **一次只上一个**：`ai.js` 的 `TOKENS` = 1，其余站在 3.4 米外等；倒在地上的不算，Boss 永远在前面。打完一轮歇 `TURN_GAP`（55×(1.4−aggro) 帧）。
+- **突进很少**：前冲 1.4 米以上的必杀都算突进（`grapple.js` 的 `LONG`）。全队 18 秒最多一次，同一个人 30 秒一次，开打 8 秒内没有；Boss 减半。
+- **防住就不掉血**：突进和气功波被防住一点血都不削，只有超必杀还削。敌人看得见飞来的球和冲来的人，至少七成会防（`SEEN`）；连招里打出去的球照样命中。
+- **防住突进，对方露空门**：敌人的突进撞在防御上会踉跄约 1.1 秒（`OPEN`，事件 `open`），这时头顶出现大字"Ⓧ 背摔"，**按一下轻拳就摔**，1.95 米内都够得到。
+- **背摔**：平时贴身按 `RB + Ⓧ`（键盘 `L + U`）也能摔，对方举着防御时头顶有小字提示；原来的轻拳加轻脚仍然有效。动作是一对一起捕捉的过肩摔（iClone 包 `23/shoulder_throw__aggressor`、`16/shoulder_throw__victim`）：主角的 `throw` 和敌人的 `thrown` 用同一个时钟，`grapple.js` 按 `PLACES` 摆两个人的位置，期间谁也插不了手，对方从肩上翻过去砸在身后。没有这对动作的角色走老的投技。
+- **一招打一个人**（`rules.js` 的 `MOST`）：普通招 1 个，必杀 2 个，超必杀 4 个，长杆 2 个。被打飞的人撞到同伴只是碰一下（`BUMP`：6 血，不倒地），以前会把一排人都带倒。
+- **拳脚是主要伤害**：`tools/sealbreaker_street.py` 的 `JIN_HITS`、`YAN_HITS`。普通招约提高三到五成，突进、气功波、超必杀降低；主角的长距离必杀也缩短（旋风腿 2.6 → 1.5 米，燕子俯冲 3.6 → 1.9 米）。
+- **出招更慢**：`TEMPO` 加了 `back`（收招速度）；敌人的普通招再乘 `FOE_PACE` 0.86。顿帧 6/9/12/14，受击时间跟着加长，连招照样接得上。
+
+改完再量（机器人各打 8 局）：拳脚占主角伤害 49–63%、敌人 52–77%，双方突进从每分钟 5–9 次降到 1–3 次。
+
+烘焙选项 `turn`（度）：动作录的时候朝着别处，绕竖轴转到正面。`slam`（`[从, 到]` 秒）：配对投技里摔人的那一半，对方在这个时刻落地。动作结束时身体自己转过身的，`sim` 用 `f.spun` 告诉画面，`Inertia.turn` 让身体在换朝向时不甩一圈。
+
 ## 节奏（`pace`，2026-12-21）
 
 `game.json` 的 `"pace": 0.9` 让整场打斗慢一成（0.6 到 1.2，过场不受影响，台词照原速）。敌人耐打程度在 `tools/sealbreaker_street.py` 的 `TOUGHER`（血）和 `SOFTER`（伤害）调：用户 2026-12-21 说"打斗太快就结束了"，血加到 1.55 倍，伤害降到 0.7。
@@ -233,7 +251,7 @@ gf web-serve $P                # 4. 自己玩
 | `inputs.js` | 摇杆 → 相对朝向的数字（6 = 朝向目标）；搓招识别（反向绕 896 也算 236）；按键缓冲 8 帧 |
 | `rules.js` | 打击四档、重力、浮空、气绝、能量槽、超必杀定格 34 帧、连段伤害递减 |
 | `sim.js` | 60 Hz、同 seed 同结果：取消、防御、投技、飞行道具（一次一个，对撞抵消）、浮空连段、倒地/起身无敌、波次、boon |
-| `ai.js` | 电脑：轮流出手——同一时间只有一个敌人真打，打完歇 `TURN_GAP`（40×(1.4−aggro) 帧）才轮下一个；主角倒地、起身、起身无敌时谁也不出手；击倒类招式全队 300 帧（`KNOCK_GAP`）最多一次、开场 300 帧内不用。最多两个敌人同时上（其余绕圈），反应延迟随 `skill`，会防、会对空、会确反、会用超必杀；同一个必杀要歇一会儿，蓄力招要等蓄力时间，指令投很少用 |
+| `ai.js` | 电脑：轮流出手——同一时间只有一个敌人真打，打完歇 `TURN_GAP`（55×(1.4−aggro) 帧）才轮下一个；主角倒地、起身、起身无敌时谁也不出手；击倒类招式全队 420 帧（`KNOCK_GAP`）最多一次、开场 420 帧内不用。只有一个敌人上前（其余站开等），反应延迟随 `skill`，会防、会对空、会确反、会用超必杀；同一个必杀要歇一会儿，蓄力招要等蓄力时间，指令投很少用 |
 | `vfx.js` | 黑体冷却火花、白热核心、冲击环、0.9 米外的打击光、拳脚拖尾（同一条烘焙轨迹）、潮球/余烬枪、超必杀光柱、尘土 |
 | `arena.js` | 场地形状：圆（`radius`）或长方形（`bounds`）；限位、出生点、飞行道具出界，sim 和 view 共用 |
 | `street.js` | 街巷场地（`style: street`）：湿地面（水洼几乎是镜面、霓虹倒影拖影）、灯、头顶电线、雨和涟漪、摊位蒸汽 |
@@ -279,7 +297,7 @@ fighters 里给 Boss 加两项：
 ### 敌人：会防、冲刺有预警
 
 - **挨打后会防**：电脑被打中后 90 帧内（`ALERT`）是警觉状态，防御概率按 `skill` 加成（最高 95%），所以连续轻拳压不住有本事的敌人；`skill` 0 的木桩不受影响。
-- **冲刺招**（`travel ≥ 2` 的必杀）：先站定 32 帧（`RUSH_WARN`），喊一声（`warn` 音效），然后才冲。地上不画任何预警：用户 2026-12-21 说凭这一声就够了，红扇形（`telegraph.js`）整个删掉；全队 300 帧内只冲一次，同一个人 540 帧一次。玩家按住 `L` / RB 或背向对手就能防。
+- **冲刺招**（`travel ≥ 1.4` 的必杀）：先站定 32 帧（`RUSH_WARN`），喊一声（`warn` 音效），然后才冲。地上不画任何预警：用户 2026-12-21 说凭这一声就够了，红扇形（`telegraph.js`）整个删掉；全队 1080 帧内只冲一次，同一个人 1800 帧一次，Boss 减半。玩家按住 `L` / RB 或背向对手就能防。
 
 ### 场景要开阔
 
@@ -289,8 +307,8 @@ fighters 里给 Boss 加两项：
 
 | 手段 | 在哪 | 数值 |
 |---|---|---|
-| 顿帧 | `rules.js` `TIERS.stop` | 轻 5 / 中 7 / 重 9 / 终结 12 帧（85–190 ms），攻守双方都冻，火花照走 |
-| 前摇和收势 | `rules.js` `TEMPO`、`tempoAt` | 只对普通技：命中前片段放慢（重 0.72），命中后在最远处停一下（重 0.35 速，0.09 秒）再收。必杀/超必杀不放慢，否则取消接不上 |
+| 顿帧 | `rules.js` `TIERS.stop` | 轻 6 / 中 9 / 重 12 / 终结 14 帧（100–235 ms），攻守双方都冻，火花照走 |
+| 前摇和收势 | `rules.js` `TEMPO`、`tempoAt` | 只对普通技：命中前片段放慢（轻 0.85、重 0.76），命中后在最远处停一下（重 0.48 速，0.1 秒）再慢慢收（0.8–0.85 速）。必杀/超必杀不放慢，否则取消接不上 |
 | 冲步 | `rules.js` `LUNGE`、`travelOf` | 普通技向前带身体：轻 0.15 / 中 0.3 / 重 0.45 米；招式自己写了 `travel` 用自己的；空中技不冲 |
 | 动作放大 | `core/anim/exaggerate.js`，角色 json 写 `"exaggerate": true` 才开 | 出招时背、肩、臂、腿相对站姿的转角乘以 轻 1.15 / 中 1.3 / 重 1.4 / 终结 1.45（最多 170°）。默认关：胯不在里面，放大后上身转过头、胯和腿没跟上，重腿看着上下身拧开（用户反馈"上半身和下半身是分离的"）；要更大的动作就换更大的动作片段 |
 | 打击火花 | `hitfx.js` + 库里的 `lib:effects/spark_*.png`、`hit_*.png`（`HIT_FX`） | 主火花是 Eric VFX 包里画好颜色的序列帧：金色方向爆点（顺出招方向）、白色星爆、重击加橙色火团、放射光线、一道横向闪光；格挡是蓝色爆点。大小按 1.8 m 的人算（轻击约一个头大，重击到胸口），只亮 0.15–0.3 秒。同一点叠的加色层要少、颜色压在 1 以下，不然 bloom 会糊成白球 |
@@ -304,8 +322,8 @@ fighters 里给 Boss 加两项：
 | 镜头顺击退方向 | `view.js` `KICK` | 命中/格挡时镜头沿击打方向被推一下再弹回（弹簧，轻 3 cm → 终结 14 cm，反击/惩罚 ×1.3），和震屏叠加 |
 | 火球 | `kiball.js`，贴图 `ki_*` / `ember_*` | 不是着色球体：素材包的能量核心 + 光晕 + 旋涡 + 缠绕气流 + 电弧闪烁 + 两条拖尾（蓝焰 + 彗尾，按屏幕上的飞行方向转），打中或飞完炸开一圈蓝色冲击，出手时掌心先闪一下；起手时（`chargeOf`）气在出招那只手上聚起来，跟着手走、随起手进度变大变亮，球一出手就没了。颜色压成深蓝，只在层层交叠的中心发白（以前叠出来一颗奶白球）；一套着色器、4 颗对象池。格挡、对波、超必杀起手也用这些贴图，不再画发光球和圆环 |
 | 挥拳风声 | `fight_sfx.whiffs`，`sim` 的 `swing` 事件 | 每一下出手（连打每拳一下）在攻击判定开始的那一帧放风声，不是起手就放。声音从录好的风声里切出最响的那一段（轻 ≤0.22 秒、中 ≤0.3 秒、重 ≤0.45 秒）；音调随机 ±6%。风声原料在声音库 `_raw/whoosh_takes/<轻中重>_NN.wav`，用本机 MOSS-SoundEffect（`/mnt/ai/apps/MOSS-SoundEffect`，Apache-2.0）按"快拳划破空气""重拳""武术重踢"生成后挑的（看频谱：只要一个干净的鼓包）。原来用噪声合成，频谱平坦，听着是沙沙声，不要再用 |
-| 打击音效 | `web_brawler.SOUNDS`，`fight_sfx.hits`，`kits/web/specs/brawler_carve.json` | 命中声按份量叠层做成 `hit_<轻中重终>_NN.wav`（`python -m factory.workers.fight_sfx` 一起生成）：轻 = `punch_light`（拳打肉）+ 一点 `punch_deep`；中 = `punch_deep`（`punch_low_deep_impact`）+ `punch_light`；重 = `punch_huge`（`punch_heavy_huge_distorted`）+ `punch_deep` 放慢 + `punch_light`；终结 = `punch_huge` 放慢 + `thud_deep`（`impact_deep_thud_bounce` 低通 900 Hz）+ `punch_deep`；每层都低通，再加一记合成的下滑低频，整体 4 kHz 以上切掉（实测 4 kHz 以上能量 < 0.1%，重心 100–250 Hz）。不要再叠 `punch_crack`（`punch_slap_whack_hit`，34–64% 的能量在 4 kHz 以上）：用户听到的"重拳打中有尖锐的高频沙沙声"就是它，现在只在火球命中时用；`punch_heavy`（`punch_grit_wet_impact`）重心 0.6–1.1 kHz、偏脆，不再用。连击音调只给轻、中拳往上走，最多大三度（原来五声音阶一路升到 2 倍速，低沉的拳声变成了细的沙沙声）。原料都从虚幻包 ProSoundCollection 切：`Punches/` 和 `Miscellaneous/ObjectDeepThud/` 解压到 `/mnt/ai/game-factory-data/sfx_src/prosound`，`gf sfx-carve /mnt/ai/game-factory-data/sfx_src/prosound kits/web/specs/brawler_carve.json`，再跑 `fight_sfx`。格挡 `punch_block`。必杀喊声 `kiai`、火球出手 `ki_fire` 从 Sonniss 包里切。火球命中：`ki_hit`（Magic Spell 包的 `Magic_Explosion_5_*`，`gf sfx-carve /mnt/ai/game-factory-data/sfx_src/magicspell kits/web/specs/brawler_magic_carve.json`）+ `crack`，旧的 `ki_blast` 小声当尾音 |
-| 撞人、撞墙 | `brawler/bump.js` | 被打飞、击倒的人速度超过 4 米/秒撞上别的敌人，对方吃一下 35 伤害的倒地（算打飞他的人打的，计连段），飞的人减速四成；同一次飞行每人只撞一次。撞上墙或楼面再吃 25 伤害，顿 8 帧、反弹三成，镜头抖、扬尘、`heavy` + `fall` 声和手柄震动 |
+| 打击音效 | `web_brawler.SOUNDS`，`fight_sfx.hits`，`kits/web/specs/brawler_carve.json` | 命中声按份量叠层做成 `hit_<轻中重终>_NN.wav`（`python -m factory.workers.fight_sfx` 一起生成）：轻 = `punch_light`（拳打肉）+ 一点 `punch_deep`；中 = `punch_deep`（`punch_low_deep_impact`）+ `punch_light`；重 = `punch_huge`（`punch_heavy_huge_distorted`）+ `punch_deep` 放慢 + `punch_light`；终结 = `punch_huge` 放慢 + `thud_deep`（`impact_deep_thud_bounce` 低通 900 Hz）+ `punch_deep`；每层都低通，再加一记合成的下滑低频，整体 4 kHz 以上切掉（实测 4 kHz 以上能量 < 0.1%，重心 100–250 Hz）。不要再叠 `punch_crack`（`punch_slap_whack_hit`，34–64% 的能量在 4 kHz 以上）：用户听到的"重拳打中有尖锐的高频沙沙声"就是它，现在只在火球命中时用；`punch_heavy`（`punch_grit_wet_impact`）重心 0.6–1.1 kHz、偏脆，不再用。每一记轻、中拳脚底下再垫一层压低的重击声（`main.js`），拳拳有分量。连击音调只给轻、中拳往上走，最多大三度（原来五声音阶一路升到 2 倍速，低沉的拳声变成了细的沙沙声）。原料都从虚幻包 ProSoundCollection 切：`Punches/` 和 `Miscellaneous/ObjectDeepThud/` 解压到 `/mnt/ai/game-factory-data/sfx_src/prosound`，`gf sfx-carve /mnt/ai/game-factory-data/sfx_src/prosound kits/web/specs/brawler_carve.json`，再跑 `fight_sfx`。格挡 `punch_block`。必杀喊声 `kiai`、火球出手 `ki_fire` 从 Sonniss 包里切。火球命中：`ki_hit`（Magic Spell 包的 `Magic_Explosion_5_*`，`gf sfx-carve /mnt/ai/game-factory-data/sfx_src/magicspell kits/web/specs/brawler_magic_carve.json`）+ `crack`，旧的 `ki_blast` 小声当尾音 |
+| 撞人、撞墙 | `brawler/bump.js` | 被打飞、击倒的人速度超过 4 米/秒撞上别的敌人，对方被碰得晃一下（6 伤害，不倒地；2026-12-22 前是 35 伤害加倒地，一脚能放倒一片），飞的人减速四成；同一次飞行每人只撞一次。撞上墙或楼面再吃 25 伤害，顿 8 帧、反弹三成，镜头抖、扬尘、`heavy` + `fall` 声和手柄震动 |
 | 冲击帧 | `view.js` `IMPACT` | KO 和必杀终结那一下，画面反相成黑白高对比 0.05 秒（CSS 滤镜，不重画） |
 | 空中挨打竖向抖 | `view.js` | 被打的人离地时，镜头推的方向加一份竖向的 |
 | 小喽啰成群 | 关卡 `fighters.<键>.size`（0.8–1.2） | 人物整体缩放；九龙序章的 `lotus_runt` 0.9 倍、150 血、技能 0.2，四五个一起上，撞成一串 |

@@ -16,6 +16,9 @@ const STRUCK = new Set(["hitstun", "launched", "knockdown", "ko"]);
 const MOST = 1.2; // radians the legs may turn from where the fighter faces (about 70°)
 const FOOT = new THREE.Vector3();
 const TARGET = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+const HOLD_Q = new THREE.Quaternion();
+const BACK_Q = new THREE.Quaternion();
 const GAITS = new Map(); // a character's name -> its measured step clips, once per character
 const gaitsFor = (name, src) => {
   if (!GAITS.has(name)) GAITS.set(name, gaitsOf(src));
@@ -169,6 +172,7 @@ export function makeBody(src, f, scene) {
     const legs = legsOf(model);
     const locks = legs ? legs.map(() => new FootLock()) : [];
     let shown = null;
+    let spun = 0; // the last turn of the body taken over from a clip (sim: f.spun)
     let stride = 0; // seconds into the step clip, moved on by ground covered
     let was = null; // where the body stood last frame
     let way = { back: false, angle: 0 }; // how the run clip is played for the way the body goes
@@ -194,6 +198,15 @@ export function makeBody(src, f, scene) {
       draw(dt, at = null) {
         const [time, yaw] = [at?.t ?? f.t, at?.yaw ?? f.yaw];
         const name = actions[f.clip] ? f.clip : "idle";
+        if (f.spun && f.spun.n !== spun) {
+          // the clip before turned the body round by itself; now the fighter faces that way: what was on screen, kept still
+          spun = f.spun.n;
+          if (hips) {
+            hips.parent.getWorldQuaternion(HOLD_Q).premultiply(group.getWorldQuaternion(BACK_Q).invert());
+            BACK_Q.setFromAxisAngle(UP, -f.spun.by);
+            inertia.turn(hips, HOLD_Q.clone().invert().multiply(BACK_Q).multiply(HOLD_Q));
+          }
+        }
         if (name !== shown) {
           if (shown) inertia.jump(HALF[f.state === "attack" ? "blow" : STRUCK.has(f.state) ? "struck" : "rest"]);
           if (gaits[name]) stride = gaits[name].start; // set off on a footfall

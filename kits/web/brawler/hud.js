@@ -10,6 +10,7 @@ import { fightsOf } from "./level.js";
 import { ChapterMap } from "./map.js";
 import { ARROW, easy, notation } from "./notation.js";
 import { heroesOf, nextHero } from "./heroes.js";
+import { throwable } from "./grapple.js";
 
 export { easy, notation };
 
@@ -43,7 +44,7 @@ export class Hud {
       <div class="bw-boons" data-boons hidden></div>
       <div class="bw-moves" data-moves hidden></div>
       <div class="bw-screen" data-screen hidden></div>
-      <div class="bw-hint">U I punch · J K kick · O special · Space jump · C crouch · L guard · Shift run · M / Esc moves</div>`;
+      <div class="bw-hint">U I punch · J K kick · O special · Space jump · C crouch · L guard (+ U throw) · Shift run · M / Esc moves</div>`;
     this.q = (s) => root.querySelector(s);
     this.trail = 1;
     this.btrail = 1;
@@ -89,7 +90,8 @@ export class Hud {
       <p class="note">O (pad RT) is the special button: alone, toward the foe, away from it, or crouching with a full bar for the super, no motion needed.
       Motions are relative to where you face your target: → is toward it. ↓↘→ means sweep the stick from your side round to the foe.
       Point the stick at the foe you want: attacks go where the stick points, not at the nearest foe.
-      Guard: hold L / RB (or hold away from the foe); crouch-guard for low blows. A foe about to rush flashes a red lane and shouts first.</p>
+      Guard: hold L / RB (or hold away from the foe); crouch-guard for low blows. A guard takes no damage from rushes and fireballs.
+      Throw 背摔: guard + light punch up close (RB + Ⓧ, or L + U). A foe about to rush shouts first; guard it and he stands open: light punch alone throws him.</p>
       ${this.game.music ? `<p class="tune"><button type="button" data-tune>♪ 换一首 · another take</button> <span data-tunename>T / pad X</span></p>` : ""}
       <p class="go">M, R3, Esc or click to close</p></div>`;
     this.q("[data-moves]").onclick = () => this.toggleMoves(false);
@@ -219,7 +221,10 @@ export class Hud {
       void h.offsetWidth;
       h.classList.add("on");
     }
-    if (e.type === "hit" && e.throw && e.att === p) this.toast("THROW", view.toScreen(e.o.x, e.o.y, 2.1));
+    // the first few times a foe is about to rush, how to meet it
+    if (e.type === "warn" && !this.met) this.toast(`${gamepad() ? "RB" : "L"} 按住防住`, view.toScreen(e.f.x, e.f.y, 2.5), "long");
+    if (e.type === "open") this.met = (this.met ?? 0) + 1;
+    if (e.type === "hit" && e.throw && e.att === p) this.toast(this.zh ? "背摔" : "THROW", view.toScreen(e.o.x, e.o.y, 2.1));
     if (e.type === "target" && e.f === p) this.toast(String(e.name).toUpperCase(), view.toScreen(e.o.x, e.o.y, 2.5));
     if (e.type === "dizzy") this.toast("DIZZY", view.toScreen(e.f.x, e.f.y, 2.3));
     if (e.type === "ex" && e.f === p) this.toast("EX", view.toScreen(e.f.x, e.f.y, 2.3));
@@ -285,15 +290,15 @@ export class Hud {
     }
   }
 
-  toast(text, at) {
+  toast(text, at, how = "") {
     if (!at) return;
     const t = document.createElement("div");
-    t.className = "bw-toast";
+    t.className = `bw-toast ${how}`.trim();
     t.textContent = text;
     t.style.left = `${at.x}px`;
     t.style.top = `${at.y}px`;
     this.root.append(t);
-    setTimeout(() => t.remove(), 900);
+    setTimeout(() => t.remove(), how === "long" ? 1500 : 900);
   }
 
   /** A damage number that pops out of the blow and bounces up: bigger and gold for heavy blows, red when the hero
@@ -352,6 +357,7 @@ export class Hud {
     }
     this.overHeads(sim, view);
     this.lying(sim, view);
+    this.grip(sim, view);
     this.map?.update(sim, view);
     this.comboT -= dt;
     if (this.comboT <= 0) this.q("[data-combo]").classList.remove("on");
@@ -373,6 +379,28 @@ export class Hud {
     const text = `${gamepad() ? "Ⓧ" : "U"} 捡起${{ pole: "扁担", bamboo: "竹篙", bench: "条凳", umbrella: "油纸伞", spear: "红缨枪", blades: "单刀" }[it.kind] ?? ""}`;
     if (this.pick.textContent !== text) this.pick.textContent = text;
     this.pick.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
+  }
+
+  /** A man left open by a blocked rush: the button that throws him, large over his head. Up close to one behind his
+   *  guard: the same throw's other way in, small. */
+  grip(sim, view) {
+    const p = sim.player;
+    const ready = p && sim.state === "fight" && !p.holding && ["idle", "walk", "run", "crouch", "block", "blockstun"].includes(p.state);
+    const on = ready ? throwable(sim, p) : null;
+    const show = on && (on.open || on.o.state === "block" || on.o.guarding) ? on : null;
+    if (!this.grab) {
+      this.grab = document.createElement("div");
+      this.q("[data-overs]").append(this.grab);
+    }
+    const at = show && view.toScreen(show.o.x, show.o.y, show.o.z + show.o.height + 0.3);
+    this.grab.hidden = !at;
+    if (!at) return;
+    const pad = gamepad();
+    const cls = show.open ? "bw-over bw-grip open" : "bw-over bw-grip";
+    if (this.grab.className !== cls) this.grab.className = cls;
+    const text = show.open ? `${pad ? "Ⓧ" : "U"} 背摔` : `${pad ? "RB + Ⓧ" : "L + U"} 背摔`;
+    if (this.grab.textContent !== text) this.grab.textContent = text;
+    this.grab.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -100%)`;
   }
 
   overHeads(sim, view) {
@@ -518,11 +546,11 @@ export class Hud {
           <li><kbd>W A S D</kbd> move — the stick turns with your target: → is toward the foe</li>
           <li><kbd>U</kbd> <kbd>I</kbd> light / heavy punch · <kbd>J</kbd> <kbd>K</kbd> light / heavy kick</li>
           <li><kbd>C</kbd> crouch · <kbd>Space</kbd> jump · <kbd>Shift</kbd> run · tap twice: dash</li>
-          <li><kbd>L</kbd> or hold away from the foe: guard · <kbd>Tab</kbd> next target</li>
+          <li><kbd>L</kbd> or hold away from the foe: guard · <kbd>L</kbd> + <kbd>U</kbd> up close: throw 背摔 · <kbd>Tab</kbd> next target</li>
           <li><kbd>M</kbd> full move list · <kbd>Esc</kbd> pause</li></ul>
         <h3>Xbox controller</h3><ul class="keys">
           <li>left stick / d-pad move · <kbd>X</kbd> <kbd>Y</kbd> light / heavy punch · <kbd>A</kbd> <kbd>B</kbd> light / heavy kick</li>
-          <li><kbd>LB</kbd> jump · <kbd>RB</kbd> guard · <kbd>LT</kbd> crouch · <kbd>RT</kbd> run · <kbd>View</kbd> next target</li>
+          <li><kbd>LB</kbd> jump · <kbd>RB</kbd> guard · <kbd>RB</kbd> + <kbd>X</kbd> up close: throw 背摔 · <kbd>LT</kbd> crouch · <kbd>RT</kbd> run · <kbd>View</kbd> next target</li>
           <li><kbd>Menu</kbd> pause · <kbd>R3</kbd> move list · any button while down: quick rise</li></ul></div>
         <div data-signature>${card(pick)}</div>
       </div>

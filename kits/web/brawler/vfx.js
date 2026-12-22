@@ -318,7 +318,8 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         const tier = e.counter ? (e.tier === "light" ? "medium" : "heavy") : e.tier;
         burst(e.at, e.dir, tier, pal, e.ko ? 1.8 : 1);
         hitfx?.spawn(e.ko ? "crit_finisher" : tier, v3(e.at), onScreen(v3(e.at), e.dir), pal);
-        if (e.throw) puff([e.o.x, e.o.y, 0], 8, 0.8);
+        if (e.throw) puff([e.o.x, e.o.y, 0], e.slam ? 16 : 8, e.slam ? 1.2 : 0.8);
+        if (e.slam) hitfx?.dust(stand(e.o.x, e.o.y, 0.4));
       } else if (e.type === "block") {
         // a block is a flat blue-white flash and a few sparks off the forearms
         const p = v3(e.at);

@@ -5,7 +5,7 @@ import { arenaShape, clampInto, isOutside, reachOfArena, spawnAt } from "./arena
 import { InputLog, doubleTap, octant, ordered, relDigit, wanted } from "./inputs.js";
 import {
   BODY_R, CANCEL_AFTER, DASH, DIZZY, GRAVITY, HURT_R, JUGGLES, JUMP, KNOCKDOWN_LIE, DOWN, LAUNCH, LENIENCY, METER_MAX,
-  STEP, STRIKE_R, tempoAt, travelOf, stepIn, CHASE, FOE_STEP, CORE, STUN_DECAY_AFTER, SUPER_FREEZE, THROW_REACH, TIERS, rng, scaled, toCapsule, toWorld, wrap,
+  STEP, STRIKE_R, tempoAt, travelOf, stepIn, CHASE, FOE_STEP, CORE, STUN_DECAY_AFTER, SUPER_FREEZE, TIERS, FOE_PACE, MOST, rng, scaled, toCapsule, toWorld, wrap,
   PUNISH, MERCY,
 } from "./rules.js";
 import { decide, started } from "./ai.js";
@@ -17,6 +17,7 @@ import { ARMS, PICK, setOf, armedClip, armedMoves, canArm, letsGo, scatter, with
 import { SPLASH, goOver, heightOf, plunge, sink } from "./water.js";
 import { breakablesOf, bumpInto, damage, dropOf, eat, pushOut, struck, underFoot } from "./breakables.js";
 import { SIGN, covers, falls, hazardFor, phaseOf, soak, tick , DRAGON, gored } from "./umbrella.js";
+import { carry, graspOf, isLunge, isOpen, leaveOpen, letGo, OPEN, riseFrom, takeHold, throwable } from "./grapple.js";
 import { COUNTER_STUN, EX, JUMP_IN, PUNISH_STUN, RUSH, THEN_AFTER, canRush, exOf, lateEx, startRush } from "./combo.js";
 
 const RECOVER = 0.35; // share of health back between trials (game.json "recover")
@@ -234,14 +235,14 @@ export class BrawlSim {
   // ---------- moves ----------
 
   throwVictim(f, move) {
-    const reach = (move.reach ?? THROW_REACH) * f.scale;
+    let best = null;
     for (const o of this.foes(f)) {
-      if (!o.onGround || o.stilts || o.invuln > 0 || !(FREE.has(o.state) || o.state === "dash" || (o.state === "attack" && o.mt < 6))) continue;
       const d = Math.hypot(o.x - f.x, o.y - f.y);
       const a = Math.abs(wrap(Math.atan2(o.y - f.y, o.x - f.x) - f.yaw));
-      if (d <= reach + 0.25 && a < 1.2) return o;
+      if (d > graspOf(f, o, move, FREE) || a > 1.2) continue;
+      if (!best || (isOpen(o) && !isOpen(best))) best = o; // a man left open first
     }
-    return null;
+    return best;
   }
 
   canStart(f, move, key) {
@@ -295,6 +296,7 @@ export class BrawlSim {
     f.row = row;
     f.mt = 0;
     f.hitDone = row.hits.map(() => new Set());
+    f.struck = new Set(); // whom this move has touched: it has room for so many (MOST)
     f.connected = false;
     f.blocked = false;
     f.spawned = false;
@@ -319,11 +321,12 @@ export class BrawlSim {
       this.events.push({ type: "ex", f, key, move, frame: this.frame });
     }
     this.events.push({ type: "startup", f, key, move, frame: this.frame });
+    if (move.kind === "throw") takeHold(this, f, this.throwVictim(f, move));
   }
 
   /** Strike-invulnerable now? (getting up, a move's invincible start, a dash with the boon) */
   untouchable(o) {
-    if (o.invuln > 0 || o.state === "getup" || o.state === "ko") return true;
+    if (o.invuln > 0 || o.state === "getup" || o.state === "ko" || o.state === "held" || o.holding) return true;
     if (o.state === "knockdown" && o.st > 6) return true;
     const iv = o.state === "attack" && o.move.invuln;
     return !!iv && o.mt * STEP >= iv[0] && o.mt * STEP <= iv[1];
@@ -396,6 +399,17 @@ export class BrawlSim {
     const want = wanted(f.input, f.list, {
       air: f.state === "jump", crouch: !!c.crouch, meter: f.meter, allowed: (m, k) => this.canStart(f, m, k),
     });
+    // the throw made easy: guard + light punch up close, or just light punch at a man left open by a blocked rush
+    const punch = f.input.pressedAt("LP");
+    if (punch >= 0 && !want?.move.kind.match(/super|throw/)) {
+      const grip = throwable(this, f);
+      if (grip && (grip.open || c.guard) && this.canStart(f, f.moves[grip.key], grip.key)) {
+        for (const fr of f.input.frames) fr.pressed.clear();
+        if (f.stick != null) f.stick = Math.atan2(grip.o.y - f.y, grip.o.x - f.x);
+        f.target = grip.o.id;
+        return { ...intent, move: grip.key, button: "LP" };
+      }
+    }
     // a light punch beside something to swing picks it up
     if (want?.button === "LP" && !f.arm && f.onGround && FREE.has(f.state) && canArm(f)) {
       const it = within(this.arms, f, PICK.reach);
@@ -422,6 +436,8 @@ export class BrawlSim {
 
   update(f, it) {
     f.st++;
+    if (f.open > 0) f.open--;
+    if (f.state === "held") return; // its thrower moves it (grapple.js)
     f.gliding = false;
     f.flash = Math.max(0, f.flash - STEP);
     f.invuln = Math.max(0, f.invuln - 1);
@@ -469,7 +485,7 @@ export class BrawlSim {
         if (it.rise) f.quick = true;
         const down = f.t >= (row?.duration ?? 1.5) * 0.75; // the fall is over: lying
         f.lie = down ? (f.lie ?? 0) + 1 : 0;
-        if (down && (f.lie > (f === this.player ? DOWN.lie : KNOCKDOWN_LIE) || f.quick)) this.setState(f, "getup", "getup");
+        if (down && (f.lie > (f === this.player ? DOWN.lie : KNOCKDOWN_LIE) || f.quick)) (riseFrom(f), this.setState(f, "getup", "getup"));
         break;
       }
       case "getup":
@@ -608,8 +624,9 @@ export class BrawlSim {
     f.mt++;
     const first = row.hits[0].window;
     const last = row.hits.at(-1).window;
-    f.t = Math.min((f.mt === 1 ? 0 : f.t) + STEP * (row.rate ?? 1) * tempoAt(move, f.t, first, last, f.linked), row.duration);
-    if (f.t < first[0] && !f.air) {
+    f.t = Math.min((f.mt === 1 ? 0 : f.t) + STEP * (row.rate ?? 1) * tempoAt(move, f.t, first, last, f.linked) * (f.team === "enemy" && move.kind === "normal" ? FOE_PACE : 1), row.duration);
+    if (f.holding) carry(this, f);
+    if (f.t < first[0] && !f.air && !f.holding) {
       // a little homing in the start-up, keeping the move's own aim
       const { aim } = contactOf(row);
       this.face(f, wrap(toT - (Math.abs(aim) > 0.3 && move.kind !== "throw" ? aim : 0)), 5);
@@ -658,6 +675,7 @@ export class BrawlSim {
     if (f.t >= row.duration - 1e-6 || (f.air && f.onGround)) {
       if (move.then && f.connected && f.moves[move.then]) return this.startMove(f, move.then, f.moves[move.then]);
       f.move = null;
+      if (f.holding) letGo(this, f);
       if (f.air && !f.onGround) {
         // the kick is out; the body still falls the rest of its jump
         f.air = false;
@@ -689,7 +707,7 @@ export class BrawlSim {
       if (f.t < blow.window[0] - 0.002 || f.t > blow.window[1] + STEP * 2) return; // the data rounds to a thousandth
       if (move.projectile) return;
       if (move.kind === "throw") {
-        if (f.hitDone[i].size) return;
+        if (f.hitDone[i].size || f.holding) return;
         const o = this.throwVictim(f, move);
         f.hitDone[i].add(o?.id ?? -1);
         if (o) this.thrown(f, o, move);
@@ -705,8 +723,10 @@ export class BrawlSim {
         along = [1, 0.72, 0.45].map((k) => fist.map((v, n) => v + (p[n] - v) * move.tip * k)).map(([x, y, z]) => [x, y, Math.max(0.05, z)]);
         p = along[0];
       }
-      for (const o of this.foes(f)) {
-        if (f.hitDone[i].has(o.id) || this.untouchable(o)) continue;
+      // the nearest first, and only so many: one kick is for one man
+      const room = move.armed ? MOST.armed : MOST[move.kind] ?? 1;
+      for (const o of this.foes(f).sort((a, b) => Math.hypot(a.x - f.x, a.y - f.y) - Math.hypot(b.x - f.x, b.y - f.y))) {
+        if (f.hitDone[i].has(o.id) || this.untouchable(o) || (f.struck.size >= room && !f.struck.has(o.id))) continue;
         if (o.state === "knockdown" || (o.state === "launched" && o.juggle >= JUGGLES)) continue;
         const on = along.find((q) => this.touches(q, o, move.strike_r ?? STRIKE_R[blow.limb] ?? 0.18));
         if (!on) continue;
@@ -717,10 +737,12 @@ export class BrawlSim {
         }
         if (move.armed) p = on;
         f.hitDone[i].add(o.id);
+        f.struck.add(o.id);
         const guard = this.blocks(o, f, move);
         if (guard) this.block(f, o, move, p, false, guard === "shield");
         else this.hit(f, o, move, p, i);
         if (move.armed) this.wear(f);
+        if (f.state !== "attack") return; // stopped dead by a guard
       }
       for (const b of struck(this.props, p, move.strike_r ?? STRIKE_R[blow.limb] ?? 0.18)) {
         if (f.hitDone[i].has(`prop${b.prop}`)) continue;
@@ -934,7 +956,8 @@ export class BrawlSim {
 
   block(att, o, move, at, shot = false, shield = false) {
     const tier = TIERS[move.tier];
-    const chip = shield ? 0 : Math.round(move.damage * (move.chip ?? 0));
+    // a guard keeps every bit of health, from rushes and fireballs too; only a super wears it down
+    const chip = shield || !["super", "follow"].includes(move.kind) ? 0 : Math.round(move.damage * (move.chip ?? 0));
     const broke = shield && soak(o);
     const armorKeeps = o === this.player && this.mods.armor > 0;
     o.hp = Math.max(armorKeeps ? 1 : 0, o.hp - chip);
@@ -956,7 +979,13 @@ export class BrawlSim {
     o.meter = Math.min(METER_MAX, o.meter + 6);
     this.stats.blocks++;
     if (shield) o.stunFrames = Math.ceil(o.stunFrames / 2); // the umbrella takes it: he hardly gives ground
-    this.events.push({ type: "block", att, o, tier: move.tier, at, dir, chip, shield, broke, frame: this.frame });
+    this.events.push({ type: "block", att, o, tier: move.tier, at, dir, chip, shot, shield, broke, frame: this.frame });
+    if (!shot && isLunge(move) && att.team === "enemy") {
+      o.stunFrames = OPEN.hero;
+      o.px *= 0.4;
+      o.py *= 0.4;
+      leaveOpen(this, att, dir);
+    }
     if (o.hp <= 0) this.ko(att, o, move, at, dir);
   }
 
@@ -965,7 +994,9 @@ export class BrawlSim {
     if (o.stilts && !swept) move = { ...move, on_hit: "stun", tier: move.tier === "light" ? "light" : "medium", damage: move.damage * SWAY }; // up there he only sways
     if (swept) move = { ...move, on_hit: "launch", tier: "heavy" };
     const tier = TIERS[move.tier];
-    const comboing = ["hitstun", "launched", "dizzy"].includes(o.state) || (o.state === "knockdown" && o.st < 4);
+    const wasOpen = isOpen(o);
+    o.open = 0;
+    const comboing = !wasOpen && ["hitstun", "launched", "dizzy"].includes(o.state) || (o.state === "knockdown" && o.st < 4);
     o.comboHits = comboing ? o.comboHits + 1 : 1;
     o.memory.hitAt = this.frame; // the AI stays on its guard a while (ai.js ALERT)
     if (!comboing) o.comboDamage = 0;
@@ -1100,17 +1131,40 @@ export class BrawlSim {
     this.setState(o, "knockdown", "knockdown");
   }
 
-  ko(att, o, move, at, dir) {
+  /** The body thrown over the shoulder meets the ground. */
+  slam(att, o, move) {
+    const tier = TIERS.heavy;
+    const dmg = Math.max(1, Math.round(move.damage * (o === this.player ? 1 - this.mods.armor : 1)));
+    o.hp = Math.max(0, o.hp - dmg);
+    o.comboHits = 1;
+    o.comboDamage = dmg;
+    att.connected = true;
+    att.lastContact = att.mt;
+    att.hitstop = o.hitstop = tier.stop;
+    att.meter = Math.min(METER_MAX, att.meter + 20);
+    o.flash = tier.flash;
+    const dir = Math.atan2(o.y - att.y, o.x - att.x);
+    const at = [o.x, o.y, 0.35];
+    this.stats.throws += att === this.player ? 1 : 0;
+    this.events.push({ type: "hit", att, o, tier: "heavy", damage: dmg, at, dir, counter: false, combo: 1, key: att.moveKey, throw: true, slam: true,
+      limb: "", ko: o.hp <= 0, frame: this.frame });
+    if (o.hp <= 0) this.ko(att, o, move, at, dir, true);
+  }
+
+  /** laid: he is on the ground already (slam), so he does not fly. */
+  ko(att, o, move, at, dir, laid = false) {
     o.state = "ko";
     o.st = 0;
     o.hp = 0;
-    o.vz = 4;
-    o.z = Math.max(o.z, 0.05);
-    o.onGround = false;
-    o.px = Math.cos(dir) * 3 * 9;
-    o.py = Math.sin(dir) * 3 * 9;
-    this.setClip(o, "death");
-    o.t = 0;
+    if (!laid) {
+      o.vz = 4;
+      o.z = Math.max(o.z, 0.05);
+      o.onGround = false;
+      o.px = Math.cos(dir) * 3 * 9;
+      o.py = Math.sin(dir) * 3 * 9;
+      this.setClip(o, "death");
+      o.t = 0;
+    }
     att.hitstop = o.hitstop = TIERS.crit_finisher.stop + 4;
     if (att === this.player) this.stats.ko++;
     this.events.push({ type: "ko", att, o, at, dir, frame: this.frame, last: o.team === "enemy" && this.foes(this.player).length === 0 });
@@ -1175,7 +1229,7 @@ export class BrawlSim {
       for (let j = i + 1; j < fs.length; j++) {
         const a = fs[i];
         const b = fs[j];
-        if (Math.abs(a.z - b.z) > 1.0) continue;
+        if (Math.abs(a.z - b.z) > 1.0 || a.state === "held" || b.state === "held") continue;
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const d = Math.hypot(dx, dy) || 1e-6;

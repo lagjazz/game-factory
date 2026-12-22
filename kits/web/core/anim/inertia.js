@@ -57,6 +57,19 @@ export class Inertia {
     this.pending = true;
   }
 
+  /** The body now faces another way, and bone (its root) turns back by q (THREE.Quaternion, in the bone's parent) to stay
+   * where it was: turn what was on screen too, or the fade would spin the body round. */
+  turn(bone, q) {
+    const i = this.bones.indexOf(bone);
+    const by = q.toArray();
+    for (const pose of [this.shown, this.before]) {
+      if (!pose || i < 0) continue;
+      pose[0][i] = mulQ(by, pose[0][i]);
+      const [x, y, z] = pose[1][i];
+      pose[1][i] = mulQ(mulQ(by, [x, y, z, 0]), invQ(by)).slice(0, 3);
+    }
+  }
+
   apply(dt) {
     const { bones } = this;
     dt = Math.max(dt, 1e-4); // two frames at one timestamp: no speed from a zero step

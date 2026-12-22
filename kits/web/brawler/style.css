@@ -59,6 +59,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; }
 .bw-over.target span { color: var(--gold-hi); }
 .bw-over.target div { border-color: var(--gold); box-shadow: 0 0 8px #e9c27a99; }
 
+.bw-grip { font-size: 15px; font-weight: 700; color: #fff2d8; padding: 3px 9px; background: #1a100bb0; border-radius: 6px; }
+.bw-grip[hidden] { display: none; }
+.bw-grip.open { font-size: 30px; color: var(--gold-hi); border: 2px solid var(--gold); text-shadow: 0 0 14px #ff8a2a, 0 2px 3px #000; }
 /* --- combo --- */
 .bw-combo { position: absolute; right: 48px; top: 34%; text-align: right; opacity: 0; transition: opacity 0.3s; }
 .bw-combo.on { opacity: 1; }
@@ -115,6 +118,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; }
 
 .bw-toast { position: absolute; transform: translate(-50%, -100%); font-size: 20px; font-weight: 700; font-style: italic; letter-spacing: 0.15em;
   color: var(--gold-hi); text-shadow: 0 0 10px #ff8a2a, 0 2px 3px #000; animation: bw-toast 0.9s ease-out forwards; }
+.bw-toast.long { font-size: 26px; animation-duration: 1.5s; animation-timing-function: ease-in; }
 @keyframes bw-toast { from { opacity: 1; margin-top: 0; } to { opacity: 0; margin-top: -40px; } }
 
 .bw-hint { position: absolute; right: 24px; bottom: 18px; font-size: 12px; letter-spacing: 0.05em; color: #f4ead8aa; text-shadow: 0 1px 2px #000; font-family: system-ui, sans-serif; }

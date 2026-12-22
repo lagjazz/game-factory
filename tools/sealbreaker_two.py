@@ -214,7 +214,7 @@ def level() -> dict:
         "encounters": [
             group("撑船的", 12, {"boat_a": 1, "boat_b": 2}, 8),
             group("拦桥", 32, {"boat_a": 1, "carry": 2, "boat_b": 1}, 7, [[34, 0.4], [35.8, -1.4], [36.4, 1.6], [38.4, 0]]),
-            group("鱼行的人", 58, {"boat_a": 1, "carry": 1, "boat_b": 1}, 9, boss="mask"),
+            group("鱼行的人", 58, {"boat_a": 1, "boat_b": 1}, 9, boss="mask"),
             group("高跷会", 98, {"stilt": 2, "boat_b": 1}, 9),
             group("踩街", 124, {"stilt_f": 1, "stilt": 1, "carry": 1, "boat_b": 1}, 9),
             group("船帮", 166, {"pole": 2, "boat_b": 1}, 8, [[171, -1.2], [172.5, 1.3], [174.5, 0]]),

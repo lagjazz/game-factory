@@ -71,7 +71,7 @@ describe("the hero", () => {
     const { sim, p, d } = yard({}, []);
     sim.take(p, { id: 9, kind: "pole", uses: 1 });
     d.x = 1.7;
-    const ev = run(sim, 60, (i) => (i === 0 ? press("LP") : {}));
+    const ev = run(sim, 90, (i) => (i === 0 ? press("LP") : {}));
     expect(ev.some((e) => e.type === "arm_break")).toBe(true);
     expect(p.arm).toBeNull();
     expect(p.moves.jab).toBeDefined();

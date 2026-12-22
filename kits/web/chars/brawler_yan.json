@@ -56,7 +56,17 @@
       "attack": true,
       "timing": "light"
     },
-    "side_kick": {"fbx": "lib:anims/fighting_animset_pro/KB_m_SideKickLeft.fbx", "attack": true, "limb": "lfoot", "timing": {"startup": 12, "active": 5, "hold": 9, "recovery": 18}},
+    "side_kick": {
+      "fbx": "lib:anims/fighting_animset_pro/KB_m_SideKickLeft.fbx",
+      "attack": true,
+      "limb": "lfoot",
+      "timing": {
+        "startup": 12,
+        "active": 5,
+        "hold": 9,
+        "recovery": 18
+      }
+    },
     "low_jab": {
       "elbows": "down",
       "fbx": "lib:anims/fighting_animset_pro/KB_crouch_p_Jab_R.fbx",
@@ -121,13 +131,18 @@
       "limb": "lfoot"
     },
     "throw": {
+      "fbx": "lib:anims/iclone_throw/23_shoulder_throw__aggressor.fbx",
+      "trim": [
+        1.667,
+        4.067
+      ],
+      "turn": 90,
+      "speed": 1.5,
       "hands": "open",
-      "fbx": "lib:anims/kimodo_fight/k_toss.fbx",
-      "attack": true,
-      "limb": "rfist",
-      "windup": 0.6,
-      "recover": 0.6,
-      "speed": 1.2
+      "slam": [
+        1.733,
+        1.85
+      ]
     },
     "mma_kick": {
       "fbx": "lib:anims/ue_rpg_fighter/Frank_RPG_Fighter_Attack05_IP.fbx",
@@ -189,11 +204,60 @@
       "fbx": "lib:anims/mixamo_act/kneel.fbx",
       "loop": true
     },
-    "arm_idle": {"fbx": "lib:anims/ue_oriental_spear/OrientalSpear_Anim_idle.fbx", "loop": true, "armed": [-64, 42]},
-    "arm_walk": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Walk.fbx", "loop": true, "armed": [-85, 0]},
-    "arm_run": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Equip_Run01.fbx", "loop": true, "armed": [-85, 0]},
-    "arm_swing": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack01.fbx", "attack": true, "armed": [-85, 0]},
-    "arm_thrust": {"fbx": "lib:anims/longsword_pro/Longs_Attack_Thrust2.fbx", "attack": true, "armed": [0, 0], "point": true, "timing": {"startup": 14, "active": 5, "hold": 8, "recovery": 20}},
-    "arm_smash": {"fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack05.fbx", "attack": true, "armed": [-85, 0]}
+    "arm_idle": {
+      "fbx": "lib:anims/ue_oriental_spear/OrientalSpear_Anim_idle.fbx",
+      "loop": true,
+      "armed": [
+        -64,
+        42
+      ]
+    },
+    "arm_walk": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Walk.fbx",
+      "loop": true,
+      "armed": [
+        -85,
+        0
+      ]
+    },
+    "arm_run": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Equip_Run01.fbx",
+      "loop": true,
+      "armed": [
+        -85,
+        0
+      ]
+    },
+    "arm_swing": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack01.fbx",
+      "attack": true,
+      "armed": [
+        -85,
+        0
+      ]
+    },
+    "arm_thrust": {
+      "fbx": "lib:anims/longsword_pro/Longs_Attack_Thrust2.fbx",
+      "attack": true,
+      "armed": [
+        0,
+        0
+      ],
+      "point": true,
+      "timing": {
+        "startup": 14,
+        "active": 5,
+        "hold": 8,
+        "recovery": 20
+      }
+    },
+    "arm_smash": {
+      "fbx": "lib:anims/ue_rpg_spear/Frank_RPG_Spear_Attack05.fbx",
+      "attack": true,
+      "armed": [
+        -85,
+        0
+      ]
+    }
   }
 }

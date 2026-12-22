@@ -1,11 +1,11 @@
-// A body knocked flying is a weapon: it bowls over the foes of its own side it runs into, and a wall stops it hard
+// A body knocked flying is a weapon: it jostles the foes of its own side it runs into, and a wall stops it hard
 // (the juice spec's knockback into others and walls). Pure: the sim calls these each step (sim.js propsAndItems).
 
 export const FAST = 4; // m/s: faster than this a knocked body is flying
 const DOWN = new Set(["knockdown", "launched", "ko", "getup"]);
 const WALL_STEP = 0.05; // metres the ground's edge must have pushed a body back to count as a wall
-// what bowling a man over does to him: a medium knockdown, credited to whoever sent the flier
-export const BUMP = { damage: 35, tier: "medium", on_hit: "knockdown", kind: "normal", bump: true };
+// what being run into does to a man: he is jostled, no more. (It floored him once, and one kick felled a whole crowd)
+export const BUMP = { damage: 6, tier: "light", on_hit: "stun", kind: "normal", bump: true };
 // what a wall does to a flier: a heavy jolt, more damage, a longer stop
 export const WALL = { damage: 25, stop: 8, bounce: 0.3 };
 

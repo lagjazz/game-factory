@@ -50,7 +50,7 @@ describe("bodies and props", () => {
 
 describe("in the sim", () => {
   const withCrate = (drop) => ({ ...GAME, arena: { ...GAME.arena, props: [crate(1.0, -4, { hp: 10, drop })] } });
-  const punchAt = (sim, frames = 60) => {
+  const punchAt = (sim, frames = 80) => {
     const out = [];
     for (let i = 0; i < frames; i++) {
       sim.step(i === 0 ? { pressed: ["HP"] } : {});

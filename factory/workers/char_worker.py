@@ -93,6 +93,12 @@ def build_job(spec: dict[str, Any], out: Path) -> dict[str, Any]:
             raise CharSpecError(f"clips.{clip_name}.level: true, on a flying clip, holds its hips at one height (the game jumps)")
         if "lift" in c and not (isinstance(c["lift"], (int, float)) and 0 < c["lift"] <= 1.5 and c.get("flying")):
             raise CharSpecError(f"clips.{clip_name}.lift: metres (0 to 1.5) to raise a flying clip (\"flying\": true)")
+        if "turn" in c and (isinstance(c["turn"], bool) or not isinstance(c["turn"], (int, float))):
+            raise CharSpecError(f"clips.{clip_name}.turn: degrees to turn a clip that was captured facing elsewhere")
+        if "slam" in c:
+            two = c["slam"]
+            if c.get("attack") or not (isinstance(two, list) and len(two) == 2 and all(isinstance(v, (int, float)) for v in two) and 0 < two[0] < two[1]):
+                raise CharSpecError(f"clips.{clip_name}.slam: [from, to] seconds of the cut clip at which the thrown man lands, on a clip that is no attack")
         flurry = isinstance(c.get("blows"), int) and not isinstance(c["blows"], bool) and 2 <= c["blows"] <= 12
         if "blows" in c and not flurry and (c["blows"] != "front" or not isinstance(c.get("limb"), str)):
             raise CharSpecError(f'clips.{clip_name}.blows: "front" (each pass of a circling limb in front), with one "limb"; '

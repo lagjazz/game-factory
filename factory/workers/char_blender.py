@@ -786,6 +786,15 @@ def find_bone(arm, name):
     return next((b.name for b in arm.data.bones if key(b.name) == name.lower()), None)
 
 
+def turned(arm, poses, angle):
+    """Every pose turned about the vertical by angle (radians, counter-clockwise seen from above)."""
+    hips = bone_named(arm, "Hips")
+    rest = (arm.matrix_world.to_3x3().normalized() @ arm.data.bones[hips].matrix_local.to_3x3()).normalized()
+    turn = (rest.inverted() @ Matrix.Rotation(angle, 3, "Z") @ rest).to_quaternion()
+    about = Matrix.Rotation(angle, 3, "Z")
+    return [(about @ o, {**q, hips: turn @ q[hips]}) for o, q in poses]
+
+
 def split_root(poses, keep):
     """Horizontal travel leaves the animation and becomes a track the game applies (or is thrown away when keep is False)."""
     x0, y0 = poses[0][0].x, poses[0][0].y
@@ -803,7 +812,10 @@ def process(arm, meshes):
     for spec in JOB["clips"]:
         speed = spec.get("speed", 1.0)
         flying = spec.get("flying", spec["name"].startswith("jump"))  # airborne clips keep their height
-        poses = ground(arm, meshes, retarget(arm, spec["fbx"]), flying)
+        poses = retarget(arm, spec["fbx"])
+        if spec.get("turn"):  # a clip captured facing elsewhere: turned about the vertical to face the fighter's front
+            poses = turned(arm, poses, math.radians(spec["turn"]))
+        poses = ground(arm, meshes, poses, flying)
         if spec.get("lift"):  # an airborne loop that spins too near the floor
             poses = [(o + Vector((0, 0, spec["lift"])), q) for o, q in poses]
         if spec.get("trim"):
@@ -851,6 +863,10 @@ def process(arm, meshes):
             row = {"duration": round((len(part) - 1) / FPS / rate, 3), "rate": rate, "frames": len(part)}
             if spec.get("loop"):
                 row["loop"] = True
+            if spec.get("slam"):  # half of a captured pair: the other lands on the ground at this time of the cut clip
+                win = [round(v / rate, 3) for v in spec["slam"]]
+                hand = limb_tracks(arm, part)[0]["rfist"]
+                row |= {"pair": True, "window": win, "limb": "rfist", "reach": 0.6, "hits": [{"window": win, "limb": "rfist", "reach": 0.6}], "limbs": {"rfist": hand}}
             if spec.get("attack") and fist:
                 limbs, roots, _ = limb_tracks(arm, part)
                 limbs, roots = named_limbs(spec, limbs, roots)
