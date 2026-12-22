@@ -3,6 +3,7 @@
 // reaches, and fills from the apex out as the wind-up runs; it flashes and goes the moment the blow comes out, or
 // at once if the foe is knocked out of it. A fixed pool of floor quads; textures tele_fan / tele_fan_line (HIT_FX).
 import * as THREE from "three";
+import { stand } from "./ground.js";
 import { TEMPO, travelOf } from "./rules.js";
 
 const POOL = 4;
@@ -66,7 +67,7 @@ export function makeTelegraphs(scene, maps) {
       this.place(s);
     },
     place(s) {
-      s.g.position.set(s.f.startX ?? s.f.x, 0.03, -(s.f.startY ?? s.f.y));
+      s.g.position.copy(stand(s.f.startX ?? s.f.x, s.f.startY ?? s.f.y, 0.03));
       // the fan opens along -z of its quad; turn that to the fighter's heading (sim yaw: atan2(dy, dx))
       s.g.rotation.set(0, (s.warn ? s.dir : s.f.heading ?? s.f.yaw) - Math.PI / 2, 0);
       s.line.scale.setScalar(s.reach);

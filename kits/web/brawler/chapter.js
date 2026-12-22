@@ -78,6 +78,7 @@ export function chapterFlow(sim) {
     return;
   }
   if (sim.fighters.some((f) => f.team === "enemy" && f.state !== "ko")) return;
+  if (sim.fighters.some((f) => f.sunk && !f.drowned)) return; // the last of them is still going under (water.js)
   if (++sim.clearT < CLEAR_WAIT) return;
   sim.clearT = 0;
   sim.stats.cleared++;

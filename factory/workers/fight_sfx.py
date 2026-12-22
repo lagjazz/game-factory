@@ -291,7 +291,26 @@ def smashes(lib: Path) -> dict[str, list[Path]]:
     return made
 
 
+# a body going into the canal: the Sonniss take of something heavy going under, bubbles after it
+SPLASH = ("WATRImpt_Impact Water Deep Submerge Bubble Drown", (1.12, 0.96), 1.6)  # recording, speeds, seconds kept
+
+
+def splashes(lib: Path) -> dict[str, list[Path]]:
+    """water_splash_NN.wav in lib: one recording at two speeds, peak -1 dBFS, faded out."""
+    words, rates, keep = SPLASH
+    x = read(one(words))
+    made: list[Path] = []
+    for k, rate in enumerate(rates):
+        y = np.interp(np.arange(0, len(x) - 1, rate), np.arange(len(x)), x)[: int(keep * SR)]
+        fade = int(0.35 * SR)
+        y[-fade:] *= np.linspace(1, 0, fade)
+        path = lib / f"water_splash_{k + 1:02d}.wav"
+        sf.write(path, (y * (10 ** (-1 / 20) / max(1e-9, np.abs(y).max()))).astype(np.float32), SR, subtype="PCM_16")
+        made.append(path)
+    return {"water_splash": made}
+
+
 if __name__ == "__main__":
     lib = Path(sys.argv[1]) if len(sys.argv) > 1 else PATHS.sound_library
-    for name, paths in {**build(lib), **{f"hit_{t}": p for t, p in hits(lib).items()}, **{f"whiff_{t}": p for t, p in whiffs(lib).items()}, **cuts(lib), **wood_takes(lib), **smashes(lib)}.items():
+    for name, paths in {**build(lib), **{f"hit_{t}": p for t, p in hits(lib).items()}, **{f"whiff_{t}": p for t, p in whiffs(lib).items()}, **cuts(lib), **wood_takes(lib), **smashes(lib), **splashes(lib)}.items():
         print(name, len(paths))

@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { lampPool } from "./lamps.js";
+import { dryRects } from "./water.js";
 
 const POOL = 5; // real lights a chapter keeps, handed to the lamps nearest the hero (lamps.js)
 
@@ -40,7 +41,7 @@ function wetFloor(arena, stoneMaterial, renderer) {
   const [w, d] = arena.yard;
   const mat = stoneMaterial(arena.floor, renderer, arena.floor.size_m);
   mat.envMapIntensity = 1.6;
-  if (arena.wet === "puddles") washed(mat); // a street just hosed down, drying in the sun
+  if (arena.wet === "puddles" || arena.wet === "flagstones") washed(mat, arena.wet === "flagstones"); // hosed down, or the night's dew, drying in the sun
   else if (arena.wet === false) mat.envMapIntensity = 0.6; // dry ground by day: no puddles
   else mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vYard;")
@@ -65,8 +66,16 @@ function wetFloor(arena, stoneMaterial, renderer) {
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         normal = normalize(mix(normal, nonPerturbedNormal, puddle() * 0.7));`);
   };
-  const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
-  geo.attributes.uv.array.forEach((v, i, a) => (a[i] = v * (i % 2 === 0 ? w : d)));
+  const slabs = dryRects([-w / 2, -d / 2, w / 2, d / 2], (arena.water ?? []).map(({ rect: [x0, y0, x1, y1] }) => {
+    const [cx, cy] = arena.center ?? [0, 0];
+    return { rect: [x0 - cx, y0 - cy, x1 - cx, y1 - cy] };
+  })).map(([x0, y0, x1, y1]) => {
+    const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, -(y0 + y1) / 2);
+    const p = g.attributes.position; // one metre of ground, one of texture, whatever piece it is in
+    for (let i = 0; i < p.count; i++) g.attributes.uv.setXY(i, p.getX(i) + w / 2, d / 2 - p.getZ(i));
+    return g;
+  });
+  const geo = slabs.length === 1 ? slabs[0] : mergeGeometries(slabs);
   geo.setAttribute("uv1", geo.attributes.uv);
   const floor = new THREE.Mesh(geo, mat);
   floor.receiveShadow = true;
@@ -74,9 +83,46 @@ function wetFloor(arena, stoneMaterial, renderer) {
   return floor;
 }
 
+const TOWN = `vec3 paving() {
+        // big slabs, each its own shade, and dark joints between
+        vec2 g = vec2(vSt.x / 1.8 + step(1.0, mod(floor(vSt.y / 1.2), 2.0)) * 0.5, vSt.y / 1.2);
+        vec2 f = fract(g);
+        float joint = smoothstep(0.0, 0.022, f.x) * smoothstep(1.0, 0.978, f.x) * smoothstep(0.0, 0.03, f.y) * smoothstep(1.0, 0.97, f.y);
+        float one = sh1(floor(g));
+        vec3 c = mix(vec3(1.08, 0.93, 0.72), vec3(1.48, 1.31, 1.06), one);
+        c = mix(c, vec3(0.92, 0.62, 0.45), step(0.90, one) * 0.6);
+        c *= mix(0.45, 1.0, joint);
+        c *= 0.80 + 0.32 * sn(vSt * 0.35 + 3.0);
+        c *= 1.0 - 0.30 * smoothstep(0.55, 0.9, sn(vSt * 1.7 + 21.0));
+        c *= 1.0 + 0.10 * smoothstep(3.5, 0.0, abs(vSt.y + 0.6));
+        // a worn yellow line along the gutter, drain covers every 13 m
+        float line = smoothstep(0.075, 0.05, abs(vSt.y - 3.35)) * step(0.32, sn(vSt * vec2(3.0, 9.0)));
+        c = mix(c, vec3(1.5, 1.05, 0.30), line * 0.75);
+        vec2 d = vec2(mod(vSt.x + 6.0, 13.0) - 6.5, vSt.y - 2.7);
+        float lid = step(abs(d.x), 0.42) * step(abs(d.y), 0.24);
+        c = mix(c, vec3(0.16) + 0.25 * step(0.5, fract(d.x * 9.0)), lid);
+        return c;
+      }`;
+// old granite slabs laid along the lane, no two the same length: worn pale in the middle, moss in the joints
+const FLAGSTONES = `vec3 paving() {
+        float row = floor(vSt.y / 0.78);
+        float len = 1.15 + 0.75 * sh1(vec2(row, 3.0));
+        vec2 g = vec2(vSt.x / len + sh1(vec2(row, 7.0)) * 5.0, vSt.y / 0.78);
+        vec2 f = fract(g); vec2 px = vec2(f.x * len, f.y * 0.78);
+        float edge = min(min(px.x, len - px.x), min(px.y, 0.78 - px.y)) + 0.012 * (sn(vSt * 9.0) - 0.5);
+        float joint = smoothstep(0.006, 0.034, edge);
+        float one = sh1(floor(g) + 11.0);
+        vec3 c = mix(vec3(1.20, 1.15, 1.04), vec3(1.80, 1.70, 1.50), one);
+        c *= 0.78 + 0.34 * sn(vSt * 0.4 + 3.0);
+        c *= 0.90 + 0.18 * sn(vSt * 6.0);
+        c *= 1.0 + 0.14 * smoothstep(2.6, 0.0, abs(vSt.y + 0.3));
+        vec3 moss = mix(vec3(0.30, 0.28, 0.20), vec3(0.34, 0.42, 0.16), sn(vSt * 0.9 + 40.0));
+        return mix(moss, c, joint);
+      }`;
+
 /** Dry paving with a few puddles that mirror the sky, damp round their edges; patched, stained, worn paler down the
  * middle where feet go, with a painted gutter line and iron drain covers. All worked out from the place in the world. */
-function washed(mat) {
+function washed(mat, stones = false) {
   mat.envMapIntensity = 1.0;
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vSt;")
@@ -97,26 +143,7 @@ function washed(mat) {
         float n = sn(q * vec2(0.23, 0.55)) * 0.62 + sn(q * vec2(0.7, 1.3) + 9.0) * 0.28 + sn(q * 3.1) * 0.10;
         return smoothstep(0.52, 0.69, n);
       }
-      vec3 paving() {
-        // big slabs, each its own shade, and dark joints between
-        vec2 g = vec2(vSt.x / 1.8 + step(1.0, mod(floor(vSt.y / 1.2), 2.0)) * 0.5, vSt.y / 1.2);
-        vec2 f = fract(g);
-        float joint = smoothstep(0.0, 0.022, f.x) * smoothstep(1.0, 0.978, f.x) * smoothstep(0.0, 0.03, f.y) * smoothstep(1.0, 0.97, f.y);
-        float one = sh1(floor(g));
-        vec3 c = mix(vec3(1.08, 0.93, 0.72), vec3(1.48, 1.31, 1.06), one);
-        c = mix(c, vec3(0.92, 0.62, 0.45), step(0.90, one) * 0.6);
-        c *= mix(0.45, 1.0, joint);
-        c *= 0.80 + 0.32 * sn(vSt * 0.35 + 3.0);
-        c *= 1.0 - 0.30 * smoothstep(0.55, 0.9, sn(vSt * 1.7 + 21.0));
-        c *= 1.0 + 0.10 * smoothstep(3.5, 0.0, abs(vSt.y + 0.6));
-        // a worn yellow line along the gutter, drain covers every 13 m
-        float line = smoothstep(0.075, 0.05, abs(vSt.y - 3.35)) * step(0.32, sn(vSt * vec2(3.0, 9.0)));
-        c = mix(c, vec3(1.5, 1.05, 0.30), line * 0.75);
-        vec2 d = vec2(mod(vSt.x + 6.0, 13.0) - 6.5, vSt.y - 2.7);
-        float lid = step(abs(d.x), 0.42) * step(abs(d.y), 0.24);
-        c = mix(c, vec3(0.16) + 0.25 * step(0.5, fract(d.x * 9.0)), lid);
-        return c;
-      }`)
+${stones ? FLAGSTONES : TOWN}`)
       .replace("#include <map_fragment>", `#include <map_fragment>
         diffuseColor.rgb *= paving() * mix(1.0, 0.6, damp()) * mix(1.0, 0.35, pool());`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>

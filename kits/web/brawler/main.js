@@ -129,6 +129,10 @@ export async function run(game, gf, loading = { say() {}, done() {} }) {
       say("fall", 0.7, e.at, 0.05);
       if (!bot && (e.f === p || e.f.sentBy === p)) rumble(0.6, 140);
     }
+    if (e.type === "splash") {
+      say("splash", 1, e.at, 0.05, 0.9 + Math.random() * 0.1);
+      if (!bot && (e.f === p || e.f.sentBy === p)) rumble(0.8, 220);
+    }
     if (e.type === "prop_hit") say("knock", 0.7, e.at, 0.05);
     if (e.type === "eat") say("click", 0.6, null, 0.2, 0.7);
     if (e.type === "warn") say("warn", 0.9, [e.f.x, e.f.y, 1.6], 0.2); // a foe about to rush shouts first

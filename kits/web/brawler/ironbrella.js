@@ -3,9 +3,10 @@
 // as the sign comes, the sign falling the last moments, splinters and a shake when it lands, the sign lying there.
 // All built from a few shapes: the pack has no umbrella and no hanging sign with a strong enough read from above.
 import * as THREE from "three";
+import { stand } from "./ground.js";
 import { up } from "./umbrella.js";
 
-const v3 = (x, y, z) => new THREE.Vector3(x, z, -y);
+const v3 = stand;
 const IRON = new THREE.MeshStandardMaterial({ color: 0x2b2e31, metalness: 0.85, roughness: 0.38 });
 const RIB = new THREE.MeshStandardMaterial({ color: 0x8c6f3e, metalness: 0.9, roughness: 0.3 });
 const DROP = 0.4; // seconds a sign takes to fall the last stretch

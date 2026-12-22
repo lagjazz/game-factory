@@ -13,8 +13,9 @@ export function fightsOf(game) {
   return game.level ? game.level.encounters : game.waves;
 }
 
-/** The paved ground under a chapter: {yard: [w, d], center: [x, y]} covering every walk piece, `margin` metres out. */
-export function groundOf(level, margin = 6) {
+/** The paved ground under a chapter: {yard: [w, d], center: [x, y]} covering every walk piece, `margin` metres out
+ *  (level.margin; wide enough to pave the far bank of a canal). */
+export function groundOf(level, margin = level.margin ?? 6) {
   const xs = [];
   const ys = [];
   for (const p of walkOf(level).pieces) {

@@ -1,11 +1,12 @@
 // What a broken prop leaves on screen (breakables.js): splinters that fly, bounce and settle, then sink away; and the
 // buns it held, steaming on the ground until the hero eats one. One instanced mesh each: a smashed stall is one draw.
 import * as THREE from "three";
+import { lift, stand, under } from "./ground.js";
 
 const PIECES = 160; // splinters alive at once; the oldest give way
 const LIFE = 2.6; // seconds a splinter lies before it is gone
 const GRAVITY = 14;
-const v3 = (x, y, z) => new THREE.Vector3(x, z, -y);
+const v3 = stand;
 
 /** Splinters: burst(at, dir, color, n) throws n of them out of at, mostly along dir (radians on the ground). */
 export function makeDebris(scene) {
@@ -49,14 +50,15 @@ export function makeDebris(scene) {
       for (let k = bits.length - 1; k >= 0; k--) {
         const b = bits[k];
         b.t += dt;
-        const resting = b.p.y <= b.size.y / 2 + 0.001 && Math.abs(b.v.y) < 0.5;
+        const floor = under(b.p) + b.size.y / 2;
+        const resting = b.p.y <= floor + 0.001 && Math.abs(b.v.y) < 0.5;
         if (!resting) {
           b.v.y -= GRAVITY * dt;
           b.p.addScaledVector(b.v, dt);
           b.rot.addScaledVector(b.spin, dt);
-          if (b.p.y < b.size.y / 2) {
+          if (b.p.y < floor) {
             // the street: a dull bounce, most of the run lost
-            b.p.y = b.size.y / 2;
+            b.p.y = floor;
             b.v.set(b.v.x * 0.45, -b.v.y * 0.3, b.v.z * 0.45);
             b.spin.multiplyScalar(0.5);
           }
@@ -96,7 +98,7 @@ export function makeBuns(scene) {
       mesh.count = Math.min(MAX, items.length);
       for (let i = 0; i < mesh.count; i++) {
         const it = items[i];
-        m.makeTranslation(it.x, 0.12 + Math.sin(time * 3 + i) * 0.03, -it.y);
+        m.makeTranslation(it.x, 0.12 + lift(it.x, it.y) + Math.sin(time * 3 + i) * 0.03, -it.y);
         mesh.setMatrixAt(i, m);
       }
       mesh.instanceMatrix.needsUpdate = true;

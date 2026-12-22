@@ -2,6 +2,7 @@
 // body, ribbons behind the striking fist or foot, the fireballs, dust, and the aura of a super. Pooled, additive, short.
 // Everything spawns on the contact frame (docs/VFX_AND_COMBAT_JUICE_SPEC.md: contact = hitstop = flash = VFX).
 import * as THREE from "three";
+import { stand, under } from "./ground.js";
 import { chargeOf, makeKiBalls } from "./kiball.js";
 import { makeTelegraphs } from "./telegraph.js";
 import { RUSH_WARN, isRush } from "./ai.js";
@@ -11,7 +12,7 @@ const MAX_SPARKS = 900;
 const MAX_PUFFS = 160;
 const MAX_RINGS = 24;
 const RIBBON = 26; // points in a limb's ribbon
-const v3 = (p) => new THREE.Vector3(p[0], p[2], -p[1]); // sim (x, y, z up) -> three
+const v3 = (p) => stand(p[0], p[1], p[2]); // sim (x, y, z up) -> three, on the bridge if there is one
 
 /** Colours by who strikes: the hero's tide, the Foundry's molten iron, the Scythe's embers, the thugs' plain sparks, Yan's jade wind. */
 /** The spark palette of a ball's look: the red ki throws molten sparks. */
@@ -290,7 +291,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
       glow.emit(p, new THREE.Vector3(), 0.07, big * 1.6, big * 2.4, [pal.core[0] * 0.35, pal.core[1] * 0.35, pal.core[2] * 0.35, 1]);
       if (tier !== "light") rings.spawn(p, big * 0.15, big * (tier === "crit_finisher" ? 1.9 : 1.1), tier === "crit_finisher" ? 0.34 : 0.22, pal.hot, false, camera, 0.07);
     }
-    if (tier === "heavy" || tier === "crit_finisher") rings.spawn(new THREE.Vector3(p.x, 0.04, p.z), 0.3, big * 2.4, 0.45, pal.hot.map((c) => c * 0.35), true, null, 0.05);
+    if (tier === "heavy" || tier === "crit_finisher") rings.spawn(new THREE.Vector3(p.x, 0.04 + under(p), p.z), 0.3, big * 2.4, 0.45, pal.hot.map((c) => c * 0.35), true, null, 0.05);
     // the light sits outside the body, toward the camera, so it lights the fighters and not their insides
     const toCam = camera.position.clone().sub(p).normalize();
     light.position.copy(p).addScaledVector(toCam, 0.9);
@@ -334,7 +335,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         for (let i = 0; i < 8; i++) sparks.emit(p, new THREE.Vector3((Math.random() - 0.5) * 6, Math.random() * 4, (Math.random() - 0.5) * 6), 0.18, 0.012, 7, [1.6, 2.2, 3.0], [0.2, 0.4, 1.0]);
       } else if (e.type === "land") {
         puff([e.f.x, e.f.y, 0], e.heavy ? 12 : 4, e.heavy ? 1.0 : 0.5);
-        if (e.heavy) hitfx?.dust(new THREE.Vector3(e.f.x, 0.4, -e.f.y));
+        if (e.heavy) hitfx?.dust(stand(e.f.x, e.f.y, 0.4));
       } else if (e.type === "ko") {
         burst(e.at, e.dir, "crit_finisher", tint(e.att), 1.5);
         if (!hitfx) rings.spawn(v3(e.at), 0.3, 2.8, 0.5, [2.0, 1.8, 1.5], false, camera, 0.05);
@@ -345,12 +346,12 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
       } else if (e.type === "fizzle") {
         kiballs?.burst(e.p, e.p.life > 0);
         const pal = PALETTE[shotPalette(e.p.look)];
-        glow.emit(new THREE.Vector3(e.p.x, e.p.z, -e.p.y), new THREE.Vector3(), 0.25, 0.3, 1.2, [...pal.hot, 1]);
+        glow.emit(stand(e.p.x, e.p.y, e.p.z), new THREE.Vector3(), 0.25, 0.3, 1.2, [...pal.hot, 1]);
       } else if (e.type === "super") {
         // the flash of a super: a tall column of the fighter's colour and a ring on the floor
         const pal = tint(e.f);
-        const p = new THREE.Vector3(e.f.x, 1.0, -e.f.y);
-        rings.spawn(new THREE.Vector3(e.f.x, 0.05, -e.f.y), 0.4, 3.6, 0.6, pal.hot, true, null, 0.06);
+        const p = stand(e.f.x, e.f.y, 1.0);
+        rings.spawn(stand(e.f.x, e.f.y, 0.05), 0.4, 3.6, 0.6, pal.hot, true, null, 0.06);
         if (kiballs) kiballs.burst({ x: e.f.x, y: e.f.y, z: 1.0, size: 0.45, look: e.f.def.palette === "ember" || e.f.def.palette === "molten" ? "ember" : "tide" });
         else {
           glow.emit(p, new THREE.Vector3(), 0.55, 0.6, 2.6, [...pal.core, 1]);
@@ -358,28 +359,28 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         }
         for (let i = 0; i < 60; i++) {
           const a = (i / 60) * Math.PI * 2;
-          sparks.emit(new THREE.Vector3(e.f.x + Math.cos(a) * 0.5, 0.2 + Math.random() * 1.6, -e.f.y - Math.sin(a) * 0.5),
+          sparks.emit(stand(e.f.x + Math.cos(a) * 0.5, e.f.y + Math.sin(a) * 0.5, 0.2 + Math.random() * 1.6),
             new THREE.Vector3(Math.cos(a) * 1.5, 3 + Math.random() * 4, -Math.sin(a) * 1.5), 0.6, 0.018, 2, pal.hot, pal.cool);
         }
       } else if (e.type === "ex") {
         // an EX: a quick gold flare round the body and sparks rising, a lesser super flash
-        const p = new THREE.Vector3(e.f.x, 1.0, -e.f.y);
+        const p = stand(e.f.x, e.f.y, 1.0);
         glow.emit(p, new THREE.Vector3(), 0.3, 0.4, 1.6, [2.4, 1.9, 0.6, 1]);
-        rings.spawn(new THREE.Vector3(e.f.x, 0.05, -e.f.y), 0.3, 1.9, 0.35, [2.4, 1.9, 0.6], true, null, 0.06);
+        rings.spawn(stand(e.f.x, e.f.y, 0.05), 0.3, 1.9, 0.35, [2.4, 1.9, 0.6], true, null, 0.06);
         for (let i = 0; i < 28; i++) {
           const a = (i / 28) * Math.PI * 2;
-          sparks.emit(new THREE.Vector3(e.f.x + Math.cos(a) * 0.4, 0.2 + Math.random() * 1.4, -e.f.y - Math.sin(a) * 0.4),
+          sparks.emit(stand(e.f.x + Math.cos(a) * 0.4, e.f.y + Math.sin(a) * 0.4, 0.2 + Math.random() * 1.4),
             new THREE.Vector3(Math.cos(a) * 1.2, 2.5 + Math.random() * 3, -Math.sin(a) * 1.2), 0.45, 0.016, 3, [2.6, 2.1, 0.8], [1.2, 0.5, 0.1]);
         }
       } else if (e.type === "rush") {
         // the rush: a green burst at the heels and a ring, the colour SF6 players read as Drive
         puff([e.f.x, e.f.y, 0], 6, 0.6, [0.35, 0.9, 0.5, 0.6]);
-        rings.spawn(new THREE.Vector3(e.f.x, 0.05, -e.f.y), 0.25, 1.5, 0.3, [0.6, 2.2, 1.0], true, null, 0.08);
-        glow.emit(new THREE.Vector3(e.f.x, 1.0, -e.f.y), new THREE.Vector3(), 0.22, 0.35, 1.2, [0.6, 2.0, 1.0, 1]);
+        rings.spawn(stand(e.f.x, e.f.y, 0.05), 0.25, 1.5, 0.3, [0.6, 2.2, 1.0], true, null, 0.08);
+        glow.emit(stand(e.f.x, e.f.y, 1.0), new THREE.Vector3(), 0.22, 0.35, 1.2, [0.6, 2.0, 1.0, 1]);
       } else if (e.type === "wall") {
         // a body slammed into a wall: dust off the wall, a white jolt where it hit
         puff([e.f.x, e.f.y, 0.6], 10, 0.9);
-        hitfx?.dust(new THREE.Vector3(e.f.x, 0.8, -e.f.y));
+        hitfx?.dust(stand(e.f.x, e.f.y, 0.8));
         burst(e.at, e.dir, "heavy", PALETTE.plain, 1.1);
       } else if (e.type === "blast") {
         const p = v3(e.at);
@@ -389,11 +390,11 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
           glow.emit(p, v, 0.3 + Math.random() * 0.35, 0.5, 1.5, i % 3 ? [3, 1.1, 0.2, 1] : [3.4, 2.6, 1.2, 1]);
           dust.emit(p, v.clone().multiplyScalar(0.7), 1.4 + Math.random(), 0.7, 2.6, [0.16, 0.14, 0.13, 0.6]);
         }
-        rings.spawn(new THREE.Vector3(p.x, 0.05, p.z), 0.4, e.r * 1.5, 0.45, [3, 1.8, 0.8], true, null, 0.12);
+        rings.spawn(new THREE.Vector3(p.x, 0.05 + under(p), p.z), 0.4, e.r * 1.5, 0.45, [3, 1.8, 0.8], true, null, 0.12);
         burst(e.at, 0, "crit_finisher", PALETTE.molten, 2.2);
       } else if (e.type === "smash") puff([e.b.x, e.b.y, 0.2], 8, 0.7);
       else if (e.type === "dash") puff([e.f.x, e.f.y, 0], 3, 0.45);
-      else if (e.type === "dizzy") rings.spawn(new THREE.Vector3(e.f.x, 2.0, -e.f.y), 0.2, 0.6, 0.6, [2.2, 2.0, 0.6], true, null, 0.12);
+      else if (e.type === "dizzy") rings.spawn(stand(e.f.x, e.f.y, 2.0), 0.2, 0.6, 0.6, [2.2, 2.0, 0.6], true, null, 0.12);
       void sim;
     },
 
@@ -413,11 +414,11 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
         if (f.meter >= 100 && Math.random() < dt * 8 * Math.floor(f.meter / 100)) {
           const pal = tint(f);
           const a = Math.random() * Math.PI * 2;
-          sparks.emit(new THREE.Vector3(f.x + Math.cos(a) * 0.35, f.z + 0.1, -f.y - Math.sin(a) * 0.35), new THREE.Vector3(0, 1.5 + Math.random() * 1.5, 0), 0.6, 0.014, 1.5, pal.hot, pal.cool);
+          sparks.emit(stand(f.x + Math.cos(a) * 0.35, f.y + Math.sin(a) * 0.35, f.z + 0.1), new THREE.Vector3(0, 1.5 + Math.random() * 1.5, 0), 0.6, 0.014, 1.5, pal.hot, pal.cool);
         }
         if (f.state === "dizzy" && Math.random() < dt * 14) {
           const a = time * 5 + Math.random();
-          glow.emit(new THREE.Vector3(f.x + Math.cos(a) * 0.35, f.z + 1.95, -f.y - Math.sin(a) * 0.35), new THREE.Vector3(), 0.35, 0.05, 0.09, [2.5, 2.2, 0.6, 1]);
+          glow.emit(stand(f.x + Math.cos(a) * 0.35, f.y + Math.sin(a) * 0.35, f.z + 1.95), new THREE.Vector3(), 0.35, 0.05, 0.09, [2.5, 2.2, 0.6, 1]);
         }
       }
     },
@@ -507,7 +508,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
           orbs.set(p.id, (o = { g, mat, shell, light }));
         }
         const yaw = Math.atan2(p.vy, p.vx);
-        o.g.position.set(p.x, p.z, -p.y);
+        o.g.position.copy(stand(p.x, p.y, p.z));
         o.g.rotation.set(0, yaw, 0);
         o.light?.position.copy(o.g.position);
         if (ember) o.shell.scale.set(p.size * 3.2, p.size * 0.8, p.size * 0.8);
@@ -538,7 +539,7 @@ export function makeVfx(scene, camera, reduced = false, hitfx = null) {
       for (const p of sim.projectiles) {
         const pal = PALETTE[shotPalette(p.look)];
         const yaw = Math.atan2(p.vy, p.vx);
-        const at = new THREE.Vector3(p.x, p.z, -p.y);
+        const at = stand(p.x, p.y, p.z);
         const back = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw));
         for (let i = 0; i < (reduced ? 1 : 2); i++) {
           const jitter = new THREE.Vector3((Math.random() - 0.5) * p.size, (Math.random() - 0.5) * p.size, (Math.random() - 0.5) * p.size);

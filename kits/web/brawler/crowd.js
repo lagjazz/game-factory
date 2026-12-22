@@ -1,9 +1,13 @@
 // The street's people drawn (crowdplan.js says what they do): low models on one skeleton per kind, motions shared.
 // Only the nearest MOST to the camera's focus are shown and animated.
 import * as THREE from "three";
+import { lift } from "./ground.js";
+
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { gltf } from "../three/environment.js";
 import { makePeople, setOf, stepPeople } from "./crowdplan.js";
+
+const FAR_SIDE = 9.5; // metres across: people beyond a canal cast no shadow of their own
 
 const DIR = "./assets/crowd/";
 const MOST = 18;
@@ -91,9 +95,9 @@ export async function makeCrowd(scene, rows, { mobile = false } = {}) {
         const b = bodies[q.i];
         b.group.visible = on.has(q.i);
         if (!b.group.visible) continue;
-        b.group.position.set(q.x, 0, -q.y);
+        b.group.position.set(q.x, lift(q.x, q.y), -q.y);
         b.group.rotation.y = q.yaw; // the models look along +x at rest
-        for (const m of b.skins) m.castShadow = Math.abs(q.x - focus.x) < SHADED;
+        for (const m of b.skins) m.castShadow = Math.abs(q.x - focus.x) < SHADED && Math.abs(q.y + focus.z) < FAR_SIDE;
         play(q, b);
         b.late += dt;
         if (Math.abs(q.x - focus.x) > 11 && (tick + q.i) % 2) continue; // the far ones move at half the rate

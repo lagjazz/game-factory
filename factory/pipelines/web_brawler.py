@@ -13,8 +13,11 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from factory.asset_lib import AssetLibError, resolve as resolve_ref
+from factory.asset_lib import AssetLibError
+from factory.asset_lib import resolve as resolve_ref
 from factory.config import PATHS
+from factory.pipelines.brawler_walk import route_break
+from factory.pipelines.brawler_water import water_problems
 from factory.workers.blender_worker import _run_blender_script
 from factory.workers.char_worker import _web_glb
 from factory.workers.polyhaven_worker import download_texture_set
@@ -54,6 +57,7 @@ SOUNDS: dict[str, str] = {  # stock sounds from the library (sfx names), by what
     "crowd_cheer": "crowd_cheer",  # the street's people at a great blow (crowd.js)
     "wings": "pigeon_wings",  # a flock going up (alive.js)
     "cracker": "firecracker",
+    "splash": "water_splash",  # a body going into the canal (fight_sfx.splashes)
     "smash": "prop_smash",  # a crate bursting (fight_sfx.smashes): a dark wooden thud, then its pieces
     "knock": "prop_knock",  # a blow that only shakes it
 }
@@ -356,8 +360,8 @@ def _check_street(arena: dict[str, Any], chapter: bool = False) -> None:
     blocks = arena.get("blocks", [])
     if not isinstance(blocks, list) or any(not isinstance(b, list) or len(b) != 5 or not all(map(_num, b)) or b[4] <= 0 for b in blocks):
         raise BrawlerSpecError("arena.blocks: each is [x0, y0, x1, y1, height] of solid building behind the fronts")
-    if not isinstance(arena.get("wet", True), bool) and arena["wet"] != "puddles":
-        raise BrawlerSpecError("arena.wet is true (a rainy night's mirror), \"puddles\" (washed paving drying in the sun) or false (dry)")
+    if not isinstance(arena.get("wet", True), bool) and arena["wet"] not in ("puddles", "flagstones"):
+        raise BrawlerSpecError("arena.wet is true (a rainy night's mirror), \"puddles\" (washed paving drying in the sun), \"flagstones\" (old granite slabs, dew on them) or false (dry)")
     _check_living(arena)
     rain = arena.get("rain", 0)
     if not _num(rain) or not 0 <= rain <= 1:
@@ -449,9 +453,9 @@ def _check_arena(arena: Any, chapter: bool = False) -> None:
     if not isinstance(arena.get("floor"), str):
         raise BrawlerSpecError("arena.floor must be a Poly Haven texture id, e.g. medieval_blocks_05")
     cam = arena.get("camera", {})
-    limits = {"distance": (7, 18), "pitch": (15, 70), "lift": (0.5, 3)}
+    limits = {"distance": (7, 18), "pitch": (14, 70), "lift": (0.5, 3)}
     if not isinstance(cam, dict) or any(k not in limits or not _num(v) or not limits[k][0] <= v <= limits[k][1] for k, v in cam.items()):
-        raise BrawlerSpecError("arena.camera may set distance (7-18 m), pitch (15-70 degrees; low for a side-on street) and "
+        raise BrawlerSpecError("arena.camera may set distance (7-18 m), pitch (14-70 degrees; low for a side-on street) and "
                                "lift (0.5-3 m: the height it looks at)")
     for i, p in enumerate(arena.get("props", [])):
         if "model" not in p or len(p.get("at", [])) != 3:
@@ -555,6 +559,8 @@ def _check_level(game: dict[str, Any]) -> None:
     if not _xy(level.get("start", route[0])):
         raise BrawlerSpecError("level.start is [x, y] where the hero begins")
     _check_walk(level)
+    if gap := route_break(level):
+        raise BrawlerSpecError(f"level.walk: nobody can pass the route at {gap}; let the pieces of ground there overlap by a metre or more")
     encs = level.get("encounters")
     if not isinstance(encs, list) or not encs:
         raise BrawlerSpecError("level.encounters must list at least one fight")
@@ -565,6 +571,8 @@ def _check_level(game: dict[str, Any]) -> None:
         raise BrawlerSpecError("level.recover (share of health back after a fight) must be 0 to 1")
     if "scenes" in level:
         _check_scenes(game, level["scenes"], len(encs))
+    for wrong in water_problems(level, game["arena"])[:1]:
+        raise BrawlerSpecError(wrong)
 
 
 SHIELD_KEYS = {"arc": (30, 270), "breaks": (1, 20), "rest": (10, 600)}  # kits/web/brawler/umbrella.js
@@ -821,7 +829,7 @@ def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]
             _web_glb(src, dst)
             stamp.write_text(want, encoding="utf-8")
         row = {"glb": dst.name, "at": p["at"], "yaw": p.get("yaw", 0), "scale": p.get("scale", 1.0)}
-        props.append({**row, **{k: p[k] for k in ("glow", "glow_power", "cast", "break", "tint") if k in p}})
+        props.append({**row, **{k: p[k] for k in ("glow", "glow_power", "cast", "break", "tint", "float", "merge") if k in p}})
     static = None
     if still:
         dst, stamp = out / "arena_static.glb", out / ".arena_static.from"
@@ -854,5 +862,5 @@ def pack_arena(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]
         return {**packed, "style": "street", "bounds": arena["bounds"], "yard": arena.get("yard", arena["bounds"]),
                 "lights": arena.get("lights", []), "cables": arena.get("cables", []), "steam": arena.get("steam", []),
                 "rain": arena.get("rain", 0), "wet": arena.get("wet", True), "blocks": arena.get("blocks", []),
-                **{k: arena[k] for k in ("alive", "shafts", "shade", "crowd", "storm") if k in arena}}
+                **{k: arena[k] for k in ("alive", "shafts", "shade", "crowd", "storm", "river") if k in arena}}
     return {**packed, "style": "terrace", "radius": arena["radius"], "cliff": arena.get("cliff", 30)}

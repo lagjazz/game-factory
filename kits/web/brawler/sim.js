@@ -13,6 +13,7 @@ import { chapterFlow, enterSection } from "./chapter.js";
 import { walkOf } from "./level.js";
 import { beginScene, sceneStep, holdActs } from "./scenes.js";
 import { BUMP, WALL, flying, splat, struckBy } from "./bump.js";
+import { SPLASH, goOver, heightOf, plunge, sink } from "./water.js";
 import { breakablesOf, bumpInto, damage, dropOf, eat, pushOut, struck, underFoot } from "./breakables.js";
 import { SIGN, covers, falls, hazardFor, phaseOf, soak, tick } from "./umbrella.js";
 import { COUNTER_STUN, EX, JUMP_IN, PUNISH_STUN, RUSH, THEN_AFTER, canRush, exOf, lateEx, startRush } from "./combo.js";
@@ -736,6 +737,22 @@ export class BrawlSim {
     if (f.hp <= 0 && f.state !== "ko") this.ko(f.sentBy, f, BUMP, at, Math.atan2(ny, nx));
   }
 
+  /** A body knocked off the edge over water: a foe goes in and is out of the fight; the hero or a boss catches the kerb. */
+  overEdge(f, wet, was) {
+    if (f === this.player || f.def.boss) {
+      if (f.state === "ko") return;
+      this.wallHit(f, was);
+      const left = f.hp - SPLASH.damage;
+      if (f.state !== "ko") f.hp = Math.max(1, left); // the water hurts, it never finishes
+      this.events.push({ type: "splash", f, at: [f.x + wet.dir[0] * 0.9, f.y + wet.dir[1] * 0.9, wet.z], frame: this.frame });
+      return;
+    }
+    if (f.state !== "ko") this.ko(f.sentBy, f, BUMP, [f.x, f.y, f.z + 1], Math.atan2(wet.dir[1], wet.dir[0]));
+    this.setClip(f, "launched");
+    f.t = 0;
+    goOver(f, wet, heightOf(this.level.bridges, f.x, f.y));
+  }
+
   /** Bodies stay out of unbroken props, a body knocked flying smashes them, the hero eats what lies at his feet. */
   propsAndItems() {
     for (const f of this.fighters) {
@@ -1028,9 +1045,15 @@ export class BrawlSim {
       }
     }
     for (const f of this.fighters) {
+      if (f.sunk) {
+        if (sink(f)) this.events.push({ type: "splash", f, at: [f.x, f.y, f.sunk.z], frame: this.frame });
+        continue;
+      }
       const was = [f.x, f.y];
       [f.x, f.y] = clampInto(this.shape, f.x, f.y, 0.4);
-      if (f.sentBy && splat(f, was, [f.x, f.y])) this.wallHit(f, was);
+      const wet = f.sentBy && !f.walled ? plunge(this.level?.water, f, was, [f.x, f.y]) : null;
+      if (wet) this.overEdge(f, wet, was);
+      else if (f.sentBy && splat(f, was, [f.x, f.y])) this.wallHit(f, was);
       if (f.state === "ko" && f.z > 0) {
         f.vz -= GRAVITY * STEP;
         f.z = Math.max(0, f.z + f.vz * STEP);

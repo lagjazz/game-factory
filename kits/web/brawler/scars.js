@@ -1,6 +1,7 @@
 // Marks a heavy blow leaves on the street: cracks that shoot out from the point, and the ring of wind that runs along
 // the ground. A fixed pool of flat quads with one shader.
 import * as THREE from "three";
+import { stand } from "./ground.js";
 
 const POOL = 10;
 
@@ -43,7 +44,7 @@ export function makeScars(scene) {
   return {
     crack([x, y], size, hot) {
       const m = all[next++ % POOL];
-      m.position.set(x, 0.02, -y);
+      m.position.copy(stand(x, y, 0.02));
       m.scale.setScalar(size);
       m.rotation.y = Math.random() * 6;
       Object.assign(m.material.uniforms.uT, { value: 0 });

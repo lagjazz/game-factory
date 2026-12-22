@@ -15,6 +15,9 @@ import { drawnAt } from "./tween.js";
 import { groundOf } from "./level.js";
 import { chunkKey } from "./lamps.js";
 import { makeBuns, makeDebris } from "./debris.js";
+import { makeCanal } from "./canal.js";
+import { blow, buildMasonry } from "./masonry.js";
+import { layGround, lift, stand } from "./ground.js";
 import { makeIronbrella } from "./ironbrella.js";
 import { makeAlive } from "./alive.js";
 import { makeCrowd } from "./crowd.js";
@@ -32,6 +35,8 @@ const LOOK = {
   noon: { sun: 0xfff2e0, power: 4.2, sky: 0.8, fog: 0xbfd0de, dense: 0.006, exposure: 0.95, from: 215, up: 52 },
   // late afternoon in a narrow street: the sun low along it from the west, warm on what it touches, blue in the shade
   sunset: { sun: 0xffb066, power: 6.4, sky: 0.68, fog: 0xd8a67c, dense: 0.0105, exposure: 1.08, from: 203, up: 31, grade: 1, warm: 0xffc987, bloom: [1.0, 0.86] },
+  // just after sunrise on the water: a pale gold sun low down the lane, the far roofs going into the mist
+  mist: { sun: 0xffcf92, power: 5.4, sky: 0.42, fog: 0xf0deb6, dense: 0.0145, exposure: 0.92, from: 318, up: 24, grade: 0.8, warm: 0xffd9a0, bloom: [0.7, 1.0], water: 0x16251c },
   overcast: { sun: 0xdfe6f0, power: 1.4, sky: 1.15, fog: 0x9aa4ae, dense: 0.012, exposure: 1.0, from: 200, up: 50 },
   moonlit: { sun: 0x9db8ff, power: 2.4, sky: 1.0, fog: 0x1a2436, dense: 0.02, exposure: 1.3, from: 205, up: 40 },
   // a rainy night in a walled yard: a faint cold moon from high up; the signs and lamps do the lighting
@@ -247,18 +252,27 @@ function cutOut(map) {
 }
 
 /** Props from the arena list, one instanced mesh per part, so six lamps are one draw call each part. */
-async function propsOf(arena, scene, look, breaks = new Map()) {
+async function propsOf(arena, scene, look, breaks = new Map(), floats = new Map()) {
   // one batch per model and look: a sign that glows pink and the same sign glowing cyan are two batches; in a chapter
   // also one per square of ground, so the squares out of view are skipped
   const byGlb = new Map();
   const corner = arena.chapter ? [arena.center[0] - arena.yard[0] / 2, arena.center[1] - arena.yard[1] / 2] : [0, 0];
+  const built = []; // houses and walls, baked together (masonry.js)
   for (const p of arena.props) {
     const square = arena.chapter ? `|${chunkKey(p.at[0] - corner[0], p.at[1] - corner[1], CHUNK)}` : "";
+    if (p.merge) {
+      built.push({ row: p, square: Math.floor((p.at[0] - corner[0]) / CHUNK) }); // the camera runs along x: strips will do
+      continue;
+    }
     const key = `${p.glb}|${p.glow ?? ""}|${p.glow_power ?? ""}|${p.cast ?? ""}${square}`;
     if (!byGlb.has(key)) byGlb.set(key, []);
     byGlb.get(key).push(p);
   }
   const reach = arena.radius ?? Math.hypot(...(arena.yard ?? [20, 20])) / 2;
+  const placed = (p) => new THREE.Matrix4().compose(v3(p.at[0], p.at[1], p.at[2] ?? 0),
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(p.yaw ?? 0)),
+    new THREE.Vector3().setScalar(p.scale ?? 1));
+  if (built.length) buildMasonry(scene, await Promise.all(built.map(async (b) => ({ ...b, root: (await loadOnce(DIR + b.row.glb)).scene, at: placed(b.row) }))));
   const index = new Map(arena.props.map((p, i) => [p, i]));
   await Promise.all([...byGlb].map(async ([key, rows]) => {
     const file = key.split("|")[0];
@@ -279,11 +293,13 @@ async function propsOf(arena, scene, look, breaks = new Map()) {
       const paint = rows.some((p) => p.tint) && !/glass|interior/i.test(mat.name); // a house front painted its own colour
       const m = new THREE.Matrix4();
       rows.forEach((p, i) => {
-        const at = new THREE.Matrix4().compose(v3(p.at[0], p.at[1], p.at[2] ?? 0),
-          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(p.yaw ?? 0)),
-          new THREE.Vector3().setScalar(p.scale ?? 1));
+        const at = placed(p);
         mesh.setMatrixAt(i, m.copy(at).multiply(o.matrixWorld));
         if (paint) mesh.setColorAt(i, new THREE.Color(p.tint ?? "#ffffff"));
+        if (p.float) {
+          if (!floats.has(p)) floats.set(p, { prop: p, parts: [] }); // a boat: every part of it rocks (canal.js)
+          floats.get(p).parts.push({ mesh, i, m: m.clone() });
+        }
         // a prop that breaks: every part of it, to shake and to hide (breakables.js)
         if (p.break) {
           const k = index.get(p);
@@ -291,7 +307,7 @@ async function propsOf(arena, scene, look, breaks = new Map()) {
           breaks.get(k).parts.push({ mesh, i, m: m.clone() });
         }
       });
-      if (rows.some((p) => p.break)) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (rows.some((p) => p.break || p.float)) mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       const far = !arena.chapter && rows.every((p) => Math.hypot(p.at[0], p.at[1]) > reach + 20);
       mesh.castShadow = cast !== false && !far && !(mat.alphaTest > 0);
       mesh.receiveShadow = true;
@@ -379,7 +395,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(CAMERA.fov, 1, 0.3, 900);
   // a chapter's ground is paved under its whole walk; an arena's is its yard
-  const arena = game.level ? { ...game.arena, ...groundOf(game.level), chapter: true } : game.arena;
+  const arena = game.level ? { ...game.arena, ...groundOf(game.level), water: game.level.water, chapter: true } : game.arena;
+  layGround(game.level?.bridges);
   const look = LOOK[arena.lighting] ?? LOOK.golden;
   const cam = { ...CAMERA, ...(arena.camera ?? {}) }; // a walled street pulls the camera back to show its walls
   renderer.toneMappingExposure = look.exposure;
@@ -418,7 +435,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   }
   say("Props");
   const breaks = new Map(); // prop index -> its instances (propsOf)
-  await Promise.all([propsOf(arena, scene, look, breaks), staticOf(arena, scene, look)]);
+  const floats = new Map();
+  await Promise.all([propsOf(arena, scene, look, breaks, floats), staticOf(arena, scene, look)]);
   const debris = makeDebris(scene);
   const buns = makeBuns(scene);
   const brella = makeIronbrella(scene, debris); // the iron-umbrella boss's umbrella and falling signs
@@ -441,8 +459,10 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
   const lightWay = sun.position.clone().normalize().negate();
   const alive = arena.alive || arena.shafts ? makeAlive(scene, arena.alive ?? [], { dir: lightWay, warm: look.warm ?? 0xfff0d8, beams: arena.shafts ?? [], roofs: arena.shade ?? [],
     fire: (at, k, dt) => vfx.fire(at, k, dt), pop: (at) => vfx.pop(at), height: () => renderer.domElement.height }) : null;
+  const canal = arena.water?.length ? makeCanal(scene, arena, look, lightWay, [...floats.values()]) : null;
   say("People");
   const crowd = await makeCrowd(scene, arena.crowd, { mobile });
+  canal?.mirror(camera);
   const grade = new Grade(look.grade ?? 0);
 
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
@@ -519,6 +539,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         alive?.gust([ev.f.x, ev.f.y, 0], ev.f.yaw, 1);
         crowd?.cheer(1);
       }
+      if (ev.type === "splash") (canal?.splash(ev.at, ev.f.sunk ? 1 : 0.6), crowd?.cheer(0.9));
       if (ev.type === "ko") crowd?.cheer(ev.last ? 1 : 0.7);
     },
     /** The afterimages of whoever moves faster than the eye: a special, a super, a dash. */
@@ -549,11 +570,11 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     },
     /** Where (x, y, z) falls in screen pixels, off the screen included. */
     project(x, y, z) {
-      const v = v3(x, y, z).project(camera);
+      const v = stand(x, y, z).project(camera);
       return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
     },
     toScreen(x, y, z) {
-      const v = v3(x, y, z).project(camera);
+      const v = stand(x, y, z).project(camera);
       return v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1 ? null : { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
     },
     event(ev, s) {
@@ -654,7 +675,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
         // the struck body shivers in its hitstop, the striker holds still
         const shiver = f.hitstop > 0 && ["hitstun", "blockstun", "launched", "knockdown", "ko", "dizzy"].includes(f.state) && !reduced ? 0.035 : 0;
         const [fx, fy, fz] = drawnAt(f, tween); // between the last two sim steps: no 60 Hz judder at 180 Hz
-        b.group.position.set(fx + (Math.random() - 0.5) * shiver, fz, -fy + (Math.random() - 0.5) * shiver);
+        b.group.position.set(fx + (Math.random() - 0.5) * shiver, fz + lift(fx, fy), -fy + (Math.random() - 0.5) * shiver);
         b.draw(dt);
         this.shadowOf(f, b, dt);
         b.base ??= b.group.scale.x;
@@ -678,6 +699,8 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       ghosts.update(dt);
       scars.update(dt);
       alive?.update(dt, time, focus, s);
+      canal?.update(dt, time);
+      blow(time);
       crowd?.draw(dt, focus, s);
       weather.rain += (weather.want - weather.rain) * Math.min(1, dt * 0.8);
       sun.intensity = look.power * (1 - 0.82 * weather.rain);
@@ -695,9 +718,10 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
     film(dt) {
       shot.t += dt;
       const { eye, look: to, fov } = frameOf(shot.shot, shot.at, shot.t);
-      camera.position.copy(v3(...eye));
-      camera.lookAt(v3(...to));
-      focus.set(to[0], cam.lift, -to[1]);
+      const up = lift(...shot.at); // a scene on the bridge is filmed from the bridge
+      camera.position.copy(v3(eye[0], eye[1], eye[2] + up));
+      camera.lookAt(v3(to[0], to[1], to[2] + up));
+      focus.set(to[0], cam.lift + up, -to[1]);
       sun.target.position.copy(focus).setY(0);
       sun.position.set(focus.x + Math.cos(a) * Math.cos(e) * 60, Math.sin(e) * 60, focus.z - Math.sin(a) * Math.cos(e) * 60);
       if (Math.abs(camera.fov - fov) > 1e-3) ((camera.fov = fov), camera.updateProjectionMatrix());
@@ -744,7 +768,7 @@ export async function createView(stage, game, chars, sim, say = () => {}, opts =
       } else close = null;
       const k = cut ? 1 : 1 - Math.exp(-dt * (close ? 7 : 3.2));
       cut = false;
-      focus.lerp(v3(cx, cy, cam.lift), k);
+      focus.lerp(stand(cx, cy, cam.lift), k);
       distance += (wantD - distance) * k;
       pitch += (wantPitch - pitch) * k;
       // from the south, looking north at the temple

@@ -4,6 +4,7 @@
 // the camera; the tail turns to the way the ball flies on screen. One shader (the hit sparks' own: hitfx.js) and a
 // fixed pool of balls, so nothing is built mid-fight. Textures: HIT_FX in factory/pipelines/web_brawler.py.
 import * as THREE from "three";
+import { stand } from "./ground.js";
 import { toWorld } from "./rules.js";
 
 // a layer: [texture, columns, rows, width (x the ball's radius), colour, spin (rad/s), flipbook fps (0: one cell
@@ -187,7 +188,7 @@ export function makeKiBalls(scene, camera, maps) {
       const w = wake[nextWake];
       nextWake = (nextWake + 1) % wake.length;
       const r = p.size;
-      w.m.position.set(p.x, p.z, -p.y).addScaledVector(side, (Math.random() - 0.5) * r * 1.2).addScaledVector(back, Math.random() * r * 0.8);
+      w.m.position.copy(stand(p.x, p.y, p.z)).addScaledVector(side, (Math.random() - 0.5) * r * 1.2).addScaledVector(back, Math.random() * r * 0.8);
       w.m.position.y += (Math.random() - 0.5) * r;
       // drift back (slower than the ball, so they trail), swirl out to a side, rise a little like heat
       w.v.copy(back).multiplyScalar(speed * (0.15 + 0.2 * Math.random())).addScaledVector(side, (Math.random() - 0.5) * 2.2);
@@ -217,7 +218,7 @@ export function makeKiBalls(scene, camera, maps) {
   function place(b, p, dt) {
     b.age += dt;
     const r = p.size;
-    const at = new THREE.Vector3(p.x, p.z, -p.y);
+    const at = stand(p.x, p.y, p.z);
     b.g.position.copy(at);
     const pulse = 1 + 0.1 * Math.sin(b.age * 34 + b.seed) + 0.05 * Math.sin(b.age * 57);
     const L = b.layers[b.look];
@@ -286,7 +287,7 @@ export function makeKiBalls(scene, camera, maps) {
         c.g.visible = !!w;
         if (!w) return void (c.age = 0);
         c.age += dt;
-        c.g.position.set(w.at[0], w.at[2], -w.at[1]);
+        c.g.position.copy(stand(...w.at));
         const grow = 0.25 + 0.75 * w.k ** 1.4;
         const flick = 1 + 0.12 * Math.sin(c.age * 47) + 0.06 * Math.sin(c.age * 83);
         for (const [look, ms] of Object.entries(c.parts)) {
@@ -309,7 +310,7 @@ export function makeKiBalls(scene, camera, maps) {
       const s = blasts[nextBlast];
       nextBlast = (nextBlast + 1) % blasts.length;
       Object.assign(s, { age: 0, life: big ? 0.32 : 0.2, size: p.size * (big ? 9 : 5), spin: Math.random() * 6.28 });
-      s.m.position.set(p.x, p.z, -p.y);
+      s.m.position.copy(stand(p.x, p.y, p.z));
       s.m.material.uniforms.uColor.value.setRGB(...BURST[lookOf(p.look)]);
       mono(s.m, lookOf(p.look));
       s.m.visible = true;

@@ -140,6 +140,16 @@ gf web-serve $P                # 4. 自己玩
 - **煤气罐**：`break` 里写 `"boom": {"r": 2.7, "damage": 170}`，打爆会炸飞周围所有人（主角只吃一半伤害）。
 - 动作文件里的坑：路人动作的根骨骼是米，模型是厘米，`crowd.js` 乘了 100；不乘人会陷进地里。
 
+## 桥和水（`level.bridges`、`level.water`，2026-12-21）
+
+- **桥**：`{"at": [x, y], "half": 6.5, "width": 6.2, "rise": 1.8}`，沿 x 方向拱起。战斗仍在平地上算（`z` 是离脚下地面的高度），只有画面抬高：人、特效、血条、镜头、地裂、碎块、看客都经过 `brawler/ground.js` 的 `stand(x, y, z)`。以后新写的特效也要用它，不要自己写 `new THREE.Vector3(x, z, -y)`。桥模型的桥面要和 `water.js` 的 `heightOf` 同一条曲线（`rise * (0.5 + 0.5 cos(πx/half))`）。
+- **水**：`{"rect": [x0, y0, x1, y1], "z": -1.1}`，可以有几块，高度必须一样（只有一面镜子）。铺地自动避开水面；`level.margin` 是走道外铺地的宽度，要够到对岸。走道边缘 0.9 米内有水，被打飞、击倒的人（速度过 2 米/秒）就掉下去：普通敌人直接出局，主角和头目抓住岸边、掉 25 + 45 点血（45 点不会打死人）。最后一个人沉下去才算打完。规则在 `brawler/water.js`。
+- **画面**：`brawler/canal.js`。倒影是一面真镜子，但只画图层 `FAR`（对岸的房子、柳树、船、河灯），街和打架的人不重画。涟漪、水花、`arena.river`（`{"x": [..], "y": [..], "n": 26}` 漂流的河灯）、水面晨雾；道具写 `"float": true` 就随水摇（船）。落水声 `water_splash`（`fight_sfx.splashes`）。
+- **合批**：道具写 `"merge": true`，同一套模型按材质名合成一块（`brawler/masonry.js`），十几栋房子只花一栋的绘制调用；材质名叫 `leaves` 的会随风摆。合批的道具不能打碎、不能摇。
+- **灯光** `"lighting": "mist"`：日出不久，低低的淡金色太阳加晨雾。**地面** `"wet": "flagstones"`：错缝青石板，缝里有青苔。
+- **看不见的墙**：身体离每块地的边缘至少 0.4 米，两块地重叠不到 0.8 米，中间就过不去。构建时 `brawler_walk.py` 沿主路逐点检查，有断口直接报错。
+- 徽州水乡的模型由 `tools/water_town_textures.py`（调色）和 `tools/water_town_blender.py` 生成，在素材库 `lib:buildings/hz_*`、`lib:props/hz_*`；街上的小道具 `lib:props/town_*` 来自虚幻商城，`ue_only`。
+
 ## 过场像电影（`cinema.js`）
 
 `level.scenes` 的一句可以带：`shot: {on, from, to, look, lookTo, fov, sec}`（镜头相对某人的位置，x 东、y 北、z 上，米）、`act: {hero 或角色: 动作}`、`panel`（全屏插画，图在 `panels`；`""` 收起）、`cue`（`rain` / `clear` / `memory` / `now` / `music:名字`）、`title`（`大字|小字`）、`wait`（没台词的停顿，秒）。`who: "npc"` 是路人或已经倒下的敌人。带这些的句子会自己往下走：有配音就等配音说完，没有就按字数。
