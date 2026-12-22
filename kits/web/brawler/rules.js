@@ -23,11 +23,15 @@ const SKIN = 0.1; // metres before the middle of his body at which the knuckles 
  *  metres ends on a foe `gap` metres away. Out of reach even so: its own lunge, no more. */
 export function stepIn(move, reach, gap, share = 1) {
   const own = travelOf(move);
-  if (move.kind !== "normal" || gap == null) return own;
+  if (gap == null) return own;
   const want = gap - reach - SKIN;
+  if (move.kind !== "normal") return own;
   const most = own + (STEP_IN[move.tier] ?? 0) * share;
   return want > most + 0.25 ? own : Math.max(0, Math.min(most, want));
 }
+
+// a super stays on whoever it has caught: each of its blows knocks him back a little, and it goes after him
+export const CHASE = { speed: 7, far: 3.2 }; // m/s, and metres beyond which it lets him go
 
 /** How far a move carries the body forward up to its last blow. */
 export const travelOf = (move) => move.travel ?? (move.kind === "normal" && !move.air ? LUNGE[move.tier] ?? 0 : 0);

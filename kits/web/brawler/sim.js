@@ -5,7 +5,7 @@ import { arenaShape, clampInto, isOutside, reachOfArena, spawnAt } from "./arena
 import { InputLog, doubleTap, octant, ordered, relDigit, wanted } from "./inputs.js";
 import {
   BODY_R, CANCEL_AFTER, DASH, DIZZY, GRAVITY, HURT_R, JUGGLES, JUMP, KNOCKDOWN_LIE, DOWN, LAUNCH, LENIENCY, METER_MAX,
-  STEP, STRIKE_R, tempoAt, travelOf, stepIn, FOE_STEP, CORE, STUN_DECAY_AFTER, SUPER_FREEZE, THROW_REACH, TIERS, rng, scaled, toCapsule, toWorld, wrap,
+  STEP, STRIKE_R, tempoAt, travelOf, stepIn, CHASE, FOE_STEP, CORE, STUN_DECAY_AFTER, SUPER_FREEZE, THROW_REACH, TIERS, rng, scaled, toCapsule, toWorld, wrap,
   PUNISH, MERCY,
 } from "./rules.js";
 import { decide, started } from "./ai.js";
@@ -616,7 +616,17 @@ export class BrawlSim {
       f.heading = toT;
     }
     // travel: the move carries the body forward up to the last blow
-    const travel = f.carry ?? travelOf(move);
+    const prey = (move.kind === "super" || move.kind === "follow") && !move.projectile ? this.targetOf(f) : null;
+    const chasing = prey && prey.state !== "ko" && Math.hypot(prey.x - f.x, prey.y - f.y) < CHASE.far;
+    if (chasing && f.t < last[1]) {
+      const [dx, dy] = [prey.x - f.x, prey.y - f.y];
+      const gap = Math.hypot(dx, dy);
+      const go = Math.min(CHASE.speed * STEP, gap - Math.max(BODY_R * 2 + 0.08, contactOf(row).reach * f.scale + 0.1));
+      if (go > 0) ((f.x += (dx / gap) * go), (f.y += (dy / gap) * go));
+      f.heading = Math.atan2(dy, dx);
+      this.face(f, f.heading, 6);
+    }
+    const travel = chasing ? 0 : f.carry ?? travelOf(move);
     if (travel) {
       // there as the blow goes out, not as it is over: a normal steps, then strikes from where it stands
       const k = Math.min(1, f.t / Math.max(0.05, move.kind === "normal" && !f.air ? first[0] + (first[1] - first[0]) * 0.35 : last[1]));
