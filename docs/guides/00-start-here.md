@@ -38,6 +38,7 @@
 | 能玩的关卡（放敌人） | 04、06 | `gf ue5-playtest` |
 | 用文字生成动作 | 05 | `gf motion` |
 | 蓝图、UI、AI 等其他 UE 功能 | 10 | `gf ue5-mcp` |
+| 动作游戏怎么做才好玩（活的场景、看得清的动作、一拳一脚的节奏） | 23 | `node tools/brawler/share.mjs` |
 | 出错了 | 12 | |
 
 ## 十条铁律

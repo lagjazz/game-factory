@@ -1,0 +1,16 @@
+// How evenly a body moves on a 180 Hz screen: every blow of each hero, its striking hand or foot frame by frame.
+//   node tools/brawler/smooth.mjs DIST [HERO ...]
+// Frozen frames should be 0%; a jolt (one step against the next) far above the other moves' is a kink in the clip.
+import { chromium } from "/mnt/ai/apps/webkit/node_modules/playwright/index.mjs";
+import { serve, CHROME } from "../../kits/web/core/serve.mjs";
+const server = await serve(process.argv[2]); const browser = await chromium.launch({ args: CHROME }); const page = await (await browser.newContext({ viewport: { width: 960, height: 540 } })).newPage(); page.on("pageerror", (e) => console.log("ERR", e.message));
+const out = []; const heroes = process.argv.slice(3);
+for (const hero of heroes.length ? heroes : ["jin", "yan"]) { await page.goto(`http://127.0.0.1:${server.address().port}/?skip=1&seed=3&noscenes&hero=${hero}`); await page.waitForFunction(() => window.__gf?.ready, null, { timeout: 200000 }); await page.waitForTimeout(800);
+ out.push(...await page.evaluate((hero) => { const g = __gf, v = g.view, s = g.sim; v.renderer.setAnimationLoop(null); const p = s.player; for (const f of s.fighters) if (f !== p) Object.assign(f, { x: p.x + 30, y: p.y }); s.state = "fight"; const rows = []; const hz = 180, pace = g.sim.game.pace ?? 1; const B = { lfist: "LeftHand", rfist: "RightHand", lfoot: "LeftFoot", rfoot: "RightFoot", lelbow: "LeftForeArm", relbow: "RightForeArm", lknee: "LeftLeg", rknee: "RightLeg", tip: "RightHand" };
+  const bone = (n) => { let b = null; v.bodies.get(p.id).group.traverse((o) => { if (o.isBone && new RegExp(n + "$").test(o.name)) b ??= o; }); return b; };
+  const frame = (st) => { st.owed += pace / hz; while (st.owed >= 1 / 60) { st.owed -= 1 / 60; for (const f of s.fighters) f.memory.next = 1e9; s.step({}); s.drain(); } v.draw(1 / hz, st.owed * 60); };
+  for (const [key, m] of Object.entries(p.moves)) { if (m.input?.startsWith("j.") || m.kind === "follow" || m.kind === "super" || m.kind === "throw") continue; const st = { owed: 0 }; s.setState(p, "idle", "idle"); for (let i = 0; i < 90; i++) frame(st); const limb = p.char.clips[m.clip].hits[0].limb; const b = bone(B[limb]); const hip = bone("Hips"); if (!b) continue;
+   const V = b.position.constructor; const a = new V(), h = new V(); const path = []; s.startMove(p, key, m); let n = 0; while (p.state === "attack" && n++ < 600) { frame(st); v.scene.updateMatrixWorld(true); b.getWorldPosition(a); hip.getWorldPosition(h); path.push([a.x - h.x, a.y - h.y, a.z - h.z]); }
+   const step = path.slice(1).map((q, i) => Math.hypot(...q.map((x, k) => x - path[i][k])) * 100); const top = Math.max(...step); const moving = step.filter((x, i) => Math.max(step[i - 1] ?? 0, x, step[i + 1] ?? 0) > 0.4); const still = moving.filter((x) => x < 0.03).length; const jolt = step.slice(1).map((x, i) => Math.abs(x - step[i])); rows.push(`${hero} ${key.padEnd(14)} ${(path.length / hz).toFixed(2)}s  frozen frames while moving ${Math.round((still / Math.max(1, moving.length)) * 100)}%  biggest step ${top.toFixed(1)} cm  biggest jolt ${Math.max(...jolt).toFixed(1)} cm`); }
+  return rows; }, hero)); }
+process.stdout.write(out.join("\n") + "\n"); await browser.close(); server.close();

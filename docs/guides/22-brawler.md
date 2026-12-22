@@ -1,5 +1,7 @@
 # 俯视格斗（浏览器 3D 格斗 ARPG）
 
+> 开发思路、用户反馈过的问题和验收方法集中在 `23-action-game-playbook.md`，先读那一篇；这里是字段和参数。
+
 `"kind": "brawler"`：俯视 3/4 视角的徒手格斗。打法来自格斗游戏（搓招、必杀、超必杀、取消、投技、浮空连段、气绝），流程来自 ARPG（一关一关的试炼、Boss、过关选强化 boon）。运行时在 `kits/web/brawler/`，例子是 **云阶台 Cloudstep Terrace**（`kits/web/specs/brawler.json`）：张家界式的石柱顶、云海、金色黄昏。
 
 **开工前先通读** `docs/VFX_AND_COMBAT_JUICE_SPEC.md`（打击四档：顿帧、震屏、FOV、火花）和 `docs/WEB_FPS_AND_QUALITY_LESSONS.md`。人物、动作、招式名一律原创：可以借格斗游戏的**机制**（↓↘→ 搓招、升龙无敌、蓄力），不要借任何现成游戏的角色、名字、造型、场景。
