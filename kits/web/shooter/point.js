@@ -10,8 +10,9 @@ const PARENT = new THREE.Quaternion();
 const TURN = new THREE.Quaternion();
 
 /** Point holder's barrel from its muzzle (tip, in the holder's frame) at target (world). A gun more than `most`
- *  radians off is held that way on purpose (lowered, being reloaded): it is left alone. */
-export function pointGun(holder, tip, target, most = 0.5) {
+ *  radians off is held that way on purpose (lowered, being reloaded): it is left alone. (Some rigs carry it 35 degrees
+ *  off in every pose: those must still come round.) */
+export function pointGun(holder, tip, target, most = 0.75) {
   for (let pass = 0; pass < 2; pass++) { // turning about the grip moves the muzzle a little: once more puts it right
     holder.updateWorldMatrix(true, false);
     holder.localToWorld(MUZZLE.copy(tip));
