@@ -14,7 +14,7 @@ export const PLANS = [
     rooms: {
       ford: { at: [-34, -37, 4, -26], name: "The Ford", from: [-34, -31], fight: T(4), cover: 1, pickup: "shotgun" },
       bend: { at: [40, -37, 57, -12], name: "First Bend", from: [40, -31], fight: T(3), cover: 1, flow: "y", supply: true },
-      shelf: { at: [-20, -16, 28, -6], name: "The Shelf", from: [28, -11], fight: T(4), cover: 1, later: [{ from: [-17, -11], count: 2, after: 16 }] },
+      shelf: { at: [-20, -16, 28, -6], name: "The Shelf", from: [28, -11], fight: T(3), cover: 1, later: [{ from: [-17, -11], count: 2, after: 16 }] },
       winch: { at: [-57, -17, -38, 14], name: "Winch House", from: [-38, -11], fight: T(4), cover: 1, flow: "y", pickup: "sniper", supply: true },
       gallery: { at: [-24, 4, 30, 14], name: "Rifle Gallery", from: [-24, 9], fight: T(4), cover: 1 },
       crane: { at: [38, 3, 57, 34], name: "Crane Yard", from: [38, 9], fight: T(4), cover: 1, flow: "y", pickup: "launcher", supply: true },
@@ -65,7 +65,7 @@ export const PLANS = [
     blocks: [[-55, -4, -51, 2], [-57, 14, -53, 18], [-29, 14, -25, 18], [-29, -22, -25, -18], [-4, 6, 0, 10], [25, 14, 29, 18], [25, -24, 29, -20]],
     gates: [{ id: "bay1", at: [-44, 26, -43, 34], open: "clear:stock" }, { id: "bay2", at: [-11, -36, -10, -28], open: "clear:casting" }, { id: "ctl", at: [-18, 29, -17, 36], open: "switch:press" }, { id: "bay3", at: [17, 14, 18, 22], open: "switch:control" }, { id: "bay4", at: [36, -36, 37, -28], open: "clear:assembly" }, { id: "tap", at: [50, 22, 62, 23], open: "clear:furnace" }, { id: "roof", at: [17, 29, 18, 36], open: "clear:assembly" }],
     switches: [{ id: "press", at: [7, 21], name: "press stop", needs: "clear:press", ambush: { unit: "synth", count: 3, at: [-27, 2] } }, { id: "control", at: [5, 36], name: "line control" }],
-    belts: [{ at: [-34, -32, -31, 30], v: [0, 1.5] }, { at: [-9, -30, -6, 20], v: [0, -1.5] }, { at: [32, -30, 35, 28], v: [0, 1.5] }],
+    belts: [{ at: [-34, -32, -31, 30], v: [0, 1.1] }, { at: [-9, -30, -6, 20], v: [0, -1.1] }, { at: [32, -30, 35, 28], v: [0, 1.1] }],
   },
   {
     n: 13, id: "cold", title: "Cold Stores", lighting: "night", ground: "snow", look: "cryo", seed: 9,

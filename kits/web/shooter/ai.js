@@ -369,7 +369,7 @@ function act(sim, u, b) {
   if (b.lob && b.fire) [it.ax, it.ay, it.fire] = [b.lob[0], b.lob[1], true];
   if (b.move?.path?.length) {
     let [x, y] = b.move.path[0];
-    if (near(u, x, y) < (b.move.path.length > 1 ? 0.35 : 0.12)) {
+    if (near(u, x, y) < (b.move.path.length > 1 && !(b.strict > sim.time) ? 0.35 : 0.12)) {
       b.move.path.shift();
       if (!b.move.path.length) b.move = null;
       else [x, y] = b.move.path[0];
@@ -377,6 +377,15 @@ function act(sim, u, b) {
     const d = near(u, x, y) || 1;
     if (b.move) [it.mx, it.my] = [(x - u.x) / d, (y - u.y) / d];
   }
+  // caught on a corner (works maps): a second without getting on, and the way is looked for again from where he stands
+  if (sim.works && b.move && (it.mx || it.my)) {
+    if (!b.mark || near(u, b.mark.x, b.mark.y) > 0.25) b.mark = { x: u.x, y: u.y, at: sim.time };
+    else if (sim.time - b.mark.at > 1) {
+      // and the next corners are taken to the point, not cut; hanging again, cut as ever
+      b.strict = b.strict > sim.time - 2 ? 0 : sim.time + 2;
+      [b.move, b.mark] = [null, null];
+    }
+  } else b.mark = null;
   const t = b.target;
   // the miss drifts smoothly from one to the next: a steady laser, not a twitching one
   const [ex, ey] = b.err ?? [0, 0];
@@ -516,6 +525,27 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
       b.lastNade = sim.time;
       b.grenade = [seen.x, seen.y];
     }
+    // to and fro in one place for long, nobody felled: stop weighing it and go on for a while, shooting at whoever shows
+    if (sim.works) {
+      if (!b.camp || near(u, b.camp.x, b.camp.y) > 5 || b.healing || sim.stats.kills !== b.camp.kills) b.camp = { x: u.x, y: u.y, at: sim.time, kills: sim.stats.kills };
+      if (sim.time - b.camp.at > 40) [b.push, b.camp] = [sim.time + 7, null];
+      if (b.push > sim.time) {
+        const next = nextFight(sim, u);
+        const o = sim.foesOf(u).filter((x) => reachable(sim, x.x, x.y) && !warded(sim, x) && (!next || x.fight === next || x.alert)).sort((p, q) => near(u, p.x, p.y) - near(u, q.x, q.y))[0];
+        const goal = o ? [o.x, o.y] : onward(sim, u);
+        if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, ...goal) > 2) goTo(sim, u, b, goal);
+        const hit = seen && sim.canHit(u, seen);
+        return Object.assign(b, { spot: null, target: hit ? seen : null, fire: Boolean(hit), lookAt: null, err: [0, 0] }), act(sim, u, b);
+      }
+    }
+    // a warded boss: his nodes first, from near enough to hit them
+    const node = seen && warded(sim, seen) && !b.healing && sim.units.filter((o) => o.alive && o.def.node && o.fight === seen.fight && reachable(sim, o.x, o.y)).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0];
+    if (node) {
+      const clear = near(u, node.x, node.y) < 20 && sim.canHit(u, node);
+      if (clear) b.move = null;
+      else if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, node.x, node.y) > 2) goTo(sim, u, b, [node.x, node.y]);
+      return Object.assign(b, { spot: null, target: clear ? node : null, fire: clear, lookAt: clear ? null : [node.x, node.y], err: [0, 0], quietFrom: 0 }), act(sim, u, b);
+    }
     // a stand-off (they wait, we wait): after a while go in, shooting
     if (sim.works && busy && !b.healing) {
       const near1 = [...foes, ...(seen && !seen.alert ? [seen] : [])].filter((o) => reachable(sim, o.x, o.y) && !warded(sim, o)).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0];
@@ -527,6 +557,11 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
         return Object.assign(b, { spot: null, target: easy ?? null, fire: Boolean(easy), lookAt: easy ? null : [near1.x, near1.y], err: [0, 0] }), act(sim, u, b);
       }
     } else b.quietFrom = 0;
+    // far off and not hurting us: on towards him, shooting as we go (cover from him would put him out of sight again)
+    if (sim.works && foes.length < 2 && seen?.alert && near(u, seen.x, seen.y) > 17 && sim.time - u.hurtAt > 2.5 && reachable(sim, seen.x, seen.y)) {
+      if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, seen.x, seen.y) > 3) goTo(sim, u, b, [seen.x, seen.y]);
+      return Object.assign(b, { spot: null, target: seen, fire: sim.canHit(u, seen), err: aimError(sim, u, seen, skill, 1) }), act(sim, u, b);
+    }
     const sneaking = seen && !seen.alert && !sim.foesOf(u).some((o) => o.alert && near(u, o.x, o.y) < SEE) && near(u, seen.x, seen.y) > 15;
     if (sneaking) {
       // it has not seen us: creep closer before the first shot

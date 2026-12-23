@@ -301,7 +301,7 @@ export class Shooter {
     if (it.order !== undefined && u === this.player) this.order = it.order && Math.hypot(it.order[0] - u.x, it.order[1] - u.y) > 2.5 ? [...it.order] : null;
     u.flinch = Math.max(0, u.flinch - dt);
     if (u.stim > 0) u.stim -= dt;
-    if (it.strike && u === this.player && !climb(this, u)) callStrike(this, u, it.strike); // E: into the machine beside him, or out of it; else the radio
+    if (it.strike && u === this.player && (it.auto || !climb(this, u))) callStrike(this, u, it.strike); // E: into the machine beside him, or out of it; else the radio
     if (it.gadget && u === this.player) useGadget(this, u, it.gadget);
     if (it.use && u === this.player) climb(this, u);
     // aim: the player turns at once, the computer's soldiers swing their guns round, turrets slowly

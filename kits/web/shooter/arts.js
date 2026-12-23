@@ -85,7 +85,7 @@ const ART = {
   },
   strike(sim, u, a, s) {
     const p = foe(sim, u);
-    if (!p || sim.time < s.next) return;
+    if (!p || sim.time < s.next || warded(sim, u)) return;
     s.next = sim.time + a.every * angry(u);
     for (let i = 0; i < (a.n ?? 1); i++) {
       const turn = sim.fate() * Math.PI * 2;

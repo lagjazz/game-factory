@@ -10,6 +10,7 @@
 //   gunship    a boss in the air: circles, gun runs, rockets
 // Plans only: they set the same brain fields as ai.js and return nothing. Do not edit: change game.json instead.
 import { blockedAt } from "./map.js";
+import { warded } from "./arts.js";
 import { aimError, clearShot, foeInSight, goTo, near, planFight } from "./ai.js";
 
 export const armoured = (u) => Boolean(u.def.vehicle) && (u.def.armor ?? 0) >= 0.5; // only rockets and the like hurt it much
@@ -170,9 +171,10 @@ function exo(sim, u, b) {
   if (!b.round || sim.time - b.round > EXO.wind + EXO.sweep + EXO.rest) b.round = t.seen ? sim.time : null;
   const at = b.round ? sim.time - b.round : -1;
   b.lockedAt = at >= 0 && at < EXO.wind ? b.round : null;
-  b.fire = at >= EXO.wind && at < EXO.wind + EXO.sweep;
+  const kept = warded(sim, u); // behind his ward he spares his strength: that is the time to break the nodes
+  b.fire = at >= EXO.wind && at < EXO.wind + EXO.sweep * (kept ? 0.45 : 1);
   if (b.fire) b.move = null; // he plants his feet to fire
-  b.fire2 = at >= EXO.wind + EXO.sweep && d > 5;
+  b.fire2 = !kept && at >= EXO.wind + EXO.sweep && d > 5;
 }
 
 function gunship(sim, u, b) {
