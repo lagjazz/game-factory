@@ -249,6 +249,25 @@ def shooter_guns(game: dict[str, Any], project: Path, out: Path) -> dict[str, An
     return weapons
 
 
+def shooter_art(game: dict[str, Any], project: Path, out: Path) -> dict[str, Any]:
+    """The painting on a level's opening page ("art": a lib: or project picture), small enough for the web; returns the game naming it."""
+    from PIL import Image
+
+    def one(level: dict[str, Any], n: int) -> dict[str, Any]:
+        if "art" not in level:
+            return level
+        src = asset_lib.resolve(level["art"], project)
+        if not src.is_file():
+            raise GameSpecError(f"level {n}: no such picture: {level['art']}")
+        out.mkdir(parents=True, exist_ok=True)
+        dst = out / f"level_{n}.jpg"
+        if not dst.exists() or dst.stat().st_mtime_ns < src.stat().st_mtime_ns:
+            Image.open(src).convert("RGB").save(dst, quality=84)
+        return {**level, "art": f"story/{dst.name}"}
+
+    return {**one(game, 1), **({"levels": [one(level, i) for i, level in enumerate(game["levels"], 2)]} if "levels" in game else {})}
+
+
 def shooter_mechs(game: dict[str, Any], project: Path, out: Path) -> list[str]:
     """The rigged machines (gf mech) the game names, copied for the browser."""
     out.mkdir(parents=True, exist_ok=True)
@@ -378,13 +397,14 @@ def build_game(project: Path) -> dict[str, Any]:
     elif game["kind"] == "2d":
         out["art"] = build_art(game.get("art", {}), project / "art", assets / "art")
     elif shooter:  # the tower defence battlefield, its vehicles, the soldiers' guns
+        out = shooter_art(out, project, assets / "story")
         out["weapons"] = shooter_guns(game, project, assets / "guns")
         report["mechs"] = shooter_mechs(game, project, assets / "mechs")
         levels = web_shooter.level_games(game)
         for i, level in enumerate(levels):  # each level its own ground, sky and light
             build_td_env(level["map"].get("theme", "field"), level.get("lighting", "dusk"), assets / "env" / str(i))
         report["real_models"] = sorted(build_td_units(web_shooter.vehicle_models(game), assets / "units"))
-        props = shooter_props.pack_kit(assets / "props", port=any(level["map"].get("port") for level in levels))  # detailed models for cars, barriers, trees...; the rest stay simple shapes
+        props = shooter_props.pack_kit(assets / "props", port=any(level["map"].get("port") for level in levels), works=any(level["map"].get("works") for level in levels))  # detailed models for cars, barriers, trees...; the rest stay simple shapes
         report["props"] = sorted(props["props"])
         if props["missing"]:
             report["props_not_made_yet"] = props["missing"]

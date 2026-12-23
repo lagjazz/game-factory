@@ -313,7 +313,7 @@ function groundOf(u) {
   const zones = [u.fight.zone, ...(u.helping?.zone ? [u.helping.zone] : [])];
   const [x0, y0] = [Math.min(...zones.map((z) => z[0])), Math.min(...zones.map((z) => z[1]))];
   const [x1, y1] = [Math.max(...zones.map((z) => z[2])), Math.max(...zones.map((z) => z[3]))];
-  return [x0 - 3, y0, x1 + 3, y1];
+  return u.fight.room ? [x0 + 0.6, y0 + 0.6, x1 - 0.6, y1 - 0.6] : [x0 - 3, y0, x1 + 3, y1]; // in a works map a room's men stay in it
 }
 
 const onGround = (g, x, y) => !g || (x >= g[0] && x <= g[2] && y >= g[1] && y <= g[3]);
@@ -442,7 +442,7 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
     let busy = foeInSight(sim, u) || known;
     // one who does not know of us and stands where we cannot walk (over a pit, beyond a gate) is left in peace
     const spied = busy && foeInSight(sim, u);
-    const seen = spied && (spied.alert || !sim.works || wayLong(sim, u, spied) < 20 + near(u, spied.x, spied.y)) ? spied : null;
+    const seen = spied && ((spied.alert && (reachable(sim, spied.x, spied.y) || sim.canHit(u, spied))) || !sim.works || wayLong(sim, u, spied) < 20 + near(u, spied.x, spied.y)) ? spied : null;
     busy = seen || known; // (one spied over a pit is no business of ours yet)
     if (!busy) b.safe = [u.x, u.y];
     const foes = sim.foesOf(u).filter((o) => o.alert && near(u, o.x, o.y) < SEE + 4);
@@ -518,7 +518,7 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
     }
     // a stand-off (they wait, we wait): after a while go in, shooting
     if (sim.works && busy && !b.healing) {
-      const near1 = foes.filter((o) => reachable(sim, o.x, o.y) && !warded(sim, o)).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0];
+      const near1 = [...foes, ...(seen && !seen.alert ? [seen] : [])].filter((o) => reachable(sim, o.x, o.y) && !warded(sim, o)).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0];
       const fresh = Math.max(b.quietFrom ?? 0, u.hurtAt, ...foes.map((o) => o.hurtAt));
       if (!b.quietFrom) b.quietFrom = sim.time;
       if (near1 && sim.time - fresh > 9) {
@@ -533,7 +533,7 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
       b.stalk = { o: seen, until: sim.time + STALK };
       if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, seen.x, seen.y) > 3) goTo(sim, u, b, [seen.x, seen.y]);
       Object.assign(b, { target: null, fire: false, spot: null, lookAt: [seen.x, seen.y] });
-    } else if ((seen && (reachable(sim, seen.x, seen.y) || near(u, seen.x, seen.y) < 24)) || (busy && b.last && sim.time - b.last.at < 15 && reachable(sim, b.last.x, b.last.y))) planFight(sim, u, b, { anchor: null, hide: [0.4, 0.9], shoot: [1.2, 2.2], flank: false });
+    } else if ((seen && (reachable(sim, seen.x, seen.y) || (near(u, seen.x, seen.y) < 24 && sim.canHit(u, seen)))) || (busy && b.last && sim.time - b.last.at < 15 && reachable(sim, b.last.x, b.last.y))) planFight(sim, u, b, { anchor: null, hide: [0.4, 0.9], shoot: [1.2, 2.2], flank: false });
     else if (busy) {
       // they know where we are but we see none: a gun lying close by first, then find the nearest
       const arm = sim.works && sim.arms.find((a) => !a.taken && near(u, a.x, a.y) < 18 && reachable(sim, a.x, a.y));

@@ -297,3 +297,36 @@ gf web-check /mnt/ai/game-factory-data/projects/ashfall-campaign
 ```
 
 `ashfall-campaign` 第 6 关 River Town（集市 → 石桥 → 教堂，白天）、第 7 关 The Garrison（公园 → 军营 → 车场坦克，黄昏）就是这么加的。
+
+## 据点（`"theme": "works"`）：迂回的室内和平台地图（2026-12-23）
+
+用户要求"迂回曲折的路线，同样大小的地图可以玩更久，路线要巧妙"。街道地图是一条线走到底；据点是**手画的平面图**，路线会折返、隔着深坑对射、回到老地方时门已经开了。Ashfall 第 10 到 19 关就是这样做的，走完一趟是起点到终点直线距离的 2.5 到 10 倍。
+
+```bash
+# 1. 在 tools/ashfall/plans.mjs 里画图（只写坐标），一关一个"路线把戏"（trick）
+node tools/ashfall/check_plans.mjs 输出目录 [关号]    # 程序自己走一遍：每道门都按顺序打得开吗？要走多少米？并画出 SVG，要看
+# 2. 写进游戏（人物、武器、老怪数值在 machines.mjs，过场在 scenes.mjs）
+python tools/ashfall_variety.py 工程 && node tools/ashfall/works.mjs 工程 [关号]
+node tools/ashfall_bots.mjs 工程 8 10 11             # 8 局胜率；出现 stuck 就是有人打不到或路不通，必须修
+gf web-build 工程 && GF_LEVELS=10,11 gf web-check 工程 --no-build   # 只查这几关
+```
+
+| 键 | 写什么 |
+|---|---|
+| `size` `start` `exit` `look` | 米；整数坐标。`look` 选一种样貌（`kits/web/shooter/looks.js`：canyon drain foundry cryo array metro garden reactor deck crown） |
+| `rooms` | `{id: {at: [x0,y0,x1,y1], name, fight: {兵种: 个数}, from: [从哪进来], cover: 1 或 0, dense, flow: "x"/"y", supply, pickup, bossAt, later, hold: 要守住的秒数, trigger: "key:东西"（碰了才冒出来）}}`。不写 `fight` 就只是有掩体的过道 |
+| `halls` `pits` `wells` `blocks` | 过道；看得过去走不过去的深坑；房间里的坑；房间里留的一块石头或机器 |
+| `gates` | `{id, at, open}`，`open` 写 `clear:房间`、`switch:开关`、`key:钥匙`，用 `&` 连接；`time:关几秒/开几秒/错开几秒` 是自动门 |
+| `switches` `keys` | `{id, at, name, needs: "clear:房间"}`；开关可带 `ambush` |
+| `pits` 写成 `{at, drain: "switch:x"}` | 扳了阀门水就退，水道变成路 |
+| `lasers` `pads` `belts` | 定时激光栅；`{ends: [[x,y],[x,y]], needs}` 传送台，带着全队走；传送带 |
+
+画图时的规矩：
+
+- **先想好把戏再画房间**：折返四层、排水、枢纽三翼、向内的螺旋、三层反向的环、只能看不能去的小岛。每关只用一两样，不要全堆上。
+- 房间清完才开下一道门，但**深坑两边要互相看得见**：玩家先隔着坑看到后面要去的地方。
+- 起点到第一间房之间要有掩体；一条直走廊没有掩体，开局 30 秒就会死。
+- 走廊和房间的边如果贴着另一间房，就等于开了一扇没画的门。`check_plans` 会报 "can be entered before"。
+- 两块掩体之间要么走得过，要么完全堵死（代码里的 `PINCH`），半宽的缝会把人卡住。
+- 老怪只在玩家进厅后才醒，玩家退出去他就回到厅中央：不许堵门。
+- 每清一间房自动存一个检查点（`checkpoint.js`），阵亡后从那里继续。电脑玩家不用检查点，所以这些关 `min_wins` 写 2。

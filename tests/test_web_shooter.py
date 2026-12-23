@@ -217,7 +217,7 @@ def test_build_gives_each_level_its_own_ground_and_light(tmp_path, monkeypatch):
     monkeypatch.setattr(web_game, "_stock_sounds", lambda s: {})
     monkeypatch.setattr(web_game, "_sounds", lambda s, out: {})
     monkeypatch.setattr(web_game, "sync_kit", lambda p: None)
-    monkeypatch.setattr(web_game.shooter_props, "pack_kit", lambda out, port=False: {"props": {}, "missing": []})
+    monkeypatch.setattr(web_game.shooter_props, "pack_kit", lambda out, port=False, works=False: {"props": {}, "missing": []})
     monkeypatch.setattr(web_game, "_run_vite", lambda p: (p / "dist").mkdir())
     web_game.build_game(project)
     assert envs == [(EXAMPLE["map"].get("theme", "field"), EXAMPLE.get("lighting", "dusk"), "0"), ("city", "night", "1")]

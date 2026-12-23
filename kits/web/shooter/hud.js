@@ -1,6 +1,11 @@
 // Text and bars over the picture: health, the squad, gun and rounds, grenades, a crosshair that shows the spread,
 // hit and kill marks, banners, and the start and end screens. Plain DOM. Do not edit: change game.json instead.
 import "./style.css";
+import { warded } from "./arts.js";
+import { GADGETS } from "./gadgets.js";
+import { objective } from "./gates.js";
+
+const DO = { switch: (n) => `Throw the ${n}`, key: (n) => `Take the ${n}`, pad: () => "Step on the transfer pad", exit: () => "Reach the way out" };
 
 export class Hud {
   constructor(root, game) {
@@ -10,7 +15,11 @@ export class Hud {
     root.innerHTML = `
       <div class="me"><div class="hp"><i data-hp></i><u data-vest></u></div><div class="kit" data-kit></div><div class="mates" data-mates></div></div>
       <div class="goal" data-goal></div>
-      <div class="boss" data-boss hidden><b></b><div><i></i></div></div>
+      <div class="bosses" data-bosses></div>
+      <div class="way" data-way><i></i><span></span></div>
+      <div class="gadget" data-gadget hidden><kbd>V</kbd><b></b><i></i></div>
+      <div class="prompt" data-prompt></div>
+      <div class="film" data-film hidden><p></p></div>
       <div class="arms"><div class="gun"><b data-gun></b><span data-ammo></span><i class="reload"><i data-reload></i></i></div>
         <div class="nades"><span class="nade-icon"></span><b data-nades></b></div><div class="other" data-other></div></div>
       <div class="cross" data-cross><i></i><i></i><i></i><i></i><b class="mark" data-mark></b></div>
@@ -95,14 +104,54 @@ export class Hud {
 
   /** The boss of the fight that is on: his name and how much is left of him, across the top. */
   drawBoss(sim) {
-    const u = sim.units.find((o) => o.def.boss && o.alert && (o.alive || sim.time - o.diedAt < 1.5));
-    const el = this.q("[data-boss]");
-    el.hidden = !u;
-    if (!u) return;
-    el.querySelector("b").textContent = u.def.name;
-    el.querySelector("i").style.width = `${Math.max(0, (u.hp / u.def.hp) * 100)}%`;
-    el.classList.toggle("angry", Boolean(u.angry));
-    el.classList.toggle("fresh", sim.time - u.hurtAt < 0.12);
+    const all = sim.units.filter((o) => o.def.boss && o.alert && (o.alive || sim.time - o.diedAt < 1.5));
+    const root = this.q("[data-bosses]");
+    while (root.children.length < all.length) root.insertAdjacentHTML("beforeend", '<div class="boss"><b></b><div><i></i></div></div>');
+    [...root.children].forEach((el, i) => {
+      const u = all[i];
+      el.hidden = !u;
+      if (!u) return;
+      const nodes = warded(sim, u) ? sim.units.filter((n) => n.alive && n.def.node && n.fight === u.fight).length : 0;
+      const title = nodes ? `${u.def.name}  (shielded: break ${nodes} field node${nodes > 1 ? "s" : ""})` : u.def.name;
+      const b = el.querySelector("b");
+      if (b.textContent !== title) b.textContent = title;
+      el.querySelector("i").style.width = `${Math.max(0, (u.hp / u.def.hp) * 100)}%`;
+      el.classList.toggle("angry", Boolean(u.angry));
+      el.classList.toggle("ward", nodes > 0);
+      el.classList.toggle("fresh", sim.time - u.hurtAt < 0.12);
+    });
+  }
+
+  /** On a map with gates: what to do next in words, an arrow round the player to where the way leads, what E and V do here. */
+  drawWay(sim, view) {
+    const p = sim.player;
+    const el = this.q("[data-way]");
+    const aim = this.next?.at;
+    el.hidden = !aim || !p.alive;
+    if (aim) {
+      if (!this.leadAt || sim.time - this.leadAt > 0.4 || sim.time < this.leadAt) {
+        this.leadAt = sim.time;
+        this.lead = sim.nav.path(p.x, p.y, ...aim).find(([x, y]) => Math.hypot(x - p.x, y - p.y) > 3.5) ?? aim; // round the corner, not through the wall
+      }
+      const [a, b] = [view.toScreen(p.x, p.y, 0.6), view.toScreen(...this.lead, 0.6)];
+      const turn = Math.atan2(b.y - a.y, b.x - a.x);
+      const far = Math.hypot(aim[0] - p.x, aim[1] - p.y);
+      el.style.transform = `translate(${a.x + Math.cos(turn) * 120}px, ${a.y + Math.sin(turn) * 96}px)`;
+      el.querySelector("i").style.transform = `rotate(${turn}rad)`;
+      el.querySelector("span").textContent = `${Math.round(far)} m`;
+      el.style.opacity = far < 4 ? 0 : sim.units.some((u) => u.alive && u.alert && u.side !== p.side) ? 0.35 : 0.9;
+    }
+    const near = !p.ride && sim.rides.find((r) => !r.gone && !r.by && Math.hypot(r.x - p.x, r.y - p.y) < 1.6 + r.r);
+    const say = p.ride ? `<kbd>E</kbd> ${p.ride.fixed ? "Leave the gun" : "Climb out"}` : near ? `<kbd>E</kbd> ${near.fixed ? "Man the heavy gun" : `Climb into the ${sim.unitDef(near.unit).name}`}` : "";
+    if (this.said !== say) this.q("[data-prompt]").innerHTML = this.said = say;
+    const g = this.q("[data-gadget]");
+    g.hidden = !p.gadget;
+    if (p.gadget) {
+      const spec = GADGETS[p.gadget];
+      if (g.dataset.kind !== p.gadget) (g.dataset.kind = p.gadget), (g.querySelector("b").textContent = spec.name);
+      g.querySelector("i").style.width = `${100 - (p.gadgetWait / spec.wait) * 100}%`;
+      g.classList.toggle("ready", !(p.gadgetWait > 0));
+    }
   }
 
   update(sim, view, mouse, dt) {
@@ -149,6 +198,16 @@ export class Hud {
     // red arcs at the edge of the screen, towards whoever hit us
     this.dirs = this.dirs.map((d) => ({ ...d, t: d.t - dt })).filter((d) => d.t > 0).slice(-6);
     this.q("[data-dirs]").innerHTML = this.dirs.map((d) => `<i style="transform: rotate(${(-d.yaw * 180) / Math.PI}deg); opacity: ${Math.min(1, d.t)}"></i>`).join("");
+    if (sim.works && (!this.nextAt || sim.time - this.nextAt > 0.25 || sim.time < this.nextAt)) [this.nextAt, this.next] = [sim.time, objective(sim)];
+    this.drawWay(sim, view);
+    if (sim.works) {
+      const o = this.next;
+      const left = (f) => sim.units.filter((u) => u.alive && u.fight === f).length;
+      const on = sim.fights.find((f) => f.state === "on" && left(f));
+      const text = o?.kind === "hold" ? `Hold: ${o.name}   ${Math.ceil(o.left)} s` : on ? `Clear: ${on.name}   (${left(on)} left)` : o ? (DO[o.kind]?.(o.name) ?? `Advance: ${o.name ?? "onward"}`) : "";
+      if (this.q("[data-goal]").textContent !== text) this.q("[data-goal]").textContent = text;
+      return;
+    }
     const next = sim.fights.find((f) => f.state !== "clear");
     this.q("[data-goal]").textContent = next ? (next.state === "on" ? `Clear: ${next.name}   (${sim.units.filter((u) => u.alive && u.fight === next).length} left)` : `Advance: ${next.name}${next.entered ? "   (they have not seen you)" : ""}`) : "Reach the extraction point";
   }
@@ -193,8 +252,10 @@ export class Hud {
   }
 
   /** A full screen with a title and text; resolves on a click or a key. */
-  show(title, text, go) {
+  show(title, text, go, art = null) {
     const s = this.q("[data-screen]");
+    s.style.backgroundImage = art ? `linear-gradient(90deg, #05070bf2 0%, #05070bcc 38%, #05070b22 75%), url("./assets/${art}")` : "";
+    s.classList.toggle("painted", Boolean(art));
     s.querySelector("h1").textContent = title;
     s.querySelector(".text").textContent = text;
     s.querySelector(".go").textContent = go;

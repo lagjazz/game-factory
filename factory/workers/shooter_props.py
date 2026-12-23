@@ -7,13 +7,15 @@ keeps the simple shape the view draws itself, so a build never waits for a model
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from factory import asset_lib
 from factory.config import REPO_ROOT
 
 TABLE = REPO_ROOT / "kits/web/specs/shooter_props.json"
+WORKS_TABLE = REPO_ROOT / "kits/web/specs/works_props.json"  # crates and machines of the works maps
 PORT_TABLE = REPO_ROOT / "kits/web/specs/port_props.json"  # containers, cranes, the ship: only for a game with a port
 
 
@@ -45,8 +47,10 @@ def pack(table: dict[str, list[str]], out: Path, pack: Callable[[Path, Path], No
     return {"props": props, "missing": missing}
 
 
-def pack_kit(out: Path, port: bool = False) -> dict[str, Any]:
+def pack_kit(out: Path, port: bool = False, works: bool = False) -> dict[str, Any]:
     table = json.loads(TABLE.read_text(encoding="utf-8"))
     if port:
         table |= json.loads(PORT_TABLE.read_text(encoding="utf-8"))
+    if works:
+        table |= json.loads(WORKS_TABLE.read_text(encoding="utf-8"))
     return pack(table, out)

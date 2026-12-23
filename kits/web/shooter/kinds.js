@@ -144,6 +144,17 @@ function drone(sim, u, b) {
   b.fire = t.seen && sim.time % 2.6 < 1.3 && near(u, t.x, t.y) < sim.weaponOf(u).range * 0.9; // bursts, and a breath between them
 }
 
+/** Is he out of u's hall (works maps)? Then u goes back to its middle: nobody bars a door he cannot be fought in. */
+function outside(sim, u, t) {
+  if (!u.fight?.room) return false;
+  const [x0, y0, x1, y1] = u.fight.zone;
+  return t.x < x0 || t.x > x1 || t.y < y0 || t.y > y1;
+}
+function back(sim, u, b) {
+  if (u.home && near(u, ...u.home) > 1.5) goTo(sim, u, b, u.home);
+  else b.move = null;
+}
+
 // a boss's round: seconds of each part. The wind-up is the warning, the rest is the time to hurt him
 const EXO = { wind: 1.1, sweep: 2.4, rest: 1.7 };
 function exo(sim, u, b) {
@@ -152,7 +163,8 @@ function exo(sim, u, b) {
   if (!t) return void Object.assign(b, { fire: false, fire2: false, move: null, lockedAt: null });
   steadyAim(sim, u, b, t.o, 0.5);
   const d = near(u, t.x, t.y);
-  if (d > (u.def.keep?.[1] ?? 12) || !t.seen) goTo(sim, u, b, [t.x, t.y]);
+  if (outside(sim, u, t)) back(sim, u, b);
+  else if (d > (u.def.keep?.[1] ?? 12) || !t.seen) goTo(sim, u, b, [t.x, t.y]);
   else b.move = null;
   b.walk = true;
   if (!b.round || sim.time - b.round > EXO.wind + EXO.sweep + EXO.rest) b.round = t.seen ? sim.time : null;

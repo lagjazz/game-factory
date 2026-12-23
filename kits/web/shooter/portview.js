@@ -59,7 +59,8 @@ export function seeThrough(material, { grey = false } = {}) {
 }
 
 /** Each frame: where the player stands and where the camera is (three.js space). */
-export function aimXray(player, camera) {
+export function aimXray(player, camera, near = 16) {
+  XRAY.uNear.value = near;
   XRAY.uPlayer.value.copy(player);
   XRAY.uCamera.value.copy(camera);
 }

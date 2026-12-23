@@ -250,6 +250,7 @@ gf web-check PROJECT --quick
 | `medic` | 绿线连着伤员回血 | 先打他 |
 | `charger` | 机器狗，贴身自爆（`bomb`） | 趁它还在敌人堆里时打爆 |
 | `drone` | 飞过掩体绕圈（`fly` 是离地几米） | 很脆，鼠标指着它就能打 |
+| `sentry` / `blinker` / `core` | 不动的炮台；打一枪换个地方；不离开原位的大脑 | 等它换气时打；听声辨位；先躲光束 |
 | `exo` / `gunship` | 两种老怪；蜘蛛坦克和攻城坦克用普通坦克打法 | 转枪管、锁定是预警，之后是空档 |
 
 - **老怪**：单位里写 `"boss": {"rage": 0.3, "adds": [{"below": 0.6, "unit": "dog", "count": 2}]}`，血低于一定比例就叫增援、发怒（更快），屏幕上方有大血条。
@@ -264,6 +265,19 @@ node tools/ashfall_bots.mjs 工程 8        # 每关胜率、死在哪、被谁�
 ```
 
 加新关：写 `工程/levels/N_名字.json`，`node tools/campaign_levels.mjs 工程 N`，在 `ashfall_variety.py` 的 `LEVELS` 加一行，再跑上面两条。
+
+### 科幻部分：机甲、老怪的本事、技能、可开的机器、过场（2026-12-23）
+
+Ashfall 第 10 到 19 关用的。数值全部在 `tools/ashfall/machines.mjs`。
+
+- **机甲 `mechs`**：`{"strider": "lib:vehicles/mech_strider.glb"}`，单位里写 `"mech": "strider"`，可加 `scale`、`tint`。用 `gf mech kits/web/mechs/名字.json 输出.glb` 从导出的虚幻包制作（动作名：idle walk back left right hit cast fly die）。虚幻包先 `gf ue-export`，**路径必须指到包的资源根目录**（里面直接是 Meshes、Animations 的那一层），指高一层会只导出一个空模型。
+- **老怪的本事 `arts`**（`arts.js`）：`stomp` 踩地、`strike` 连环落点、`beams` 旋转光束（蹲在矮掩体后可躲）、`blink` 闪现、`dive` 钻地、`ward` 有节点（`"node": true`）就打不动。每一招都先在地上画一个会填满的橙色圈，圈满才伤人。
+- **技能（V 键）**：护罩、电磁脉冲、哨戒炮、闪步，一次带一个，用后冷却。关卡里写 `"gear": [{"at": [x, y], "kind": "dome"}]` 放在开头。
+- **可开的机器（E 键）**：`"rides": [{"at": [x, y], "unit": "ride_strider", "yaw": 0}]`；`fixed` 的单位是固定重机枪。机甲打爆后人会弹出来，血量是进去之前的。
+- **武器新字段**：`chain` 电弧跳到旁边几个人、`glow` 弹道颜色 `[r, g, b]`。
+- **过场 `scenes`**（`film.js`）：`when` 写 `start`、`boss:房间`、`win`；镜头、机器演员、爆炸都是数据，见 `tools/ashfall/scenes.mjs`。一段不超过 12 秒，每个镜头最多一行字，任意键跳过，同一段只放一次。网址加 `?nofilm=1` 不放。
+- **开始页的画 `art`**：`lib:textures/...png`，本地 ComfyUI 画的。
+- 每关只加载用得上的人和枪（`roster.js`），关数再多也不会变慢。
 
 ## 真人士兵和真枪 `chars`
 

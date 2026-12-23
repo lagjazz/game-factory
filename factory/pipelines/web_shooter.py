@@ -10,9 +10,9 @@ from typing import Any
 
 from factory.pipelines import web_td
 
-GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds", "chars", "levels", "min_wins", "mix", "arsenal", "loot", "drums", "gear", "rides", "mechs", "scenes")
+GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds", "chars", "levels", "min_wins", "mix", "arsenal", "loot", "drums", "gear", "rides", "mechs", "scenes", "art")
 # what a later level may change: its place and its fights; soldiers, guns and sounds are the game's
-LEVEL = ("title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "mix", "arsenal", "loot", "drums", "min_wins", "gear", "rides", "scenes")
+LEVEL = ("title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "mix", "arsenal", "loot", "drums", "min_wins", "gear", "rides", "scenes", "art")
 MAP = ("theme", "size", "cell", "roads", "ruins", "woods", "cover", "flat", "town", "props", "port", "works")
 SCENERY = ("tree", "barrel", "tank")  # map.props on a hand-made map (gf map-dress, kits/web/shooter/level/redress.js)
 COVER_KINDS = ("low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire", "fence", "container", "hedge", "grave", "pew", "stall", "bank", "solid", "bulwark", "gate")  # kits/web/shooter/map.js KINDS
@@ -21,7 +21,7 @@ UNIT = ("name", "hp", "speed", "weapon", "weapons", "weapon2", "grenades", "skil
         # the kinds beyond riflemen (kits/web/shooter/kinds.js): most = at most so many a fight when drawn from "mix"
         "role", "most", "shield", "fly", "nimble", "bomb", "close", "muzzle", "scale", "boss",
         # machines (arts.js, gadgets.js, mechview.js): mech = a rigged machine from "mechs"; arts = what a boss can do; node = wards a boss
-        "mech", "arts", "node", "machine", "fixed", "run", "tint")
+        "mech", "arts", "node", "machine", "fixed", "run", "tint", "grown")
 WEAPON = ("name", "damage", "rate", "spread", "bloom", "recover", "range", "speed", "mag", "ammo", "reload", "pellets",
           "splash", "blast", "pierce", "laser", "model", "arc", "burn", "through", "quiet", "chain", "glow")
 ROLES = ("sniper", "rusher", "shield", "grenadier", "medic", "charger", "drone", "exo", "gunship", "sentry", "blinker", "core", "still")
@@ -39,6 +39,8 @@ SOUNDS = {  # recorded war sounds come from `gf sfx-carve` with kits/web/specs/s
     "tick": "blade_hit_metal", "kill": "blade_hit_body", "fall": "body_fall",
     "contact": "wave_signal", "clear": "perfect_sting", "supply": "build_clank", "far": "battle_far", "rifles": "rifle_far",
     "engine": "tank_engine", "ambience": "wind_storm",
+    "plasma": "scifi_plasma", "arc": "scifi_arc", "gate": "scifi_gate", "press": "scifi_press", "drain": "scifi_drain", "warp": "scifi_warp",
+    "charge": "scifi_charge", "warn": "scifi_warn",  # tools/ashfall/sounds.py
 }
 
 

@@ -66,11 +66,11 @@ export function makeSoldiers(scene, troops = { kits: {}, guns: {} }) {
       return s.gun.localToWorld(out.set(0.85, 0, 0));
     },
     /** shown(u): is u to be seen (reveal.js)? Hidden ones still move and animate, unseen. */
-    draw(sim, dt, lift, shown = () => true) {
+    draw(sim, dt, lift, shown = () => true, about = sim.player) {
       const seen = new Set();
       let made = 0;
       for (const u of sim.units) {
-        if (u.def.vehicle) continue;
+        if (u.def.vehicle && !u.def.fixed) continue; // (at a heavy gun he stands behind it)
         seen.add(u.id);
         const kit = troops.kits[u.def.char];
         if (kit) {
@@ -81,7 +81,7 @@ export function makeSoldiers(scene, troops = { kits: {}, guns: {} }) {
             real.set(u.id, (t = makeTroop(scene, kit, troops.guns, u)));
           }
           // what is hidden or out of the picture moves its limbs only now and then, and its bones leave the scene
-          const p = sim.player;
+          const p = about;
           const seenNow = shown(u) && Math.hypot(u.x - p.x, u.y - p.y) < FAR;
           t.owed = (t.owed ?? 0) + dt;
           if (seenNow !== t.g.visible) {

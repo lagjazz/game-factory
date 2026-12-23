@@ -91,7 +91,7 @@ const ART = {
       const turn = sim.fate() * Math.PI * 2;
       const wide = i ? a.wide ?? 3 : 0; // the first is meant for him, the rest cut off his way out
       const [x, y] = pushOut(sim.solids, p.x + p.vx * 0.35 + Math.cos(turn) * wide, p.y + p.vy * 0.35 + Math.sin(turn) * wide, 0.3);
-      ring(sim, u, x, y, a, a.warn + i * (a.gap ?? 0.22), a.what ?? "strike");
+      ring(sim, u, x, y, a, a.warn + i * (a.gap ?? 0.22), a.what ?? "blow");
     }
     sim.events.push({ type: "wind", u, art: "strike" });
   },

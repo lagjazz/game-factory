@@ -1,0 +1,4 @@
+{
+  "sfcrate": ["lib:props/scifi_box_c.glb", "lib:props/scifi_box_e.glb"],
+  "machine": ["lib:props/scifi_box_a.glb", "lib:props/scifi_box_b.glb", "lib:props/scifi_box_i.glb", "lib:props/scifi_box_h.glb"]
+}

@@ -4,6 +4,7 @@ import { buildWorks, rasterOf, walkWorks } from "../shooter/level/works.js";
 import { GADGETS } from "../shooter/gadgets.js";
 import { beamsOf } from "../shooter/arts.js";
 import { objective, wayTo } from "../shooter/gates.js";
+import { checkpointOf, resume } from "../shooter/checkpoint.js";
 import { Shooter, STEP } from "../shooter/sim.js";
 
 const gun = { name: "Rifle", damage: 20, rate: 8, spread: [1, 4], range: 34, speed: 75, mag: 30, reload: 2 };
@@ -120,6 +121,20 @@ describe("gates", () => {
     expect(sim.fights[0].state).toBe("on");
     run(sim, 2.5);
     expect(sim.fights[0].state).toBe("clear");
+  });
+  it("one who falls goes on from the last room he cleared", () => {
+    const sim = new Shooter(game());
+    killAll(sim, sim.fights[0]);
+    Object.assign(sim.player, { x: -16, y: 8 });
+    run(sim, 1.5);
+    sim.player.guns[0].spare = 0;
+    const c = JSON.parse(JSON.stringify(checkpointOf(sim)));
+    const again = resume(new Shooter(game(), 2), c);
+    expect(again.units.filter((u) => u.side === "them").every((u) => u.fight.room === "b")).toBe(true);
+    expect([again.player.x, again.player.y].map(Math.round)).toEqual([-16, 8]);
+    expect(again.nav.path(-10, 0, 10, 0).length).toBeGreaterThan(0);
+    expect(again.player.guns[0].mag).toBe(30);
+    expect(objective(again).kind).toBe("foes");
   });
   it("maps of streets are as they were: no works, every way open", () => {
     const g = game();

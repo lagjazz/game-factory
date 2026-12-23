@@ -5,12 +5,16 @@ import * as THREE from "three";
 
 const MOST = { shield: 6, drone: 10, dog: 10, drum: 40, item: 24 };
 const NONE = new THREE.Matrix4().makeScale(0, 0, 0);
-const TINT = { medkit: 0xe8493c, vest: 0x5aa0e6, stim: 0xf2c33a, radio: 0x57d68a };
+const TINT = { medkit: 0xe8493c, vest: 0x5aa0e6, stim: 0xf2c33a, radio: 0x57d68a, dome: 0x52c8ff, emp: 0xa98bff, sentry: 0x9be86a, blink: 0xff7ad0 };
 const PATH = { // the sign on each box, 0..64
   medkit: "M26 12h12v14h14v12H38v14H26V38H12V26h14z",
   vest: "M20 10l6 5h12l6-5 8 8-6 8v28H18V26l-6-8z",
   stim: "M36 8L16 36h13l-3 20 22-30H34z",
   radio: "M22 26h22v30H22zM38 26V8h4v18zM27 32h12v7H27z",
+  dome: "M10 46a22 22 0 0 1 44 0zM8 49h48v5H8z",
+  emp: "M32 8a24 24 0 1 0 .1 0zM32 14a18 18 0 1 1-.1 0zM35 20L23 35h8l-2 10 12-15h-8z",
+  sentry: "M18 22h22v12H18zM40 25h14v5H40zM28 34h6v10h-6zM18 54l10-12h8l10 12h-7l-7-8-7 8z",
+  blink: "M14 20l14 12-14 12zM34 20l14 12-14 12z",
 };
 
 function sign(kind) {
@@ -128,7 +132,7 @@ export function makeGearView(scene, { lift, fx, models }) {
           const down = u.alive ? 0 : 0.8;
           place(shields, ns++, u.x + Math.cos(u.aimYaw) * (0.42 + down), ground + (u.alive ? (sim.stance(u) === "crouch" ? -0.32 : 0) : -0.62), -u.y - Math.sin(u.aimYaw) * (0.42 + down), u.aimYaw);
         }
-        if (u.def.role === "drone" && nd < MOST.drone) {
+        if (u.def.role === "drone" && !u.def.mech && nd < MOST.drone) {
           const fell = u.alive ? 0 : Math.min(1, (t - u.diedAt) * 1.8);
           const h = ground + (u.def.fly + (u.alive ? Math.sin(t * 2.2 + u.id) * 0.12 : 0)) * (1 - fell * fell) + 0.15;
           place(drones, nd++, u.x, h, -u.y, u.aimYaw + fell * 5);

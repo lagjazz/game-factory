@@ -180,7 +180,7 @@ export function buildWorks(plan, units = {}) {
     works: {
       look: plan.look, floors: rectsOf(g, "floor"), rock: rectsOf(g, "rock"), pits: rectsOf(g, "pit").map((at) => ({ at, drain: pitAt(plan, ...mid(at))?.drain ?? null })), banks,
       gates: (plan.gates ?? []).map(({ at, ...x }) => ({ ...x, at, line: gateLine(at) })),
-      switches: plan.switches ?? [], keys: plan.keys ?? [], lasers: plan.lasers ?? [], pads: plan.pads ?? [], belts: plan.belts ?? [], lamps: plan.lamps ?? Object.values(plan.rooms).map((r) => [...mid(r.at), r.lamp ?? null]),
+      switches: plan.switches ?? [], keys: plan.keys ?? [], lasers: plan.lasers ?? [], pads: plan.pads ?? [], belts: plan.belts ?? [], blocks: plan.blocks ?? [], lamps: plan.lamps ?? Object.values(plan.rooms).map((r) => [...mid(r.at), r.lamp ?? null]),
       rooms: Object.entries(plan.rooms).map(([id, r]) => ({ id, at: r.at, name: r.name ?? null })), decor: plan.decor ?? [],
     },
   };

@@ -16,6 +16,8 @@ const notes = [];
 const whole = JSON.parse(readFileSync(join(project, "public/assets/game.json"), "utf8"));
 const { levelCount, levelOf } = await import(pathToFileURL(join(project, "src/td/levels.js")).href);
 const COUNT = levelCount(whole);
+// GF_LEVELS=10,11,12 checks only those levels (and leaves the operation out): a long campaign is gated in parts
+const ONLY = process.env.GF_LEVELS ? new Set(process.env.GF_LEVELS.split(",").map(Number)) : null;
 let game = levelOf(whole, 1); // the level being checked now
 let level = 1;
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -82,7 +84,7 @@ async function playInBrowser(longest) {
   const screenOf = (page, x, y) => page.evaluate(([a, b]) => { const p = __gf.view.toScreen(a, b, 1); return [p.x, p.y]; }, [x, y]);
   try {
     // a person's hands: start, walk, aim, shoot, throw a grenade, send the squad
-    const a = await open("");
+    const a = await open(game.scenes ? "?nofilm=1" : "");
     await a.waitForTimeout(800);
     await shot(a, "title");
     await a.keyboard.press("Enter");
@@ -140,6 +142,22 @@ async function playInBrowser(longest) {
     if (!(await a.evaluate(() => __gf.sim.order))) problems.push("F did not send the squad where the mouse points");
     await errors(a);
     await a.close();
+
+    // the scene before the level: it plays, and a key ends it
+    if (game.scenes?.some((s) => s.when === "start")) {
+      const s = await open("");
+      await s.waitForTimeout(700);
+      await s.keyboard.press("Enter");
+      const on = await s.waitForFunction(() => __gf.film?.playing, null, { timeout: 5000 }).then(() => true).catch(() => false);
+      if (!on) problems.push("the opening scene did not play");
+      await s.waitForTimeout(1600);
+      await shot(s, "scene");
+      await s.keyboard.press("Space");
+      await s.waitForTimeout(300);
+      if (on && (await s.evaluate(() => __gf.film.playing || document.querySelector("[data-hud], #hud").classList.contains("filming")))) problems.push("a key did not end the opening scene");
+      await errors(s);
+      await s.close();
+    }
 
     // the computer plays the whole level; pictures of each fight
     const b = await open("?bot=1");
@@ -213,6 +231,7 @@ const aim = await checkAim();
 // every level: the computer plays it many times, then in Chrome; a problem names its level when there are several
 const results = [];
 for (level = 1; level <= COUNT; level++) {
+  if (ONLY && !ONLY.has(level)) continue;
   game = levelOf(whole, level);
   const before = problems.length;
   const headless = await playHeadless();
@@ -224,7 +243,7 @@ for (level = 1; level <= COUNT; level++) {
 const played = COUNT > 1 ? { levels: results } : results[0];
 // the operation (war map, a new map each sortie): op/check.mjs
 let operation;
-if (whole.operation) {
+if (whole.operation && !ONLY) {
   const { checkOperation } = await load("op/check.mjs");
   const { chromium } = quick ? {} : await import("playwright");
   const server = quick ? null : await serve(join(project, "dist"));

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { buildWorks, walkWorks } from "../../kits/web/shooter/level/works.js";
 import { ARSENAL, CHARS, LEVELS, MECHS, UNITS, WEAPONS } from "./machines.mjs";
 import { PLANS } from "./plans.mjs";
+import { scenesOf } from "./scenes.mjs";
 
 const [project, ...only] = process.argv.slice(2);
 const file = join(project, "game.json");
@@ -23,7 +24,7 @@ for (const plan of PLANS) {
   if (!walk.ok) throw new Error(`level ${plan.n}: ${walk.problems.join("; ")}`);
   const first = Object.values(plan.rooms).find((r) => r.fight);
   const at = plan.gift ?? [plan.start[0] + (first.at[0] + first.at[2] > plan.start[0] * 2 ? 3 : -3), plan.start[1] + 0.5];
-  levels[plan.n - 2] = { title: plan.title, intro: plan.intro, lighting: plan.lighting, ...made, ...more, arsenal: ARSENAL, gear: [{ at, kind: gadget }], ...(plan.scenes ? { scenes: plan.scenes } : {}) };
+  levels[plan.n - 2] = { title: plan.title, intro: plan.intro, lighting: plan.lighting, ...made, ...more, arsenal: ARSENAL, min_wins: 2, art: `lib:textures/ashfall_story_${plan.n}.png`, gear: [{ at, kind: gadget }], scenes: scenesOf(plan) };
   process.stdout.write(`${plan.n} ${plan.title}: ${walk.metres} m to walk, ${made.fights.reduce((s, f) => s + f.groups.length, 0)} foes\n`);
 }
 writeFileSync(file, `${JSON.stringify({ ...game, levels }, null, 2)}\n`);

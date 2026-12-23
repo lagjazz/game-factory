@@ -170,6 +170,7 @@ export function makeTroop(scene, kit, guns, u) {
     if (!baked || name === held) return;
     held = name;
     holder.clear();
+    if (name === "none") return; // his hands are on another gun
     const model = guns[name] ? guns[name].clone() : baked;
     if (guns[name]) model.userData.tipOf = guns[name]; // every copy of a gun shares one muzzle
     holder.add(model);
@@ -197,7 +198,7 @@ export function makeTroop(scene, kit, guns, u) {
       const st = sim.stance(u);
       const speed = Math.hypot(u.vx, u.vy);
       const gun = u.guns?.[u.gun];
-      hold(gun?.name);
+      hold(u.def?.fixed ? "none" : gun?.name);
       const facing = u.alive ? u.aimYaw : u.fallYaw + Math.PI; // dead: faced the shot, falls away from it
       const move = pickMove({
         alive: u.alive, crouching: st === "crouch", rolling: u.roll > 0, moving: u.moving, speed,
@@ -216,6 +217,7 @@ export function makeTroop(scene, kit, guns, u) {
       inertia.apply(dt);
       g.position.set(u.x, lift(u.x, u.y), -u.y);
       g.rotation.y = facing + Math.PI / 2; // the model looks down +Z; the game's yaw 0 is +x
+      if (u.def?.fixed) (g.position.x -= Math.cos(u.aimYaw) * 0.85), (g.position.z += Math.sin(u.aimYaw) * 0.85);
       if (!u.alive) {
         fell = Math.min(1, fell + dt * 3);
         const slide = Math.sin(fell * Math.PI * 0.5) * 0.7; // thrown back the way the killing shot pushed

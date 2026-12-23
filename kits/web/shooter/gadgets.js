@@ -77,7 +77,7 @@ export function climb(sim, p) {
   p.on = { def: p.def, guns: p.guns, gun: p.gun, hp: p.hp, r: p.r };
   p.ride = r;
   r.by = p;
-  Object.assign(p, { x: r.x, y: r.y, def: { ...def, name: p.def.name, grenades: p.def.grenades }, hp: r.hp, r: def.radius ?? p.r, gun: 0, reload: 0, reloading: null, crouching: false, manual: false });
+  Object.assign(p, { x: r.x, y: r.y, def: { ...def, name: p.def.name, char: p.def.char, grenades: p.def.grenades }, hp: r.hp, r: def.radius ?? p.r, gun: 0, reload: 0, reloading: null, crouching: false, manual: false });
   p.guns = (def.weapons ?? [def.weapon]).map((name) => ({ name, w: sim.game.weapons[name], mag: sim.game.weapons[name].mag ?? 0, spare: Infinity }));
   sim.events.push({ type: "ride", u: p, ride: r, on: true });
   return true;

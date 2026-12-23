@@ -31,7 +31,11 @@ import { SightShade } from "./fog.js";
 import { Reveal } from "./reveal.js";
 import { loadTownKit } from "./townkit.js";
 import { aimXray, buildPort, dryLand } from "./portview.js";
+import { buildWorksView, lookOf, worksGround } from "./worksview.js";
+import { makeWorksThings } from "./worksthings.js";
+import { loadMechs, makeMech, makeMechView } from "./mechview.js";
 
+const BLOWS = new Set(["stomp", "burst", "slag", "roots", "blow"]); // arts.js
 const FOCUS = new THREE.Vector3(); // what the camera looks at, for the lights (core/lightboard.js)
 
 const PITCH = THREE.MathUtils.degToRad(58);
@@ -56,8 +60,9 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   say("Ground, sky and buildings");
   // the battlefield is drawn as the tower defence draws it; it only needs the map
   const stand = { game: { map: game.map }, ends: [], roads: [], cellAt: (x, y) => [Math.round(x / 2) * 2, Math.round(y / 2) * 2] };
-  const ground = await buildScenery(scene, renderer, stand, env, false, { props: false });
-  const sky = skyOver(env.lighting, game.map.theme);
+  const inWorks = Boolean(game.map.works); // rooms and decks from a plan: their own ground, light and air (looks.js)
+  const ground = inWorks ? await worksGround(scene, renderer, game.map, env) : await buildScenery(scene, renderer, stand, env, false, { props: false });
+  const sky = inWorks ? { wet: 0, sky: 0x101418, air: lookOf(game.map).air } : skyOver(env.lighting, game.map.theme);
   const light = { ...ground.look, ...sky?.light };
   const lift = (x, y) => ground.groundAt(x, y);
   openRiver(scene, renderer, game.map.town?.water ?? []); // before anything but the ground is there
@@ -82,10 +87,12 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const [x0, y0, x1, y1] = ground.slab;
   const mood = makeMood({ scene, renderer, sun, lighting: env.lighting, game: { waves: [0] }, ground, backdrop, air: sky?.air, centre: { x: (x0 + x1) / 2, y: (y0 + y1) / 2 } });
   const war = makeWarFx(scene, { map: game.map, lift, fx, mood });
-  const ambience = makeAmbience(scene, { map: game.map, lift, war, mood, sky: sky });
+  const ambience = inWorks ? { update() {} } : makeAmbience(scene, { map: game.map, lift, war, mood, sky: sky });
   say("Vehicles and soldiers");
   const units = makeUnits(scene, await loadUnits("./assets/units/", dressWith(weathered)));
   const troops = await loadTroops(game);
+  const mechKits = await loadMechs(game);
+  const mechs = makeMechView(scene, mechKits, { lift, fx });
   const soldiers = makeSoldiers(scene, troops);
 
   const wild = new Set();
@@ -95,7 +102,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const brick = cutaway(weathered(new THREE.MeshStandardMaterial({ color: 0x8a7462, roughness: 0.95 }), { camo: false }));
   const kit = game.map.town ? await loadTownKit("./assets/town/") : null;
   const models = await loadProps("./assets/props/"); // detailed models where there are some (shooter_props.json)
-  buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }), kit, models, sky);
+  if (!inWorks) buildTown(scene, game.map, lift, (m) => weathered(m, { camo: false }), kit, models, sky);
   if (game.map.port) buildPort(scene, game.map, lift, models); // containers, the sea, the ship, the cranes
   // what can hide the player: whole buildings and lone high walls, cut open by cutplan.js
   const occluders = occludersOf(game.map);
@@ -119,8 +126,10 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     mesh.castShadow = mesh.receiveShadow = true;
     scene.add(mesh);
   }
+  const works = inWorks ? buildWorksView(scene, game.map, () => sim, { models, lift }) : null;
   models?.build(scene);
-  coatTown(scene, game.map.theme, wild);
+  if (!inWorks) coatTown(scene, game.map.theme, wild);
+  const things = makeWorksThings(scene, game.map, { lift, fx, guns: troops.guns });
   const gear = makeGearView(scene, { lift, fx, models });
   const rails = []; // the streak a rail gun leaves in the air: {a, b, t}
   // supply crates and the way out
@@ -204,7 +213,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
 
   const sight = new SightShade(); // what the player cannot see or shoot lies darker (fog.js)
   const reveal = new Reveal(); // foes out of his sight are not drawn (reveal.js)
-  const shown = (u) => reveal.shown(u);
+  const shown = (u) => (filmed ? !(filmed.without && u.def.mech && filmed.without.has(u.def.mech)) : reveal.shown(u));
+  let filmed = null; // the camera of a scene (film.js), while one plays
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
   composer.addPass(new RenderPass(scene, camera));
   const ao = new N8AOPostPass(scene, camera);
@@ -220,6 +230,16 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const kick = new THREE.Vector3();
   const punch = { x: 0, y: 0 }; // the camera knocked back along the aim by our own shots
   function aim() {
+    if (filmed) {
+      const { eye, at } = filmed;
+      camera.position.set(eye[0], eye[2], -eye[1]);
+      camera.lookAt(at[0], at[2], -at[1]);
+      camera.updateMatrixWorld();
+      sun.position.set(at[0] + sunFrom.x, sunFrom.y, -at[1] + sunFrom.z);
+      sun.target.position.set(at[0], 0, -at[1]);
+      under.value.set(0, -99, 0);
+      return;
+    }
     const across = look.far * Math.cos(PITCH);
     const h = lift(look.x, look.y);
     camera.position.set(look.x + punch.x, h + look.far * Math.sin(PITCH), -look.y + across - punch.y);
@@ -287,8 +307,9 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     const extra = Object.values(troops.kits).map((kit) => makeTroop(scene, kit, troops.guns, {}));
     // each vehicle the level has: its meshes are made the first time one is drawn
     units.begin();
-    for (const d of Object.values(game.units)) if (d.vehicle) units.add(d.model ?? "tank", { x: 0, y: 0, yaw: 0 });
+    for (const d of Object.values(game.units)) if (d.vehicle && (d.model || !(d.mech || d.role || d.fixed))) units.add(d.model ?? "tank", { x: 0, y: 0, yaw: 0 });
     units.end();
+    const undoMechs = mechs.rehearse(game);
     const guns = Object.values(troops.guns).filter((g) => !g.parent);
     for (const g of guns) scene.add(g);
     // show it all; the game loop stands still meanwhile (warming), or it would hide things again
@@ -297,6 +318,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     warming = false;
     for (const g of guns) scene.remove(g);
     for (const t of extra) t.remove();
+    undoMechs();
     return took;
   }
 
@@ -362,9 +384,13 @@ export async function createView(stage, game, sim, env, say = () => {}) {
         }
       }
       if (e.type === "strike") gear.strike(e);
+      things.event(e);
+      if (e.type === "wind" && close([e.u.x, e.u.y]) > 0.3) shake = Math.max(shake, 0.12);
+      if (e.type === "pad" || (e.type === "blink" && e.u === p)) [look.x, look.y] = [p.x, p.y]; // the view jumps with him
       if (e.type === "boom") {
-        fx.boom(e.at, e.r * 0.72);
-        war.boom(e.at, e.r);
+        const k = BLOWS.has(e.what) ? 0.5 : 1; // a boss's blows come thick: less smoke, or nobody sees the next one
+        fx.boom(e.at, e.r * 0.72 * k);
+        war.boom(e.at, e.r * k);
         mood.flash([e.at[0], lift(e.at[0], e.at[1]) + 1, -e.at[1]], e.r * 0.6);
         shake = Math.max(shake, 0.9 * close(e.at));
       }
@@ -394,12 +420,14 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       cuts.step(dt, { camera: { x: camera.position.x, y: -camera.position.z, z: camera.position.y - groundY }, player: p, foes });
       setCuts(cuts.levels);
       xrayAt.set(p.x, groundY, -p.y);
-      aimXray(xrayAt, camera.position); // stacks and cranes open a hole where they would hide the player
+      if (filmed) xrayAt.y = -999; // a scene sees everything as it is
+      aimXray(xrayAt, camera.position, filmed ? 0 : 16); // stacks and cranes open a hole where they would hide the player
       sight.follow(sim, camera, dt);
+      if (filmed) sight.uniforms.get("on").value = 0;
       let nm = 0;
       const range = (sim.weaponOf(p)?.range ?? 30) + 4;
       for (const o of foes) {
-        if (!p.alive || nm >= 48 || !shown(o) || Math.hypot(o.x - p.x, o.y - p.y) > range) continue;
+        if (filmed || !p.alive || nm >= 48 || !shown(o) || Math.hypot(o.x - p.x, o.y - p.y) > range) continue;
         const r = o.def.vehicle ? (o.def.radius ?? 2) + 0.4 : 1;
         marks.setMatrixAt(nm, m4.compose(v.set(o.x, lift(o.x, o.y) + 0.22, -o.y), q.identity(), v2.set(r, 1, r)));
         marks.setColorAt(nm++, sim.canHit(p, o) ? MARK.open : MARK.shut);
@@ -407,7 +435,10 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       marks.count = nm;
 
       reveal.step(sim, dt);
-      soldiers.draw(sim, dt, lift, shown);
+      const about = filmed ? { x: filmed.at[0], y: filmed.at[1] } : p; // what lies far from here stands still
+      soldiers.draw(sim, dt, lift, shown, about);
+      mechs.draw(sim, dt, shown, about);
+      works?.update(dt, about, sun);
       units.begin();
       for (const u of sim.units) if (u.def.vehicle && u.def.model && shown(u)) units.add(u.def.model, { x: u.x, y: u.y, z: lift(u.x, u.y) + (u.def.fly ?? 0) * (u.alive ? 1 : Math.max(0, 1 - ((sim.time - u.diedAt) * 0.9) ** 2)), spin: u.alive ? sim.time : sim.time * 0.2, stride: u.stride * 0.35, scale: u.def.scale ?? 1, nose: u.def.fly && u.moving ? -0.12 : 0, roll: u.alive ? 0 : 0.2, yaw: u.yaw, aim: u.aimYaw, recoil: Math.max(0, 1 - (sim.time - u.firedAt) * 4), color: u.alive ? undefined : new THREE.Color(0.2, 0.18, 0.17) });
       units.end();
@@ -434,9 +465,11 @@ export async function createView(stage, game, sim, env, say = () => {}) {
         dots.setMatrixAt(nd, m4.compose(at3([t.x, t.y, sim.chest(t)]), q.identity(), v2.setScalar(0.12 + 0.06 * Math.sin(sim.time * 25))));
         dots.setColorAt(nd++, LASER.lock);
       }
-      gear.draw(sim, dt, shown, (from, to, width, colour) => {
+      const ray2 = (from, to, width, colour) => {
         if (n < 60) line(lasers, n++, at3(from), at3(to), width, colour);
-      }, LASER);
+      };
+      gear.draw(sim, dt, shown, ray2, LASER);
+      things.draw(sim, dt, shown, ray2);
       for (const r of rails) {
         r.t += dt;
         const k = 1 - r.t / 0.35;
@@ -463,10 +496,10 @@ export async function createView(stage, game, sim, env, say = () => {}) {
           fx.flame?.([b.x, b.y, b.z], [b.vx, b.vy], Math.hypot(b.x - b.from[0], b.y - b.from[1]));
           continue;
         }
-        const tail = Math.min(b.w.splash ? 0.8 : TRACER, Math.hypot(b.x - b.from[0], b.y - b.from[1]));
+        const tail = Math.min(b.w.splash ? 0.8 : b.w.glow ? 0.85 : TRACER, Math.hypot(b.x - b.from[0], b.y - b.from[1]));
         const sp = Math.hypot(b.vx, b.vy) || 1;
         const end = at3([b.x, b.y, b.z]);
-        line(traces, n++, at3([b.x - (b.vx / sp) * tail, b.y - (b.vy / sp) * tail, b.z - (b.vz / sp) * tail]), end, b.w.splash ? 0.12 : (b.w.damage ?? 0) > 40 ? 0.07 : 0.05, TRACE[b.side]);
+        line(traces, n++, at3([b.x - (b.vx / sp) * tail, b.y - (b.vy / sp) * tail, b.z - (b.vz / sp) * tail]), end, b.w.splash ? 0.12 : b.w.glow ? 0.1 : (b.w.damage ?? 0) > 40 ? 0.07 : 0.05, b.w.glow ? c3.setRGB(...b.w.glow) : TRACE[b.side]);
         if (b.w.splash) fx.trail(b.x, b.y, b.z, true);
       }
       traces.count = n;
@@ -526,6 +559,8 @@ export async function createView(stage, game, sim, env, say = () => {}) {
       war.clear();
       mood.reset();
       soldiers.clear();
+      mechs.clear();
+      works?.reset();
       calls.length = 0;
       for (const c of crates) c.box.visible = c.tag.visible = true;
       for (const [i, c] of crates.entries()) c.c = sim.supplies[i];
@@ -534,6 +569,13 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     muzzleHeight: (u) => MUZZLE[sim.stance(u)],
     shown,
     hooks,
+    lift, sun, fx, works,
+    /** A machine for a scene (scenes.js): makeMech of a loaded kit, or null. */
+    machine: (name, more) => (mechKits[name] ? makeMech(mechKits[name], more) : null),
+    /** The camera taken from the player for a scene: ({x, y, z}, {x, y, z}) in game metres; null gives it back. */
+    film(shot) {
+      filmed = shot;
+    },
     lowTop: LOW,
   };
 }
