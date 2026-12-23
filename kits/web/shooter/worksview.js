@@ -195,6 +195,8 @@ export function buildWorksView(scene, map, sim, { models, lift }) {
     return mesh;
   };
   add(new THREE.Mesh(flats([...w.floors, ...blocks, ...w.pits.filter((p) => p.drain).map((p) => p.at)]), surface(look.floor, "floor", false)));
+  // under the rock: where a hole is cut to see the player behind a wall, one sees dark ground, not nothing
+  if (!open(look)) add(new THREE.Mesh(flats([...w.rock, [X0 - OUT, Y0 - OUT, X0, Y1 + OUT], [X1, Y0 - OUT, X1 + OUT, Y1 + OUT], [X0, Y0 - OUT, X1, Y0], [X0, Y1, X1, Y1 + OUT]], 0.004), new THREE.MeshStandardMaterial({ color: col(look.wall.top).multiplyScalar(1.3), roughness: 0.95 })));
   const rock = surface({ ...look.wall, metal: look.floor.metal, rough: 0.7 }, "wall", true);
   add(new THREE.Mesh(massOf(map, g, look, blocks), rock), true);
   if (look.floor.pattern === "earth") add(new THREE.Mesh(hillsOf(map, g, look.high, blocks), rock), true);

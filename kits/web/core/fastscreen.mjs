@@ -38,7 +38,10 @@ export function watchBodies(page, ms = 8000) {
       prevT = now;
       for (const [id, b] of gf.view.bodies) {
         const root = b.group ?? b.g;
-        if (!root?.visible) continue;
+        if (!root?.visible) {
+          last.delete(id); // out of the picture it walks on unwatched: coming back is no slide
+          continue;
+        }
         const feet = [];
         root.traverse((o) => {
           if (!o.isBone) return;

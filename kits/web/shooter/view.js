@@ -282,6 +282,7 @@ export async function createView(stage, game, sim, env, say = () => {}) {
   const callbacks = [];
   let last = performance.now();
   let warming = false;
+  let odd = false;
   const sharp = renderer.getPixelRatio();
   const quality = navigator.webdriver ? null : makeQuality(); // the gates look at the full picture
   renderer.setAnimationLoop(() => {
@@ -292,9 +293,16 @@ export async function createView(stage, game, sim, env, say = () => {}) {
     if (less) {
       renderer.setPixelRatio(sharp * less.scale);
       ao.enabled = less.ao;
+      if (less.shadow) {
+        sun.shadow.map?.dispose();
+        sun.shadow.map = null;
+        sun.shadow.mapSize.setScalar(less.shadow);
+        renderer.shadowMap.autoUpdate = false; // a slow card: shadows every second frame
+      }
       resize();
     }
     last = now;
+    if (!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate = (odd = !odd);
     for (const f of callbacks) f(dt);
   });
 

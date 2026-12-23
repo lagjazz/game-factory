@@ -1,7 +1,8 @@
 // Keeps a slow graphics card playable: when the game runs under SLOW frames a second for a few seconds, it is drawn with
 // fewer pixels (and, two steps down, without the soft contact shadows) and stretched to the screen. Only down, never
 // back up: changing sizes costs a hitch, and a picture that keeps changing its mind is worse than a soft one.
-export const STEPS = [{ scale: 1, ao: true }, { scale: 0.8, ao: true }, { scale: 0.66, ao: false }, { scale: 0.5, ao: false }];
+// shadow: pixels of the shadow picture, drawn every second frame only (it is a second drawing of the whole scene).
+export const STEPS = [{ scale: 1, ao: true }, { scale: 0.8, ao: true }, { scale: 0.66, ao: false, shadow: 2048 }, { scale: 0.5, ao: false, shadow: 1024 }];
 const SLOW = 45;
 const WINDOW = 2.5; // seconds a slow spell must last
 const SETTLE = 3; // seconds after a change (or the start) that do not count
