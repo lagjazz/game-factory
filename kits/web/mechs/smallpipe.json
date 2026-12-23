@@ -1,0 +1,14 @@
+{
+ "from": "scifi/out/corridor",
+ "mesh": "SM_SmallPipe.fbx",
+ "tris": 3000,
+ "texture": 512,
+ "materials": {
+  "Scifi": {
+   "base": "T_SmallPipe_D.tga",
+   "normal": "T_SmallPipe_N.tga",
+   "packed": "T_SmallPipe_RMA.tga",
+   "order": "RMA"
+  }
+ }
+}

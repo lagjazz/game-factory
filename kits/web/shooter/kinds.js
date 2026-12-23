@@ -174,7 +174,41 @@ function gunship(sim, u, b) {
   b.fire2 = part >= 7.4 && part < 9.6;
 }
 
-export const ROLES = { sniper, rusher, shield, grenadier, medic, charger, drone, exo, gunship };
+/** A gun on a mount: it does not move; it holds its light on one a moment, then fires a run. */
+function sentry(sim, u, b) {
+  const seen = foeInSight(sim, u, u.def.sight ?? 22);
+  Object.assign(b, { move: null, target: seen, walk: false, down: undefined });
+  if (!seen) return void Object.assign(b, { fire: false, lockedAt: null, lookAt: [u.x + Math.cos(sim.time * 0.5 + u.id) * 9, u.y + Math.sin(sim.time * 0.5 + u.id) * 9] });
+  steadyAim(sim, u, b, seen, 0.5);
+  b.held = b.held && b.on === seen ? b.held : sim.time;
+  b.on = seen;
+  const at = (sim.time - b.held) % ((u.def.lock ?? 0.8) + (u.def.run ?? 1.6));
+  b.fire = at > (u.def.lock ?? 0.8);
+  b.lockedAt = b.fire ? null : (b.lockedAt ?? sim.time);
+}
+
+/** One who is never where he was: shoots from cover, and his art moves him (arts.js "blink"). */
+function blinker(sim, u, b) {
+  planFight(sim, u, b, { anchor: null, hide: [0.4, 0.8], shoot: [1.4, 2.2], flank: true });
+}
+
+/** A heart of a machine, or a boss that never leaves his place: turns and fires in long runs. */
+function core(sim, u, b) {
+  const t = threatOf(sim, u, b, 40);
+  b.move = null;
+  if (!t) return void Object.assign(b, { fire: false, fire2: false });
+  steadyAim(sim, u, b, t.o, 0.6);
+  const part = (sim.time - (u.alertAt ?? 0)) % 6.4;
+  b.fire = t.seen && part > 1 && part < 3.4;
+  b.fire2 = part > 4.2 && part < 5.2;
+}
+
+/** Stands and hums: a node that wards a boss. */
+function still(sim, u, b) {
+  Object.assign(b, { move: null, fire: false, target: null });
+}
+
+export const ROLES = { sentry, blinker, core, still, sniper, rusher, shield, grenadier, medic, charger, drone, exo, gunship };
 
 // ---- what the sim does for them every step ----
 

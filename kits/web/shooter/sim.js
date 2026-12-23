@@ -2,10 +2,13 @@
 // Every soldier (the player too) is moved by the same intent: {mx, my, ax, ay, fire, crouch, grenade, reload, roll, order}.
 // Do not edit: change game.json instead.
 import { seeded } from "../core/sim.js";
-import { LOW, apart, blockedAt, coverSpots, crossAt, makeNav, pushOut, segDistance, solidsOf, THICK, walkable } from "./map.js";
+import { LOW, apart, blockedAt, crossAt, pushOut, segDistance, THICK, walkable } from "./map.js";
 import { think } from "./ai.js";
 import { callHelp, hearBlast, hearCalls, spot } from "./sense.js";
 import { castUnit, kindsStep } from "./kinds.js";
+import { done, holdLeft, worksOf, worksStep } from "./gates.js";
+import { artsStep, softened } from "./arts.js";
+import { climb, gadgetsStep, leave, ridesOf, useGadget } from "./gadgets.js";
 import { burnStep, callStrike, drumHit, hurtDrum, pendingStep, scatter, takeGear } from "./gear.js";
 
 export const STEP = 1 / 60;
@@ -43,10 +46,9 @@ export class Shooter {
     this.rnd = seeded(seed);
     this.fate = seeded(seed * 31 + 991); // who comes and what lies about: a stream of its own, so a game without them plays as ever
     this.pending = []; // what is set to go off: {at, t, r, damage, by, what} (gear.js)
-    this.solids = solidsOf(game.map);
-    this.nav = makeNav(this.solids, R);
-    const reach = (this.reach = this.nav.region(...game.player.at));
-    this.spots = coverSpots(this.solids, R).filter((p) => reach(p.x, p.y)); // not the far side of a wall round a closed block
+    Object.assign(this, worksOf(game, R)); // solids, nav, reach, spots (not the far side of a wall round a closed block), works
+    this.domes = []; // shields that stand on the ground: {x, y, r, until} (gadgets.js)
+    this.rings = []; // where a boss's blow is about to land: {x, y, r, at, t}
     this.units = [];
     this.bullets = [];
     this.grenades = [];
@@ -63,8 +65,9 @@ export class Shooter {
     this.supplies = (game.supplies ?? []).map(([x, y]) => ({ x, y, taken: false }));
     this.arms = (game.pickups ?? []).map(({ at: [x, y], weapon }) => ({ x, y, weapon: drawn(this, game.arsenal?.[weapon]) ?? weapon, taken: false })); // guns found on the way
     this.intel = game.intel ? { x: game.intel[0], y: game.intel[1], taken: false } : null; // the case of papers off the way (operation mode)
-    this.fights = (game.fights ?? []).map((f, i) => ({ ...f, i, state: "waiting", since: 0, later: (f.later ?? []).map((l) => ({ ...l, done: false })) }));
-    for (const f of this.fights) for (const g of f.groups ?? []) this.spawnGroup(g, f, g.at);
+    this.fights = (game.fights ?? []).map((f, i) => ({ ...f, i, state: f.trigger ? "held" : "waiting", since: 0, later: (f.later ?? []).map((l) => ({ ...l, done: false })) }));
+    for (const f of this.fights) if (!f.trigger) for (const g of f.groups ?? []) this.spawnGroup(g, f, g.at);
+    this.rides = ridesOf(this); // heavy guns and machines to climb into
     Object.assign(this, scatter(this)); // items, drums
   }
 
@@ -196,10 +199,14 @@ export class Shooter {
     this.time += STEP;
     for (const u of this.units) {
       if (!u.alive) continue;
-      u.intent = u === this.player ? intent : think(this, u);
+      u.intent = u === this.player ? intent : u.stun > 0 || u.dived ? {} : think(this, u);
+      if (u.rooted > this.time) u.intent = { ...u.intent, mx: 0, my: 0 };
       this.act(u, u.intent);
     }
     kindsStep(this, STEP);
+    artsStep(this, STEP);
+    gadgetsStep(this, STEP);
+    worksStep(this, STEP);
     this.freeTrapped();
     burnStep(this, STEP);
     pendingStep(this, STEP);
@@ -295,6 +302,8 @@ export class Shooter {
     u.flinch = Math.max(0, u.flinch - dt);
     if (u.stim > 0) u.stim -= dt;
     if (it.strike && u === this.player) callStrike(this, u, it.strike);
+    if (it.gadget && u === this.player) useGadget(this, u, it.gadget);
+    if (it.use && u === this.player) climb(this, u);
     // aim: the player turns at once, the computer's soldiers swing their guns round, turrets slowly
     if (it.ax !== undefined) {
       u.aimAt = [it.ax, it.ay];
@@ -368,7 +377,7 @@ export class Shooter {
     if (it.fire2 && def.weapon2 && !u.roll) this.trigger(u, this.weaponOf(u, "weapon2"), "cool2");
     u.bloom = Math.max(0, u.bloom - (w?.recover ?? 10) * dt);
     if (it.grenade && u.grenades > 0 && !u.throwCool && !u.roll) this.throwGrenade(u, it.grenade);
-    if (u.side === "us" && this.time - u.hurtAt > REGEN.wait) u.hp = Math.min(def.hp, u.hp + REGEN.rate * dt);
+    if (u.side === "us" && !u.ride && this.time - u.hurtAt > REGEN.wait) u.hp = Math.min(def.hp, u.hp + REGEN.rate * dt);
   }
 
   nearCover(u) {
@@ -427,6 +436,20 @@ export class Shooter {
     this.stats.shots += u === this.player ? 1 : 0;
     this.events.push({ type: "shot", u, weapon: g ? g.name : u.def.weapon2, at: [sx, sy, z], yaw: u.aimYaw });
     if (g && w.mag && g.mag <= 0) this.startReload(u);
+  }
+
+  /** An arc gun's charge jumps on from the one it hit to the next near him, weaker each time. */
+  leap(from, b) {
+    const struck = new Set([from.id]);
+    let at = from;
+    for (let i = 1; i < b.w.chain; i++) {
+      const next = this.units.filter((o) => o.alive && o.side !== b.side && !struck.has(o.id) && Math.hypot(o.x - at.x, o.y - at.y) < 5.5 && this.sees(at, o)).sort((p, q) => Math.hypot(p.x - at.x, p.y - at.y) - Math.hypot(q.x - at.x, q.y - at.y))[0];
+      if (!next) return;
+      struck.add(next.id);
+      this.events.push({ type: "arcs", from: [at.x, at.y, this.chest(at)], to: [next.x, next.y, this.chest(next)] });
+      this.hurt(next, b.w.damage * 0.65 ** i, b.by, b.w);
+      at = next;
+    }
   }
 
   /** Rounds thrown in an arc over whatever stands between (a grenade launcher, a mortar): they burst where they strike. */
@@ -511,6 +534,7 @@ export class Shooter {
         if (b.w.splash) this.explode(at, b.w.splash, b.w.blast ?? b.w.damage, b.by, b.w.pierce, "shell"); // a shell: the blast is the damage
         else if (victim && b.w.burn) victim.burn = { left: 2.2, rate: b.w.burn, owed: victim.burn?.owed ?? 0, by: b.by };
         if (victim && !b.w.splash) this.hurt(victim, b.w.damage * (1 - (victim.def.armor ?? 0)), b.by, b.w, Math.atan2(b.vy, b.vx));
+        if (victim && b.w.chain) this.leap(victim, b);
         continue;
       }
       [b.x, b.y, b.z] = [qx, qy, qz];
@@ -521,6 +545,8 @@ export class Shooter {
 
   hurt(o, damage, by, w, yaw = by ? Math.atan2(o.y - by.y, o.x - by.x) : 0) {
     if (!o.alive || damage <= 0) return;
+    damage = softened(this, o, damage) * (this.time - (o.saved ?? -9) < 1.2 ? 0 : 1);
+    if (damage <= 0) return;
     if (o.vest > 0) { // body armour takes most of it while it lasts
       const taken = Math.min(o.vest, damage * 0.75);
       o.vest -= taken;
@@ -538,6 +564,12 @@ export class Shooter {
     this.stats.damage[key] = (this.stats.damage[key] ?? 0) + damage;
     if (by === this.player) this.stats.hits += 1;
     if (o === this.player) this.stats.hurt += damage;
+    if (o.hp <= 0 && o.ride) { // the machine is gone, the one in it is thrown clear
+      const at = [o.x, o.y, 0.8];
+      leave(this, o, true);
+      this.pending.push({ at, t: 0.05, r: 3, damage: 60, by: o, what: "bomb" });
+      return;
+    }
     const kill = o.hp <= 0;
     if (kill) {
       o.alive = false;
@@ -622,7 +654,7 @@ export class Shooter {
   runFights() {
     const p = this.player;
     for (const f of this.fights) {
-      if (f.state === "clear") continue;
+      if (f.state === "clear" || f.state === "held") continue;
       const [x0, y0, x1, y1] = f.zone;
       if (f.state === "waiting" && p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1) f.entered = true; // they do not know yet
       if (f.state !== "on") continue;
@@ -637,8 +669,9 @@ export class Shooter {
         this.events.push({ type: "more", fight: f, at: l.from });
       }
       const left = this.units.some((u) => u.alive && u.fight === f);
-      if (!left && f.later.every((l) => l.done)) {
+      if (!left && f.later.every((l) => l.done) && !holdLeft(this, f)) {
         f.state = "clear";
+        if (f.room) done(this, `clear:${f.room}`);
         this.events.push({ type: "fight", fight: f, on: false });
       }
     }

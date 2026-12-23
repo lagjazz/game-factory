@@ -1,0 +1,17 @@
+{
+ "from": "scifi/out/drone",
+ "mesh": "drone_model.fbx",
+ "height": 0.75,
+ "tris": 5000,
+ "own_centre": true,
+ "texture": 512,
+ "clips": {},
+ "materials": {
+  "drone_mat": {
+   "base": "drone_BC.tga",
+   "normal": "drone_N.tga",
+   "orm": "drone_ORM.tga",
+   "glow": "drone_EM.tga"
+  }
+ }
+}

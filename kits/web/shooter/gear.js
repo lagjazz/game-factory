@@ -2,12 +2,14 @@
 // much of each ("loot": {medkit: 3, vest: 1, stim: 1, radio: 1}, "drums": 2 a fight); where they lie is drawn anew every game.
 // Do not edit: change game.json instead.
 import { segDistance } from "./map.js";
+import { GADGETS } from "./gadgets.js";
 
 export const GEAR = {
   medkit: { name: "Medical kit", say: "+60 health", wants: (p) => p.hp < p.def.hp * 0.95, give: (p) => (p.hp = Math.min(p.def.hp, p.hp + 60)) },
   vest: { name: "Body armour", say: "Takes the next 60 damage", wants: (p) => (p.vest ?? 0) < 45, give: (p) => (p.vest = 60) },
   stim: { name: "Stimulant", say: "Faster for 12 seconds", wants: (p) => !(p.stim > 0), give: (p) => (p.stim = 12) },
   radio: { name: "Field radio", say: "E calls an air strike", wants: () => true, give: (p) => (p.strikes = (p.strikes ?? 0) + 1) },
+  ...Object.fromEntries(Object.entries(GADGETS).map(([k, g]) => [k, { name: g.name, say: `V: ${g.say}`, gadget: true, wants: (p) => p.gadget !== k, give: (p) => Object.assign(p, { gadget: k, gadgetWait: 0 }) }])),
 };
 export const DRUM = { r: 0.36, height: 1.0, hp: 22, blast: 3.6, damage: 115 };
 const STRIKE = { wait: 1.7, shells: 7, every: 0.16, wide: 4.2, r: 3.6, damage: 150 };
@@ -29,7 +31,8 @@ export function scatter(sim) {
     list.push(it);
     taken.push(it);
   };
-  const items = [];
+  const items = (sim.game.gear ?? []).map(({ at: [x, y], kind }) => ({ x, y, kind, taken: false })); // what the map itself lays down
+  taken.push(...items);
   const kinds = Object.entries(loot).flatMap(([k, n]) => Array(n).fill(k));
   // spread along the level, one fight after another
   const start = Math.floor(sim.fate() * Math.max(1, fights.length));

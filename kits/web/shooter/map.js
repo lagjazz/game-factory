@@ -11,8 +11,8 @@ const GRID = 0.5;
 // below LOW: a sill is the wall under a window, a ruin a wall knocked down to knee height.
 // A hedge, a gravestone, a pew, a market stall: low cover. "solid": tall, drawn by the model laid over it (town.models).
 // Wire and a river's bank stop nobody's bullets, only their feet: it is no cover. A fence is a garden wall, waist high.
-export const TALL = new Set(["high", "wall", "container", "solid"]);
-export const KINDS = ["low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire", "fence", "container", "hedge", "grave", "pew", "stall", "bank", "solid"];
+export const TALL = new Set(["high", "wall", "container", "solid", "gate"]);
+export const KINDS = ["low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire", "fence", "container", "hedge", "grave", "pew", "stall", "bank", "solid", "bulwark", "gate"];
 export const topOf = (kind) => (TALL.has(kind) ? HIGH : kind === "wire" || kind === "bank" ? 0 : LOW);
 
 /** Distance from (px, py) to the segment a-b, and where along it (0..1). */
@@ -71,9 +71,16 @@ export const apart = (w, px, py, qx, qy, m) => {
   return Math.max(px, qx) < b[0] - m || Math.min(px, qx) > b[2] + m || Math.max(py, qy) < b[1] - m || Math.min(py, qy) > b[3] + m;
 };
 
-/** Everything solid on the map, from game.map. */
-export function solidsOf(map) {
+/**
+ * Everything solid on the map, from game.map. In works (map.works, level/works.js) a gate is a wall with its `gate`, and the
+ * bank of water that can be drained one with its `drain`; shut(gate) and wet(id) say which stand now (all, if left out).
+ */
+export function solidsOf(map, { shut = () => true, wet = () => true, open = false } = {}) {
   const walls = (map.cover ?? []).map(([ax, ay, bx, by, kind = "low"], i) => ({ id: i, ax, ay, bx, by, kind, top: topOf(kind), low: topOf(kind) === LOW }));
+  if (map.works && !open) {
+    for (const gate of map.works.gates) if (shut(gate)) walls.push({ id: walls.length, ax: gate.line[0], ay: gate.line[1], bx: gate.line[2], by: gate.line[3], kind: "gate", top: HIGH, low: false, gate: gate.id });
+    for (const { id, wall: [ax, ay, bx, by] } of map.works.banks) if (wet(id)) walls.push({ id: walls.length, ax, ay, bx, by, kind: "bank", top: 0, low: false, drain: id });
+  }
   const rounds = [
     ...(map.town?.rounds ?? []).map(([x, y, r]) => ({ x, y, r })),
     ...(map.ruins ?? []).map(([x, y, r]) => ({ x, y, r: r * RUIN_FILL })),
@@ -182,19 +189,43 @@ function buckets(solids, r) {
 }
 
 /** A grid for walking round things: A* on half metres, then straightened. */
-export function makeNav(solids, r = 0.45) {
+export function makeNav(first, r = 0.45) {
+  let solids = first;
   const [x0, y0, x1, y1] = solids.size;
   const [w, h] = [Math.ceil((x1 - x0) / GRID), Math.ceil((y1 - y0) / GRID)];
   const open = new Uint8Array(w * h);
-  const near = buckets(solids, r + 0.05);
-  for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) {
+  let near = buckets(solids, r + 0.05);
+  const look = (i0, j0, i1, j1) => {
+    for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
       const [x, y] = [x0 + (i + 0.5) * GRID, y0 + (j + 0.5) * GRID];
       const [px, py] = pushOut(near(x, y), x, y, r + 0.05);
       open[j * w + i] = Math.hypot(px - x, py - y) < GRID / 2 ? 1 : 0; // one fits somewhere in the cell: a 2 m doorway is never missed
     }
+  };
+  look(0, 0, w, h);
+  /** Something was opened or shut inside [x0, y0, x1, y1]: look at the squares round it again, and only at them. */
+  const update = (now, [ax, ay, bx, by]) => {
+    solids = now;
+    near = buckets(solids, r + 0.05);
+    const m = r + THICK + GRID;
+    const [i0, j0] = cellOf(ax - m, ay - m);
+    const [i1, j1] = cellOf(bx + m, by + m);
+    look(i0, j0, i1 + 1, j1 + 1);
+  };
   const cellOf = (x, y) => [Math.max(0, Math.min(w - 1, Math.floor((x - x0) / GRID))), Math.max(0, Math.min(h - 1, Math.floor((y - y0) / GRID)))];
   const centre = (i, j) => [x0 + (i + 0.5) * GRID, y0 + (j + 0.5) * GRID];
+  /** The open square nearest to (x, y) with no wall between: one pressed against cover is not on its other side. */
+  const squareOf = (x, y) => {
+    const [i, j] = cellOf(x, y);
+    if (open[j * w + i]) return [i, j];
+    const list = [];
+    for (let b = Math.max(0, j - 3); b <= Math.min(h - 1, j + 3); b++) for (let a = Math.max(0, i - 3); a <= Math.min(w - 1, i + 3); a++) {
+      if (open[b * w + a]) list.push([Math.hypot(centre(a, b)[0] - x, centre(a, b)[1] - y), a, b]);
+    }
+    list.sort((p, q) => p[0] - q[0]);
+    const near1 = list.find(([, a, b]) => walkable(solids, x, y, ...centre(a, b), 0));
+    return near1 ? near1.slice(1) : nearestOpen(i, j);
+  };
   const nearestOpen = (i, j) => {
     for (let k = 0; k < 12; k++)
       for (let dj = -k; dj <= k; dj++)
@@ -210,8 +241,8 @@ export function makeNav(solids, r = 0.45) {
   /** Corner points from (ax, ay) to (bx, by), the last one (bx, by) itself; [] if there is no way. */
   function path(ax, ay, bx, by) {
     if (walkable(solids, ax, ay, bx, by, r)) return [[bx, by]];
-    const s = nearestOpen(...cellOf(ax, ay));
-    const g = nearestOpen(...cellOf(bx, by));
+    const s = squareOf(ax, ay);
+    const g = squareOf(bx, by);
     if (!s || !g) return [];
     costs.fill(Infinity);
     closed.fill(0);
@@ -292,7 +323,7 @@ export function makeNav(solids, r = 0.45) {
   /** Every cell one can walk to from (x, y): a test (px, py) => true or false. */
   function region(x, y) {
     const seen = new Uint8Array(w * h);
-    const s = nearestOpen(...cellOf(x, y));
+    const s = squareOf(x, y);
     if (s) {
       const todo = [s[1] * w + s[0]];
       seen[todo[0]] = 1;
@@ -314,5 +345,5 @@ export function makeNav(solids, r = 0.45) {
       return false;
     };
   }
-  return { path, region, open, w, h, cellOf, isOpen: (x, y) => open[cellOf(x, y)[1] * w + cellOf(x, y)[0]] === 1 };
+  return { path, region, update, open, w, h, cellOf, isOpen: (x, y) => open[cellOf(x, y)[1] * w + cellOf(x, y)[0]] === 1 };
 }

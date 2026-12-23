@@ -1,0 +1,29 @@
+{
+ "from": "scifi/out/acs",
+ "mesh": "Mech_ASC17.fbx",
+ "height": 1.5,
+ "tris": 4000,
+ "clips": {
+  "idle": "Anim_ACS17_Idle.fbx",
+  "walk": "Anim_ACS17_MoveWalkForw.fbx",
+  "back": "Anim_ACS17_MoveWalkBack.fbx",
+  "left": "Anim_ACS17_StrafeLeft.fbx",
+  "right": "Anim_ACS17_StrafeRight.fbx",
+  "fire": "Anim_ACS17_Attack.fbx",
+  "die": "Anim_ACS17_Dead1.fbx"
+ },
+ "materials": {
+  "Material #38": {
+   "base": "Tex_ACS17_BaseColor.tga",
+   "normal": "Tex_ACS17_unreal_Normal.tga",
+   "orm": "Tex_ACS17_OcclusionRoughnessMetallic.tga"
+  },
+  "Material #39": {
+   "base": "Tex_ACS17_light.tga",
+   "glow": "Tex_ACS17_light.tga"
+  }
+ },
+ "drop_materials": [
+  "Material #39"
+ ]
+}

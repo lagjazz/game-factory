@@ -36,8 +36,17 @@ export function noticeRate(sim, u, o) {
   return SIGHT.rate * side * Math.max(0.12, 1.1 - d / range);
 }
 
+/** In a works map a boss waits in his hall, whatever he hears, till someone comes near it (or shoots him). */
+export function waits(sim, u) {
+  if (!sim.works || !u.def.boss || !u.fight) return false;
+  const [x0, y0, x1, y1] = u.fight.zone;
+  const p = sim.player;
+  return p.x < x0 - 1 || p.x > x1 + 1 || p.y < y0 - 1 || p.y > y1 + 1;
+}
+
 /** Every think: an unaware soldier looks, listens and grows suspicious. Returns what it suspects, if anything. */
 export function perceive(sim, u, b, dt) {
+  if (waits(sim, u)) return null;
   let best = null;
   for (const o of sim.foesOf(u)) {
     const r = noticeRate(sim, u, o);
@@ -76,7 +85,7 @@ export function hearCalls(sim) {
   for (const c of due) {
     if (!c.from.alive) continue;
     for (const u of sim.units) {
-      if (!u.alive || u.alert || u.side !== c.from.side || u.fight !== c.from.fight || near(u, c.from.x, c.from.y) > CALL.range) continue; // the shout is for one's own squad
+      if (!u.alive || u.alert || waits(sim, u) || u.side !== c.from.side || u.fight !== c.from.fight || near(u, c.from.x, c.from.y) > CALL.range) continue; // the shout is for one's own squad
       u.alert = true;
       u.aware = 1;
       u.alertAt = sim.time;
@@ -90,7 +99,7 @@ export function hearCalls(sim) {
 /** A blast wakes everyone who hears it; they know it came from over there. */
 export function hearBlast(sim, [x, y], by) {
   for (const u of sim.units) {
-    if (!u.alive || u.alert || u.side === by?.side || near(u, x, y) > HEAR.boom) continue;
+    if (!u.alive || u.alert || waits(sim, u) || u.side === by?.side || near(u, x, y) > HEAR.boom) continue;
     u.aware = Math.max(u.aware, 0.9);
     u.brain.look = by ? [by.x, by.y] : [x, y];
     if (near(u, x, y) < HEAR.boom * 0.6) spot(sim, u, by ?? sim.player, by ? [by.x + (sim.rnd() - 0.5) * 6, by.y + (sim.rnd() - 0.5) * 6] : [x, y]);
@@ -105,7 +114,7 @@ export function callHelp(sim) {
     if (!u.alive || !u.alert || u.helping !== undefined || sim.time - u.firedAt > 0.35 || !u.brain.last) continue;
     const fight = u.fight ?? sim;
     const near1 = sim.units
-      .filter((v) => v !== u && v.alive && !v.alert && v.side === u.side && !v.def.vehicle && near(v, u.x, u.y) <= HELP.range)
+      .filter((v) => v !== u && v.alive && !v.alert && !waits(sim, v) && v.side === u.side && !v.def.vehicle && near(v, u.x, u.y) <= HELP.range)
       .filter((v) => canWalkTo(sim, v, u))
       .sort((p, q) => near(p, u.x, u.y) - near(q, u.x, u.y));
     for (const v of near1) {

@@ -5,6 +5,9 @@ import { blockedAt, crossAt, segDistance, THICK } from "./map.js";
 import { perceive, SUSPECT } from "./sense.js";
 import { armoured, ROLES } from "./kinds.js";
 import { GEAR } from "./gear.js";
+import { warded } from "./arts.js";
+import { isMachine } from "./gadgets.js";
+import { outOfRings, reachable, waitForLight, wayTo } from "./gates.js";
 
 const THINK = 0.25; // seconds between decisions; aiming and walking go on every step
 const SEE = 26; // metres: how far an alert soldier sees
@@ -43,10 +46,10 @@ export function think(sim, u) {
     b.dt = sim.time - (b.prev ?? sim.time);
     b.prev = sim.time;
     b.next = sim.time + THINK * (0.8 + sim.rnd() * 0.4);
-    (u.def.vehicle && !u.def.role ? planVehicle : u.side === "us" ? planAlly : planEnemy)(sim, u, b);
+    (u.def.vehicle && !u.def.role ? planVehicle : u.def.role === "sentry" ? ROLES.sentry : u.side === "us" ? planAlly : planEnemy)(sim, u, b);
     if (blastAhead(sim, u, b)) b.move = null; // wait out the fuse short of it
   }
-  return act(sim, u, b);
+  return u.side === "us" ? waitForLight(sim, u, outOfRings(sim, u, act(sim, u, b))) : act(sim, u, b);
 }
 
 /** A live grenade that will burst on u's way, while u is still clear of it: walking on would take u into the blast.
@@ -66,8 +69,9 @@ function blastAhead(sim, u, b) {
 export function foeInSight(sim, u, range = SEE) {
   let best = null;
   for (const o of sim.foesOf(u)) {
-    const d = near(u, o.x, o.y) + (sim.shielded(o) && u.side === "us" ? 12 : 0); // one behind a shield is the last to shoot at
-    if (d < range && (!best || d < best.d) && sim.sees(u, o)) best = { o, d };
+    if (o.dived) continue;
+    const d = near(u, o.x, o.y) + (u.side === "us" && warded(sim, o) ? 40 : 0) + (sim.shielded(o) && u.side === "us" ? 12 : 0); // one behind a shield is the last to shoot at
+    if (near(u, o.x, o.y) < range && (!best || d < best.d) && sim.sees(u, o)) best = { o, d };
   }
   return best?.o ?? null;
 }
@@ -168,25 +172,39 @@ export function planFight(sim, u, b, { anchor, hide, shoot, flank }) {
   if (!b.watch || near({ x: tx, y: ty }, b.watch.x, b.watch.y) > 2) b.watch = { x: tx, y: ty, since: sim.time };
   const danger = sim.grenades.find((g) => near(u, g.x, g.y) < DANGER) ?? sim.grenades.find((g) => near(u, ...burstOf(g)) < DANGER);
   // nobody seen for a while from this spot: move up to one nearer the foe
-  if (seen) b.seenAt = sim.time;
+  // (ours: seen but behind his cover, out of the gun's line, is no better than unseen: go nearer or round)
+  const inLine = seen && (!sim.works || u.side !== "us" || sim.canHit(u, seen));
+  if (inLine) b.seenAt = sim.time;
   // one who came to help keeps coming, spot by spot, till it sees the foe
   const coming = Boolean(u.helping !== undefined && !seen);
   const stale = b.spot && near(u, b.spot.x, b.spot.y) < 0.6 && (coming || sim.time - (b.seenAt ?? sim.time) > (u.def.patience ?? 5));
   if (stale) {
     b.closer = near(b.spot, tx, ty) - 4;
     b.seenAt = sim.time;
-  } else if (seen) b.closer = null;
+  } else if (inLine) b.closer = null;
   const spotBad = stale || !b.spot || !covers(sim, b.spot, tx, ty) || (danger && near(b.spot, danger.x, danger.y) < DANGER) || (anchor && near(anchor, b.spot.x, b.spot.y) > 8);
   if (spotBad) {
     b.spot = pickSpot(sim, u, tx, ty, { anchor, flank, danger, closer: b.closer }) ?? (stale ? null : b.spot);
-    if (b.spot) goTo(sim, u, b, [b.spot.x, b.spot.y]);
-    else if (danger) goTo(sim, u, b, [u.x + (u.x - danger.x) * 2, u.y + (u.y - danger.y) * 2]);
+    if (b.spot) {
+      goTo(sim, u, b, [b.spot.x, b.spot.y]);
+      if (!b.move && near(u, b.spot.x, b.spot.y) > 0.6) {
+        (b.shut ??= new Set()).add(b.spot); // no way there: never again
+        b.spot = null;
+        if (!seen) goTo(sim, u, b, [tx, ty]);
+      }
+    } else if (danger) goTo(sim, u, b, [u.x + (u.x - danger.x) * 2, u.y + (u.y - danger.y) * 2]);
     else if (!seen) goTo(sim, u, b, [tx, ty]); // nowhere to hide and nothing to see: close in
     else b.move = null;
     b.phase = "hide";
     b.until = sim.time + 0.4;
   }
   const there = b.spot && near(u, b.spot.x, b.spot.y) < 0.6;
+  if (b.spot && !there && !b.move) { // pushed off it, or stopped short: go on, but not for ever
+    b.tries = b.triedFor === b.spot ? b.tries + 1 : 1;
+    b.triedFor = b.spot;
+    if (b.tries > 5) (b.shut ??= new Set()).add(b.spot), (b.spot = null);
+    else goTo(sim, u, b, [b.spot.x, b.spot.y]);
+  }
   if (there || !b.spot) {
     b.move = there ? null : b.move;
     if (sim.time >= b.until) {
@@ -229,6 +247,14 @@ function hunt(sim, u, b) {
     b.walk = false;
     return goTo(sim, u, b, [u.x + (u.x - x) * 2, u.y + (u.y - y) * 2]); // out of the blast first, running
   }
+  const ground = groundOf(u);
+  if (sim.works && ground && !onGround(ground, p.x, p.y)) {
+    // he is outside their hall: back to their posts, eyes on where he must come from, not a crowd in the doorway
+    if (u.home && near(u, ...u.home) > 1.2) !b.move && goTo(sim, u, b, u.home);
+    else b.move = null;
+    b.lookAt = [p.x, p.y];
+    return;
+  }
   const goal = b.move?.goal;
   // a fresh way at most every HUNT_REPATH seconds: a path across a big map is dear, and a dozen foes hunt at once
   const stale = !goal || near(p, goal[0], goal[1]) > 4 || near(u, goal[0], goal[1]) < 1;
@@ -261,8 +287,9 @@ function pickSpot(sim, u, tx, ty, { anchor, flank, danger, closer = null }) {
   const ground = groundOf(u);
   let best = null;
   for (const s of sim.spots) {
+    if (u.brain.shut?.has(s)) continue;
     const d = near(u, s.x, s.y);
-    if (d > 16 || !onGround(ground, s.x, s.y)) continue;
+    if (d > 16 || !onGround(ground, s.x, s.y) || (u.side === "us" && !reachable(sim, s.x, s.y))) continue;
     if (anchor && near(anchor, s.x, s.y) > 7) continue;
     if (danger && near(s, danger.x, danger.y) < DANGER + 1) continue;
     if (taken.some((t) => near(t, s.x, s.y) < 1.3)) continue;
@@ -372,6 +399,37 @@ function act(sim, u, b) {
   return it;
 }
 
+/** The fight to go to next: the first in order that can be walked to; without gates simply the first left. */
+function nextFight(sim, u) {
+  const open = sim.fights.filter((f) => f.state !== "clear" && f.state !== "held");
+  if (!sim.works) return open[0];
+  const by = open.map((f) => ({ f, o: sim.units.filter((o) => o.alive && o.fight === f && reachable(sim, o.x, o.y)).length })).find((x) => x.o);
+  return by?.f ?? open.find((f) => sim.units.some((o) => o.alive && o.fight === f)) ?? open.find((f) => u.x > f.zone[0] && u.x < f.zone[2] && u.y > f.zone[1] && u.y < f.zone[3]);
+}
+
+/** Metres to walk to o (Infinity: no way). */
+function wayLong(sim, u, o) {
+  if (!reachable(sim, o.x, o.y)) return Infinity;
+  let [x, y, d] = [u.x, u.y, 0];
+  for (const [a, b] of sim.nav.path(u.x, u.y, o.x, o.y)) [d, x, y] = [d + Math.hypot(a - x, b - y), a, b];
+  return d || Infinity;
+}
+
+/** Where the way leads on from here when no foe can be reached. */
+function onward(sim, u) {
+  const f = nextFight(sim, u);
+  const o = f && sim.units.find((x) => x.alive && x.fight === f);
+  return wayTo(sim, o ? [o.x, o.y] : (sim.game.exit?.slice(0, 2) ?? [u.x, u.y])).at;
+}
+
+/** When the computer player uses what he carries. */
+function gadgetFor(sim, u, b, it) {
+  if (!u.gadget || u.gadgetWait > 0) return;
+  const foes = sim.foesOf(u).filter((o) => o.alert && near(u, o.x, o.y) < 16);
+  const use = { dome: u.hp < u.def.hp * 0.5 && foes.length > 0, emp: foes.some((o) => isMachine(o) && near(u, o.x, o.y) < 9), sentry: foes.length > 1, blink: false }[u.gadget];
+  if (use) it.gadget = b.target ? [b.target.x, b.target.y] : [u.x + 1, u.y];
+}
+
 /** The player played by the computer (for the gate): walks to the next fight, then fights like everyone else. */
 const STALK = 6; // seconds the computer player keeps after a foe it set out to creep up on, out of sight
 export function playerBot(sim, { skill = 0.6 } = {}) {
@@ -380,8 +438,12 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
   b.skill = skill;
   if (!b.next || sim.time >= b.next) {
     b.next = sim.time + THINK;
-    const busy = foeInSight(sim, u) || sim.foesOf(u).some((o) => o.alert && near(u, o.x, o.y) < SEE);
-    const seen = busy && foeInSight(sim, u);
+    const known = sim.foesOf(u).some((o) => o.alert && near(u, o.x, o.y) < SEE);
+    let busy = foeInSight(sim, u) || known;
+    // one who does not know of us and stands where we cannot walk (over a pit, beyond a gate) is left in peace
+    const spied = busy && foeInSight(sim, u);
+    const seen = spied && (spied.alert || !sim.works || wayLong(sim, u, spied) < 20 + near(u, spied.x, spied.y)) ? spied : null;
+    busy = seen || known; // (one spied over a pit is no business of ours yet)
     if (!busy) b.safe = [u.x, u.y];
     const foes = sim.foesOf(u).filter((o) => o.alert && near(u, o.x, o.y) < SEE + 4);
     // a grenade at our feet comes before anything else: get out of its reach, behind something if we can
@@ -454,40 +516,54 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
       b.lastNade = sim.time;
       b.grenade = [seen.x, seen.y];
     }
+    // a stand-off (they wait, we wait): after a while go in, shooting
+    if (sim.works && busy && !b.healing) {
+      const near1 = foes.filter((o) => reachable(sim, o.x, o.y) && !warded(sim, o)).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0];
+      const fresh = Math.max(b.quietFrom ?? 0, u.hurtAt, ...foes.map((o) => o.hurtAt));
+      if (!b.quietFrom) b.quietFrom = sim.time;
+      if (near1 && sim.time - fresh > 9) {
+        const easy = foes.filter((o) => near(u, o.x, o.y) < 24 && sim.canHit(u, o) && !warded(sim, o)).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0];
+        if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, near1.x, near1.y) > 2) goTo(sim, u, b, [near1.x, near1.y]);
+        return Object.assign(b, { spot: null, target: easy ?? null, fire: Boolean(easy), lookAt: easy ? null : [near1.x, near1.y], err: [0, 0] }), act(sim, u, b);
+      }
+    } else b.quietFrom = 0;
     const sneaking = seen && !seen.alert && !sim.foesOf(u).some((o) => o.alert && near(u, o.x, o.y) < SEE) && near(u, seen.x, seen.y) > 15;
     if (sneaking) {
       // it has not seen us: creep closer before the first shot
       b.stalk = { o: seen, until: sim.time + STALK };
       if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, seen.x, seen.y) > 3) goTo(sim, u, b, [seen.x, seen.y]);
       Object.assign(b, { target: null, fire: false, spot: null, lookAt: [seen.x, seen.y] });
-    } else if (seen || (busy && b.last && sim.time - b.last.at < 15)) planFight(sim, u, b, { anchor: null, hide: [0.4, 0.9], shoot: [1.2, 2.2], flank: false });
+    } else if ((seen && (reachable(sim, seen.x, seen.y) || near(u, seen.x, seen.y) < 24)) || (busy && b.last && sim.time - b.last.at < 15 && reachable(sim, b.last.x, b.last.y))) planFight(sim, u, b, { anchor: null, hide: [0.4, 0.9], shoot: [1.2, 2.2], flank: false });
     else if (busy) {
-      // they know where we are but we see none: go and find the nearest
-      const foe = sim.foesOf(u).filter((o) => o.alert).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0];
+      // they know where we are but we see none: a gun lying close by first, then find the nearest
+      const arm = sim.works && sim.arms.find((a) => !a.taken && near(u, a.x, a.y) < 18 && reachable(sim, a.x, a.y));
+      const foe = arm ?? sim.foesOf(u).filter((o) => o.alert && reachable(sim, o.x, o.y)).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0] ?? { x: onward(sim, u)[0], y: onward(sim, u)[1] };
       if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, foe.x, foe.y) > 3) goTo(sim, u, b, [foe.x, foe.y]);
       Object.assign(b, { target: null, fire: false, spot: null });
     }
     else {
       const left = sim.foesOf(u);
-      const next = sim.fights.find((f) => f.state !== "clear");
+      const next = nextFight(sim, u);
       // the one we set out to creep up on, though a doorway's edge hides it a moment; else the nearest
       const stalked = b.stalk && sim.time < b.stalk.until && b.stalk.o.alive && !b.stalk.o.alert ? b.stalk.o : null;
       const foe = stalked ?? (next && left.filter((o) => o.fight === next).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0]);
-      const arm = sim.arms.find((a) => !a.taken && near(u, a.x, a.y) < 18);
+      const arm = sim.arms.find((a) => !a.taken && near(u, a.x, a.y) < 18 && reachable(sim, a.x, a.y));
       // a thing it set out for it fetches (the way there may lead round a house), but not for ever
       if (!b.fetch || b.fetch.it.taken || sim.time > b.fetch.until) {
-        const it = sim.items.find((x) => !x.taken && !b.fetched?.has(x) && GEAR[x.kind].wants(u) && near(u, x.x, x.y) < 14);
+        const it = sim.items.find((x) => !x.taken && !b.fetched?.has(x) && GEAR[x.kind].wants(u) && near(u, x.x, x.y) < 14 && reachable(sim, x.x, x.y));
         b.fetch = it ? { it, until: sim.time + 25 } : null;
         if (it) (b.fetched ??= new Set()).add(it);
       }
       const gear = b.fetch?.it;
-      const goal = arm ? [arm.x, arm.y] : gear ? [gear.x, gear.y] : foe ? [foe.x, foe.y] : next ? [(next.zone[0] + next.zone[2]) / 2, (next.zone[1] + next.zone[3]) / 2] : sim.game.exit ?? [u.x, u.y];
+      const plain = arm ? [arm.x, arm.y] : gear ? [gear.x, gear.y] : foe ? [foe.x, foe.y] : next ? [(next.zone[0] + next.zone[2]) / 2, (next.zone[1] + next.zone[3]) / 2] : sim.game.exit?.slice(0, 2) ?? [u.x, u.y];
+      const goal = wayTo(sim, plain).at; // through what must be opened first
       if (!b.move || near({ x: b.move.goal[0], y: b.move.goal[1] }, ...goal) > 3) goTo(sim, u, b, goal);
       Object.assign(b, { target: null, fire: false, spot: null });
     }
   }
-  const it = act(sim, u, b);
+  const it = waitForLight(sim, u, outOfRings(sim, u, act(sim, u, b)));
   it.auto = true;
+  gadgetFor(sim, u, b, it);
   // the radio: for a boss or a tank, kept off our own feet
   if (u.strikes > 0 && b.target && (b.target.def.boss || armoured(b.target)) && near(u, b.target.x, b.target.y) > 10) it.strike = [b.target.x, b.target.y];
   const unaware = sim.foesOf(u).filter((o) => !o.alert && near(u, o.x, o.y) < 28);

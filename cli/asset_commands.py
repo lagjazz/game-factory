@@ -318,6 +318,21 @@ def gun_prep(src: Path, dst: Path, length: float, grip: float, flip: bool):
         raise click.ClickException(str(exc)) from exc
 
 
+@click.command("mech")
+@click.argument("spec", type=FILE)
+@click.argument("out", type=OUT)
+def mech(spec: Path, out: Path):
+    """A machine (or a standing thing) from an exported Unreal pack, with its motions, as one GLB: kits/web/mechs/NAME.json."""
+    import json
+
+    from factory.workers.mech import make_mech
+
+    try:
+        click.echo(json.dumps(make_mech(spec, out), indent=2))
+    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+
+
 @click.command("motion")
 @click.argument("prompt")
 @click.argument("out_dir", type=OUT)
@@ -359,4 +374,4 @@ def motion_strip(model: Path, out: Path, clip: str, frames: int):
         raise click.ClickException(str(exc)) from exc
 
 
-COMMANDS = (motion, motion_strip, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set, sfx_find, sfx_carve, unity_extract, unity_model, ue_mixamo, ue_export_cmd, ue_anim, rigify_mixamo, gun_prep)
+COMMANDS = (motion, motion_strip, guide, asset_qa, uv_prep, normal_bake, modkit, weapon_prep, polyhaven, sfx_set, sfx_find, sfx_carve, unity_extract, unity_model, ue_mixamo, ue_export_cmd, ue_anim, rigify_mixamo, gun_prep, mech)

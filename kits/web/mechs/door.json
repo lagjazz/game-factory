@@ -1,0 +1,14 @@
+{
+ "from": "scifi/out/corridor",
+ "mesh": "SM_Door.fbx",
+ "tris": 3000,
+ "texture": 512,
+ "materials": {
+  "Scifi": {
+   "base": "T_Door_D.tga",
+   "normal": "T_Door_N.tga",
+   "packed": "T_Door_RMA.tga",
+   "order": "RMA"
+  }
+ }
+}

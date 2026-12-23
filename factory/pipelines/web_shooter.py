@@ -10,21 +10,24 @@ from typing import Any
 
 from factory.pipelines import web_td
 
-GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds", "chars", "levels", "min_wins", "mix", "arsenal", "loot", "drums")
+GAME = ("kind", "title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "units", "weapons", "sounds", "chars", "levels", "min_wins", "mix", "arsenal", "loot", "drums", "gear", "rides", "mechs", "scenes")
 # what a later level may change: its place and its fights; soldiers, guns and sounds are the game's
-LEVEL = ("title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "mix", "arsenal", "loot", "drums", "min_wins")
-MAP = ("theme", "size", "cell", "roads", "ruins", "woods", "cover", "flat", "town", "props", "port")
+LEVEL = ("title", "intro", "lighting", "map", "player", "allies", "exit", "supplies", "pickups", "grenade", "fights", "mix", "arsenal", "loot", "drums", "min_wins", "gear", "rides", "scenes")
+MAP = ("theme", "size", "cell", "roads", "ruins", "woods", "cover", "flat", "town", "props", "port", "works")
 SCENERY = ("tree", "barrel", "tank")  # map.props on a hand-made map (gf map-dress, kits/web/shooter/level/redress.js)
-COVER_KINDS = ("low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire", "fence", "container", "hedge", "grave", "pew", "stall", "bank", "solid")  # kits/web/shooter/map.js KINDS
+COVER_KINDS = ("low", "high", "wall", "sill", "ruin", "car", "sandbag", "planter", "rubble", "crate", "wire", "fence", "container", "hedge", "grave", "pew", "stall", "bank", "solid", "bulwark", "gate")  # kits/web/shooter/map.js KINDS
 UNIT = ("name", "hp", "speed", "weapon", "weapons", "weapon2", "grenades", "skill", "react", "armor", "patience",
         "vehicle", "radius", "height", "turn", "keep", "lock", "model", "sight", "char",
         # the kinds beyond riflemen (kits/web/shooter/kinds.js): most = at most so many a fight when drawn from "mix"
-        "role", "most", "shield", "fly", "nimble", "bomb", "close", "muzzle", "scale", "boss")
+        "role", "most", "shield", "fly", "nimble", "bomb", "close", "muzzle", "scale", "boss",
+        # machines (arts.js, gadgets.js, mechview.js): mech = a rigged machine from "mechs"; arts = what a boss can do; node = wards a boss
+        "mech", "arts", "node", "machine", "fixed", "run", "tint")
 WEAPON = ("name", "damage", "rate", "spread", "bloom", "recover", "range", "speed", "mag", "ammo", "reload", "pellets",
-          "splash", "blast", "pierce", "laser", "model", "arc", "burn", "through", "quiet")
-ROLES = ("sniper", "rusher", "shield", "grenadier", "medic", "charger", "drone", "exo", "gunship")
-GEAR = ("medkit", "vest", "stim", "radio")  # kits/web/shooter/gear.js
-FIGHT = ("name", "zone", "groups", "later")
+          "splash", "blast", "pierce", "laser", "model", "arc", "burn", "through", "quiet", "chain", "glow")
+ROLES = ("sniper", "rusher", "shield", "grenadier", "medic", "charger", "drone", "exo", "gunship", "sentry", "blinker", "core", "still")
+ARTS = ("stomp", "strike", "beams", "blink", "dive", "ward")  # kits/web/shooter/arts.js
+GEAR = ("medkit", "vest", "stim", "radio", "dome", "emp", "sentry", "blink")  # kits/web/shooter/gear.js
+FIGHT = ("name", "zone", "groups", "later", "room", "trigger", "hold")
 GROUP = ("unit", "at", "count", "spread", "patrol", "face", "room")  # room: true for a soldier placed inside a house (gf level-make)
 LATER = ("after", "from", "groups")
 SOUNDS = {  # recorded war sounds come from `gf sfx-carve` with kits/web/specs/shooter_carve.json
@@ -150,7 +153,10 @@ def _check_unit(name: str, u: Any, weapons: dict[str, Any]) -> None:
     guns = u.get("weapons", [u["weapon"]] if "weapon" in u else [])
     if "role" in u and u["role"] not in ROLES:
         raise ShooterSpecError(f"{where}.role {u['role']!r}: one of {', '.join(ROLES)}")
-    if not guns and u.get("role") != "charger":
+    for a in u.get("arts", []):
+        if not isinstance(a, dict) or a.get("kind") not in ARTS:
+            raise ShooterSpecError(f'{where}.arts: {{"kind": one of {", ".join(ARTS)}, ...}} (kits/web/shooter/arts.js)')
+    if not guns and u.get("role") not in ("charger", "still"):
         raise ShooterSpecError(f"{where} needs a weapon (one name from weapons) or weapons (a list of names)")
     for g in [*guns, *([u["weapon2"]] if "weapon2" in u else [])]:
         if g not in weapons:
@@ -160,9 +166,20 @@ def _check_unit(name: str, u: Any, weapons: dict[str, Any]) -> None:
             _number(f"{where}.{k}", u[k], lo, hi)
     if u.get("vehicle"):
         _need(where, u, "radius", "height")
-        if u.get("role") not in ("drone", "charger"):  # those two are drawn by gearview.js
+        # drones and dogs are drawn by gearview.js, rigged machines by mechview.js, nodes, cores and heavy guns by worksview.js
+        if u.get("role") not in ("drone", "charger", "still", "core") and "mech" not in u and not u.get("fixed"):
             _need(where, u, "model")
             _call(web_td._one_of, f"{where}.model", u["model"], web_td.ENEMY_MODELS)
+
+
+def _check_works(where: str, w: Any, rooms: set[str]) -> None:
+    """A works map (kits/web/shooter/level/works.js): every gate must wait for something that exists."""
+    _need(where, w, "look", "floors", "gates", "switches", "keys", "rooms")
+    known = {f"switch:{s['id']}" for s in w["switches"]} | {f"key:{k['id']}" for k in w["keys"]} | {f"clear:{r}" for r in rooms}
+    for thing in [*w["gates"], *w["switches"], *w["keys"], *w.get("pads", [])]:
+        for need in "&".join(str(thing[k]) for k in ("open", "needs") if thing.get(k)).split("&"):
+            if need and not need.startswith("time:") and need not in known:
+                raise ShooterSpecError(f"{where}: {thing.get('id', 'a pad')} waits for {need!r}, which nothing gives ({', '.join(sorted(known))})")
 
 
 def _check_group(where: str, g: Any, game: dict[str, Any], size: list[float]) -> None:
@@ -377,6 +394,16 @@ def _validate_one(game: dict[str, Any]) -> None:
             raise ShooterSpecError(f"pickups[{i}].weapon {a['weapon']!r} is not in weapons ({', '.join(game['weapons'])})")
         _point(f"pickups[{i}].at", a["at"], size)
         _clear_of_ruins(f"pickups[{i}].at", a["at"], game["map"].get("ruins", []))
+    if "works" in game["map"]:
+        _check_works("map.works", game["map"]["works"], {f["room"] for f in game["fights"] if "room" in f})
+    for i, ride in enumerate(game.get("rides", [])):
+        _need(f"rides[{i}]", ride, "at", "unit")
+        if ride["unit"] not in game["units"]:
+            raise ShooterSpecError(f"rides[{i}].unit {ride['unit']!r} is not in units")
+        _point(f"rides[{i}].at", ride["at"], size)
+    for name, u in game["units"].items():
+        if "mech" in u and u["mech"] not in game.get("mechs", {}):
+            raise ShooterSpecError(f"units.{name}.mech {u['mech']!r} is not in mechs ({', '.join(game.get('mechs', {})) or 'none'})")
     _check_variety(game)
     _check_fights(game)
 

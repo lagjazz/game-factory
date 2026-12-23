@@ -1,0 +1,21 @@
+{
+ "from": "scifi/out/skymecha",
+ "mesh": "SkyMecha.fbx",
+ "height": 4.2,
+ "tris": 26000,
+ "clips": {
+  "idle": "SkyMecha_Idle.fbx",
+  "walk": "SkyMecha_Moveing.fbx",
+  "run": "SkyMecha_Run.fbx",
+  "hit": "SkyMecha_AttackA.fbx",
+  "cast": "SkyMecha_Skill01.fbx",
+  "fly": "SkyMecha_Flying.fbx",
+  "die": "SkyMecha_Fall_End.fbx"
+ },
+ "materials": {
+  "Material": {
+   "base": "SkyMecha_D.tga",
+   "normal": "SkyMecha_N.tga"
+  }
+ }
+}

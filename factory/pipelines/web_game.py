@@ -12,7 +12,14 @@ from typing import Any
 
 from factory import asset_lib
 from factory.config import PATHS, REPO_ROOT
-from factory.pipelines import brawler_arms, brawler_fair, web_brawler, web_fps, web_shooter, web_td
+from factory.pipelines import (
+    brawler_arms,
+    brawler_fair,
+    web_brawler,
+    web_fps,
+    web_shooter,
+    web_td,
+)
 from factory.workers import shooter_props
 from factory.workers.char_worker import SPRITE_PRESETS, bake_character
 from factory.workers.td_env import build_td_env
@@ -242,6 +249,19 @@ def shooter_guns(game: dict[str, Any], project: Path, out: Path) -> dict[str, An
     return weapons
 
 
+def shooter_mechs(game: dict[str, Any], project: Path, out: Path) -> list[str]:
+    """The rigged machines (gf mech) the game names, copied for the browser."""
+    out.mkdir(parents=True, exist_ok=True)
+    for name, ref in game.get("mechs", {}).items():
+        src = asset_lib.resolve(ref, project)
+        if not src.is_file():
+            raise GameSpecError(f"mechs.{name}: no such file: {ref}")
+        dst = out / f"{name}.glb"
+        if not dst.exists() or dst.stat().st_mtime_ns < src.stat().st_mtime_ns or dst.stat().st_size != src.stat().st_size:
+            shutil.copyfile(src, dst)
+    return sorted(game.get("mechs", {}))
+
+
 def _stock_sounds(table: dict[str, str]) -> dict[str, str]:
     """The sounds of the table that exist on this machine."""
     lib = PATHS.sound_library
@@ -359,6 +379,7 @@ def build_game(project: Path) -> dict[str, Any]:
         out["art"] = build_art(game.get("art", {}), project / "art", assets / "art")
     elif shooter:  # the tower defence battlefield, its vehicles, the soldiers' guns
         out["weapons"] = shooter_guns(game, project, assets / "guns")
+        report["mechs"] = shooter_mechs(game, project, assets / "mechs")
         levels = web_shooter.level_games(game)
         for i, level in enumerate(levels):  # each level its own ground, sky and light
             build_td_env(level["map"].get("theme", "field"), level.get("lighting", "dusk"), assets / "env" / str(i))

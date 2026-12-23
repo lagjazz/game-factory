@@ -1,0 +1,20 @@
+{
+ "from": "scifi/out/spider",
+ "mesh": "SPTANK_MODEL.fbx",
+ "height": 2.7,
+ "tris": 22000,
+ "clips": {
+  "idle": "*_idle.fbx",
+  "walk": "*_walkanim.fbx",
+  "hit": "*_melee.fbx",
+  "up": "*_jumpend.fbx"
+ },
+ "materials": {
+  "Base_mat": {
+   "base": "TX_BC_Dirty.png",
+   "normal": "TX_Normal.png",
+   "orm": "TX_ORM.png",
+   "glow": "TX_EM.png"
+  }
+ }
+}

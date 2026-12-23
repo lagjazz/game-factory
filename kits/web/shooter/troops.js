@@ -14,6 +14,7 @@ import { warpLegs } from "../core/anim/warp.js";
 import { pickMove } from "./moves.js";
 import { pointGun } from "./point.js";
 import { MUZZLE } from "./sim.js";
+import { unitsIn, weaponsIn } from "./roster.js";
 
 const THROWING = 0.6; // seconds of the throw clip after a grenade leaves the hand
 // clips that carry the rifle low in one hand (Mixamo's backward rifle walk and run): the legs play them, the chest,
@@ -23,11 +24,12 @@ const GUN_DOWN = new Set(["walk_back", "run_back"]);
 /** The characters and gun models the game names: {kits: {char: gltf}, guns: {weapon: scene}}. */
 export async function loadTroops(game, base = "./assets/") {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-  const chars = [...new Set(Object.values(game.units).map((u) => u.char).filter(Boolean))];
+  const chars = [...new Set([...unitsIn(game)].map((n) => game.units[n].char).filter(Boolean))];
   const kits = Object.fromEntries(await Promise.all(chars.map(async (c) => [c, await loader.loadAsync(`${base}chars/${c}.glb`)])));
   for (const kit of Object.values(kits)) loadKit(kit);
   const guns = {};
-  for (const [name, w] of Object.entries(game.weapons)) if (w.model) guns[name] = (await loader.loadAsync(base + w.model)).scene;
+  const carried = weaponsIn(game);
+  for (const [name, w] of Object.entries(game.weapons)) if (w.model && carried.has(name)) guns[name] = (await loader.loadAsync(base + w.model)).scene;
   return { kits, guns };
 }
 

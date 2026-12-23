@@ -1,0 +1,53 @@
+{
+ "from": "scifi/out/quad",
+ "mesh": "SK_QuadrapedMech.fbx",
+ "height": 4.2,
+ "tris": 24000,
+ "turn": 0,
+ "clips": {
+  "idle": "IdleActivated.fbx",
+  "walk": "WalkForward.fbx",
+  "back": "WalkBackwards.fbx",
+  "left": "WalkLeft.fbx",
+  "right": "WalkRight.fbx",
+  "off": "IdleInactive.fbx",
+  "wake": "Activate.fbx",
+  "die": "Deactivate.fbx"
+ },
+ "materials": {
+  "M_QuadrapedMechCockpit": {
+   "base": "T_QuadrapedMechCockpit_BaseColor.tga",
+   "normal": "T_QuadrapedMechCockpit_Normal.tga",
+   "orm": "T_QuadrapedMechCockpit_AoRoughnessMetallic.tga",
+   "glow": "T_QuadrapedMechCockpit_Emissive.tga"
+  },
+  "M_QuadrapedMech": {
+   "base": "T_QuadrapedMech_Army_BaseColor.tga",
+   "normal": "T_QuadrapedMech_Normal.tga",
+   "orm": "T_QuadrapedMech_AoRoughnessMetallic.tga",
+   "glow": "T_QuadrapedMech_Emissive.tga"
+  },
+  "M_Cannon": {
+   "base": "T_MechCannon_Army_BaseColor.tga",
+   "normal": "T_MechCannon_Normal.tga",
+   "orm": "T_MechCannon_AoRoughnessMetallic.tga",
+   "glow": "T_MechCannon_Emissive.tga"
+  },
+  "MI_M": {
+   "base": "T_MissileRack_Army_BaseColor.tga",
+   "normal": "T_MissileRack_Normal.tga",
+   "orm": "T_MissileRack_AoRoughnessMetallic.tga",
+   "glow": "T_MissileRack_Emissive.tga"
+  }
+ },
+ "add": [
+  {
+   "mesh": "SM_CannonLeft.fbx",
+   "bone": "Mech_ShoulderLeft"
+  },
+  {
+   "mesh": "SM_CannonRight.fbx",
+   "bone": "Mech_ShoulderRight"
+  }
+ ]
+}

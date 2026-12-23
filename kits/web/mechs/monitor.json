@@ -1,0 +1,14 @@
+{
+ "from": "scifi/out/corridor",
+ "mesh": "SM_Monitor.fbx",
+ "tris": 3000,
+ "texture": 512,
+ "materials": {
+  "Scifi": {
+   "base": "T_Monitor_D.tga",
+   "normal": "T_Monitor_N.tga",
+   "packed": "T_Monitor_RMA.tga",
+   "order": "RMA"
+  }
+ }
+}

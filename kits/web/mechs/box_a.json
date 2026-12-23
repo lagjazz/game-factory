@@ -1,0 +1,19 @@
+{
+ "from": "scifi/out/boxes",
+ "mesh": "SM_SciFiBox_B_A.fbx",
+ "tris": 2500,
+ "texture": 512,
+ "materials": {
+  "SciFiBox_B_A": {
+   "base": "SciFiBox_B_A_T.tga",
+   "normal": "SciFiBox_B_A_Normal_T.tga",
+   "packed": "SciFiBox_B_A_MRAE_T.tga",
+   "order": "MRAE",
+   "tint": [
+    0.4,
+    0.85,
+    1.0
+   ]
+  }
+ }
+}

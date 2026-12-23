@@ -1,0 +1,39 @@
+{
+ "from": "scifi/out/zmech",
+ "mesh": "*Mech_RiggedMesh.fbx",
+ "height": 5.6,
+ "tris": 24000,
+ "clips": {
+  "idle": "Mech_Anim_Idle.fbx",
+  "walk": "Mech_Anim_Walk.fbx",
+  "run": "Mech_Anim_Run.fbx",
+  "jump": "Mech_Anim_JumpStart.fbx",
+  "land": "Mech_Anim_JumpEnd.fbx"
+ },
+ "materials": {
+  "Mech_Legs": {
+   "base": "ZMechLowPoly_Legs_BaseColor.tga",
+   "normal": "ZMechLowPoly_Legs_Normal.png",
+   "rough": "ZMechLowPoly_Legs_Roughness.tga",
+   "metal": "ZMechLowPoly_Legs_Metallic.tga"
+  },
+  "Mech_LowerTorso": {
+   "base": "ZMechLowPoly_Torso2_BaseColor.tga",
+   "normal": "ZMechLowPoly_Torso2_Normal.png",
+   "rough": "ZMechLowPoly_Torso2_Roughness.tga",
+   "metal": "ZMechLowPoly_Torso2_Metallic.tga"
+  },
+  "Mech_Arms": {
+   "base": "ZMechLowPoly_Arms_BaseColor.tga",
+   "normal": "ZMechLowPoly_Arms_Normal.png",
+   "rough": "ZMechLowPoly_Arms_Roughness.tga",
+   "metal": "ZMechLowPoly_Arms_Metallic.tga"
+  },
+  "Mech_HeadChest": {
+   "base": "ZMechLowPoly_HeadChest_BaseColor.tga",
+   "normal": "ZMechLowPoly_HeadChest_Normal.png",
+   "rough": "ZMechLowPoly_HeadChest_Roughness.tga",
+   "metal": "ZMechLowPoly_HeadChest_Metallic.tga"
+  }
+ }
+}

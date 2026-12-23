@@ -1,0 +1,26 @@
+{
+ "from": "scifi/out/craft",
+ "mesh": "VTH_SK.fbx",
+ "height": 6.0,
+ "tris": 30000,
+ "own_centre": true,
+ "clips": {
+  "idle": "VTH_FLYFRONT_ANIM.fbx",
+  "land": "VTH_LANDING_ANIM.fbx",
+  "rise": "VTH_TAKEOFF_ANIM.fbx"
+ },
+ "materials": {
+  "Back": {
+   "base": "BACKDARK_BC_TX.tga",
+   "normal": "BACKSCIFI_NMR_TX.tga",
+   "orm": "BACKSCIFI_ORM_TX.tga",
+   "glow": "BACKSCIFI_EM_TX.tga"
+  },
+  "Front": {
+   "base": "FRONTDESERT_BC_TX.tga",
+   "normal": "FRONTSCIFI_NMR_TX.tga",
+   "orm": "FRONTSCIFI_ORM_TX.tga",
+   "glow": "FRONTSCIFI_EM_TX.tga"
+  }
+ }
+}

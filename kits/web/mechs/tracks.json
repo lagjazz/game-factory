@@ -1,0 +1,24 @@
+{
+ "from": "scifi/out/maars",
+ "mesh": "SM_Maars_SK.fbx",
+ "height": 2.3,
+ "tris": 10000,
+ "clips": {},
+ "materials": {
+  "M_MAARS_1": {
+   "base": "T_MAARS_Diffuse_Gloss.tga",
+   "normal": "T_MAARS_Normal.tga"
+  },
+  "M_MAARS_2": {
+   "base": "T_MAARS_2_Diffuse_Gloss.tga",
+   "normal": "T_MAARS_2_Normal.tga"
+  }
+ },
+ "add": [
+  {
+   "mesh": "SM_M240B_SK.fbx",
+   "bone": "Point003"
+  }
+ ],
+ "turn": 90
+}
