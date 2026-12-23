@@ -294,7 +294,13 @@ const onGround = (g, x, y) => !g || (x >= g[0] && x <= g[2] && y >= g[1] && y <=
 export function goTo(sim, u, b, [x, y]) {
   const g = groundOf(u);
   if (g) [x, y] = [Math.max(g[0], Math.min(g[2], x)), Math.max(g[1], Math.min(g[3], y))];
-  b.move = { goal: [x, y], path: sim.nav.path(u.x, u.y, x, y) };
+  let path = sim.nav.path(u.x, u.y, x, y);
+  if (!path.length && near(u, x, y) > 3 && sim.spots.length) {
+    // into a wall or a wreck: to the place nearest to it that one can stand in
+    const s = sim.spots.reduce((p, q) => (near(q, x, y) < near(p, x, y) ? q : p));
+    if (near(u, s.x, s.y) > 0.6) path = sim.nav.path(u.x, u.y, s.x, s.y);
+  }
+  b.move = path.length ? { goal: [x, y], path } : null; // no way there: think again, rather than stand with a goal and no path
 }
 
 function planVehicle(sim, u, b) {
@@ -419,8 +425,9 @@ export function playerBot(sim, { skill = 0.6 } = {}) {
       return act(sim, u, b);
     }
     // a tank and nothing that hurts it: fetch the gun that does, before anything else
-    const armour = sim.foesOf(u).some((o) => armoured(o) && (o.alert || near(u, o.x, o.y) < 30));
-    const noRockets = armour && !u.guns.some((g) => g.w.pierce && g.mag + g.spare > 0);
+    b.armour ||= sim.foesOf(u).some((o) => armoured(o) && (o.alert || near(u, o.x, o.y) < 30)); // once known of, it is not forgotten on the way back for the gun
+    if (!sim.foesOf(u).some(armoured)) b.armour = false;
+    const noRockets = b.armour && !u.guns.some((g) => g.w.pierce && g.mag + g.spare > 0);
     const hasLauncher = u.guns.some((g) => g.w.pierce);
     const heavyCase = noRockets && (sim.arms.find((a) => !a.taken && sim.game.weapons[a.weapon]?.pierce) ?? (hasLauncher ? sim.supplies.filter((c) => !c.taken).sort((a, c) => near(u, a.x, a.y) - near(u, c.x, c.y))[0] : null));
     if (heavyCase) {

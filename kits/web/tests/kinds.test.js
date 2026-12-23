@@ -155,6 +155,30 @@ describe("the kinds", () => {
   });
 });
 
+describe("nobody is lost", () => {
+  it("one shoved into a closed pocket comes out at the nearest place one can walk to", () => {
+    const pocket = [[8, 4, 12, 4, "high"], [8, 8, 12, 8, "high"], [8, 4, 8, 8, "high"], [12, 4, 12, 8, "high"], [2, -3, 5, -3]];
+    const s = new Shooter(game({ cover: pocket, fights: [fight("foe", [4, 0])] }), 1);
+    const u = foe(s);
+    still(s, u);
+    Object.assign(u, { x: 10, y: 6 });
+    expect(s.reach(10, 6)).toBe(false);
+    run(s, {}, 2);
+    expect([u.x, u.y]).toEqual([10, 6]);
+    run(s, {}, 2.5);
+    expect(s.reach(u.x, u.y)).toBe(true);
+  });
+});
+
+describe("the squad", () => {
+  it("never walls the player in: in a corridor he gets past two of them", () => {
+    const s = new Shooter(game({ cover: [[-20, 0.7, -9, 0.7, "high"], [-20, -0.7, -9, -0.7, "high"], [-9, 0.7, 2, 0.7, "high"], [-9, -0.7, 2, -0.7, "high"]], player: { unit: "p", at: [-15, 0] }, allies: [{ unit: "foe", at: [-12, 0] }, { unit: "foe", at: [-11, 0] }] }), 1);
+    s.units.forEach((u) => u !== s.player && still(s, u));
+    run(s, { mx: 1, my: 0 }, 5);
+    expect(s.player.x).toBeGreaterThan(0);
+  });
+});
+
 describe("guns and gear", () => {
   const armed = (gun, more = {}) => new Shooter(game({ cover: [], units: { ...UNITS, p: { ...UNITS.p, weapon: gun } }, fights: [fight("foe", [2, 0])], ...more }), 1);
   it("a rail goes through everyone in line", () => {

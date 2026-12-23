@@ -45,7 +45,7 @@ export class Shooter {
     this.pending = []; // what is set to go off: {at, t, r, damage, by, what} (gear.js)
     this.solids = solidsOf(game.map);
     this.nav = makeNav(this.solids, R);
-    const reach = this.nav.region(...game.player.at);
+    const reach = (this.reach = this.nav.region(...game.player.at));
     this.spots = coverSpots(this.solids, R).filter((p) => reach(p.x, p.y)); // not the far side of a wall round a closed block
     this.units = [];
     this.bullets = [];
@@ -200,6 +200,7 @@ export class Shooter {
       this.act(u, u.intent);
     }
     kindsStep(this, STEP);
+    this.freeTrapped();
     burnStep(this, STEP);
     pendingStep(this, STEP);
     hearCalls(this);
@@ -643,6 +644,22 @@ export class Shooter {
     }
   }
 
+  /** One shoved into a pocket nobody can walk to (between a wall and a wreck) could never be found, nor get out: after
+   *  three seconds he stands at the nearest place that can be reached. */
+  freeTrapped() {
+    if (Math.floor(this.time / 0.5) === Math.floor((this.time - STEP) / 0.5)) return; // twice a second will do
+    // pressed against his cover one stands in a square too narrow to walk in: that is no trap, the next one is open
+    const free = (u) => this.reach(u.x, u.y) || [0, 1, 2, 3, 4, 5, 6, 7].some((k) => this.reach(u.x + Math.cos((k * Math.PI) / 4) * 0.7, u.y + Math.sin((k * Math.PI) / 4) * 0.7) && walkable(this.solids, u.x, u.y, u.x + Math.cos((k * Math.PI) / 4) * 0.7, u.y + Math.sin((k * Math.PI) / 4) * 0.7, 0.1));
+    for (const u of this.units) {
+      if (!u.alive || isVehicle(u) || u.roll || free(u)) u.trapped = 0;
+      else if ((u.trapped = (u.trapped ?? 0) + 0.5) >= 3 && this.spots.length) {
+        const s = this.spots.reduce((a, b) => (Math.hypot(b.x - u.x, b.y - u.y) < Math.hypot(a.x - u.x, a.y - u.y) ? b : a));
+        Object.assign(u, { x: s.x, y: s.y, trapped: 0 });
+        u.brain.move = null;
+      }
+    }
+  }
+
   /** A friend standing still steps sideways out of a walking friend's way, not along it (against a wall that is a deadlock). */
   yield(a, b, overlap) {
     if (a.side !== b.side || isVehicle(a) || isVehicle(b) || a.moving === b.moving) return false;
@@ -665,10 +682,12 @@ export class Shooter {
         const d = Math.hypot(b.x - a.x, b.y - a.y);
         const need = a.r + b.r;
         if (d >= need || d < 1e-6) continue;
-        if (this.yield(a, b, need - d)) continue;
+        const mate = a.side === b.side && (a === this.player || b === this.player) && !isVehicle(a) && !isVehicle(b);
+        if (this.yield(a, b, need - d) && !mate) continue;
         const push = (need - d) / 2;
         const [nx, ny] = [(b.x - a.x) / d, (b.y - a.y) / d];
-        const [wa, wb] = isVehicle(a) ? [0, 2] : isVehicle(b) ? [2, 0] : [1, 1];
+        // the squad gives way to the player; where it cannot, he squeezes past: two of them must never wall him in
+        const [wa, wb] = mate ? (a === this.player ? [0, 1] : [1, 0]) : isVehicle(a) ? [0, 2] : isVehicle(b) ? [2, 0] : [1, 1];
         [a.x, a.y] = pushOut(this.solids, a.x - nx * push * wa, a.y - ny * push * wa, a.r);
         [b.x, b.y] = pushOut(this.solids, b.x + nx * push * wb, b.y + ny * push * wb, b.r);
       }
