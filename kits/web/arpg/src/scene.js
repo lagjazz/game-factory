@@ -1,0 +1,3 @@
+import { FILE } from "./pick.js";
+/** What stands where; the fields are explained in docs/guides/24-dark-arpg-scene.md. */
+export const SCENE = { torn: 1, holes: 1, grass: 1, water: 1, snow: 0, ...FILE.scene };
