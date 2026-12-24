@@ -1,0 +1,14 @@
+<!DOCTYPE html><meta charset="utf-8"><title>poses</title><style>body{margin:0;background:#556}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// poses.html?c=arpg_knight&clips=attack1,spin&n=8 : each clip as a row of moments, to look for twisted limbs
+import * as THREE from "three"; import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"; import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+const q = new URLSearchParams(location.search), name = q.get("c"), n = +(q.get("n") ?? 8), W = 1920 / n, H = +(q.get("h") ?? 250);
+const g = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(`./assets/chars/${name}.glb`), info = await (await fetch(`./assets/chars/${name}.json`)).json();
+const clips = q.get("clips")?.split(",") ?? g.animations.map((a) => a.name), r = new THREE.WebGLRenderer({ canvas: document.getElementById("c"), antialias: true, preserveDrawingBuffer: true });
+r.setSize(1920, H * clips.length); r.setScissorTest(true); r.setClearColor(0x667078);
+const s = new THREE.Scene(); s.add(g.scene, new THREE.HemisphereLight(0xffffff, 0x666666, 2.5)); const l = new THREE.DirectionalLight(0xffffff, 3); l.position.set(2, 4, 3); s.add(l, new THREE.GridHelper(6, 12));
+const k = info.height, cam = new THREE.PerspectiveCamera(28, W / H, 0.1, 50), m = new THREE.AnimationMixer(g.scene), side = +(q.get("side") ?? 0.6);
+clips.forEach((c, y) => { m.stopAllAction(); const a = g.animations.find((x) => x.name === c); m.clipAction(a).play(); for (let i = 0; i < n; i++) { m.setTime((a.duration * (i + 0.02)) / n); g.scene.updateMatrixWorld(true);
+  cam.position.set(Math.sin(side) * k * 3.4, k * 1.3, Math.cos(side) * k * 3.4); cam.lookAt(0, k * 0.5, 0); r.setViewport(i * W, H * (clips.length - 1 - y), W, H); r.setScissor(i * W, H * (clips.length - 1 - y), W, H); r.render(s, cam); } });
+document.body.dataset.ready = "1";
+</script>

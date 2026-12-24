@@ -1,0 +1,5 @@
+{"name": "arpg_demon", "model": "lib:chars/monster_02_mx.glb", "height": 3.1, "faces": 26000, "weapon": {"model": "lib:weapons/sw_mesh_demonmace.glb", "length": 2.5},
+ "clips": {
+  "idle": "greatsword_idle_great_sword_idle.fbx", "run": "greatsword_walk_great_sword_walk.fbx", "dodge": "greatsword_walk_great_sword_walk.fbx", "hurt": {"fbx": "greatsword_impact_great_sword_impact.fbx"},
+  "death": "twohand_sword_death_two_handed_sword_death.fbx", "attack1": {"fbx": "melee_down_melee_attack_downward.fbx", "attack": true, "windup": 1.0, "recover": 0.9, "speed": 0.85},
+  "attack2": {"fbx": "melee_360high_melee_attack_360_high.fbx", "attack": true, "windup": 0.9, "recover": 0.8, "speed": 0.85}, "roar": {"fbx": "yelling.fbx", "trim": [0, 2.6]}, "cast": {"fbx": "greatsword_cast_great_sword_casting.fbx"}}}

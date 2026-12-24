@@ -4,8 +4,8 @@ import { rng } from "./noise.js";
 import { PEOPLE, height } from "./yard.js";
 
 const MANY = 5000;
-const STEP = 1 / 240;                                     // trails are laid by time, not by frame: the same at 30 and at 180 frames a second
-const LIGHTS = 3;                                         // real lights for all spells together: the shaders stay short
+export const STEP = 1 / 240;                                     // trails are laid by time, not by frame: the same at 30 and at 180 frames a second
+const LIGHTS = 2;                                         // real lights for all spells together: the shaders stay short
 const HERO = PEOPLE[0].at, FOES = [0, 1].map((k) => PEOPLE.slice(1).reduce((s, p) => s + p.at[k], 0) / (PEOPLE.length - 1));
 
 /** One pool of glowing points: position, speed, colour above 1 so that the bloom takes it, size, life. */
@@ -101,6 +101,54 @@ export function buildSpells(scene, marks) {
     for (let i = 0; i < 26 * big; i++) dust.add(x + around(0.45), y + 0.2 + chance() * 0.8, z + around(0.45), around(1.2), 1 + 2.2 * chance(), around(1.2), [2.6, 0.75, 0.1], 0.32 + 0.4 * chance(), 0.25 + 0.4 * chance(), -1, 2.2);
     for (let i = 0; i < 7; i++) haze.add(x + around(0.6), y + 0.6 + chance(), z + around(0.6), around(0.4), 0.5 + 0.5 * chance(), around(0.4), [0.075, 0.05, 0.036], 0.5, 1.2 + chance(), 1.6 + 1.3 * chance());
   }
+  const F = [1, 0.48, 0.16], I = [0.35, 0.65, 1], V = [0.45, 1, 0.16];
+  /** What one flying thing leaves behind in one STEP at a place (metres, y = height above ground). */
+  const trail = {
+    fire(x, y, z, ux, uz) {
+      for (let n = 0; n < 3; n++) dust.add(x + around(0.07), y + around(0.07), z + around(0.07), -ux * 1.5 + around(0.6), 0.4 + around(0.5), -uz * 1.5 + around(0.6), [6, 2.2, 0.4], 0.05 + 0.08 * chance(), 0.16 + 0.26 * chance(), -0.6, 2);
+      dust.add(x, y, z, 0, 0, 0, [10, 6.5, 2.4], 0.32, 0.05);
+    },
+    venom(x, y, z, ux, uz) {
+      marks.stamp([x, z], 0.6 + 0.35 * chance(), [0, 0, 0.9, 0]);
+      for (let n = 0; n < 8; n++) { const b = n * 0.09; dust.add(x - ux * b, y + around(0.05), z - uz * b, around(0.5), around(0.5), around(0.5), [1.3, 4.2, 0.55], 0.2 - 0.016 * n, 0.1 + 0.3 * chance(), 0.4, 1); }
+      if (chance() < 0.4) haze.add(x, y - 0.3, z, around(0.3), 0.12, around(0.3), [0.05, 0.1, 0.016], 0.24, 1.3 + chance(), 2 + 1.4 * chance());
+    },
+    soul(x, y, z) {
+      dust.add(x, y, z, 0, 0, 0, [2.4, 4.4, 8], 0.4, 0.05);
+      if (chance() < 0.6) dust.add(x + around(0.1), y + around(0.1), z + around(0.1), around(0.3), 0.3 + around(0.3), around(0.3), [0.7, 1.5, 3.6], 0.08 + 0.1 * chance(), 0.35 + 0.4 * chance(), -0.4, 1.5);
+    },
+    crack(x, y, z) {
+      marks.stamp([x, z], 0.55, [1, 0, 0, 0.8]);
+      for (let n = 0; n < 2; n++) dust.add(x + around(0.3), 0.1 + y * 0, z + around(0.3), around(1), 2 + 3 * chance(), around(1), [6, 1.7, 0.3], 0.04 + 0.05 * chance(), 0.35 + 0.4 * chance(), 8, 1.2);
+    },
+  };
+  const parts = {
+    dust, haze, shine, blast, marks, trail, around, chance, colours: { fire: F, ice: I, venom: V },
+    /** One front line of the cold, far metres out from [x, z] along [dx, dz]. */
+    frost(x0, z0, dx, dz, far) {
+      const wide = 0.35 + far * 0.34;
+      for (let n = 0; n < 3; n++) {
+        const s = around(wide), x = x0 + dx * far - dz * s, z = z0 + dz * far + dx * s, y = height(x, z);
+        marks.stamp([x, z], 0.5 + 0.6 * chance(), [0, 0.95, 0, 0]);
+        for (let q = 0; q < 4; q++) dust.add(x + around(0.3), y + 0.15, z + around(0.3), dx * 3 + around(1.4), 1 + 2.6 * chance(), dz * 3 + around(1.4), [1.3, 2.4, 4.6], 0.03 + 0.05 * chance(), 0.4 + 0.6 * chance(), 6, 1.4);
+        if (n < 1) haze.add(x, y + 0.45, z, dx * 1.4, 0.15, dz * 1.4, [0.12, 0.17, 0.25], 0.26, 1 + chance(), 1.3 + chance());
+      }
+    },
+    /** Earth thrown up where something heavy lands or comes out of the ground. */
+    earth(x, z, big = 1) {
+      const y = height(x, z);
+      marks.stamp([x, z], 0.9 * big, [0, 0, 0, 0.7]);
+      for (let i = 0; i < 26 * big; i++) { const a = chance() * 6.28, s = (0.6 + 2.2 * chance()) * big; dust.add(x + around(0.3), y + 0.1, z + around(0.3), Math.cos(a) * s, 1.5 + 2.6 * chance(), Math.sin(a) * s, [0.34, 0.25, 0.16], 0.06 + 0.07 * chance(), 0.5 + 0.5 * chance(), 9, 1); }
+      for (let i = 0; i < 5 * big; i++) haze.add(x + around(0.5 * big), y + 0.35, z + around(0.5 * big), around(0.7), 0.35, around(0.7), [0.085, 0.068, 0.05], 0.4, 1 + chance() * big, 1.1 + chance());
+    },
+    /** A ring of light and sparks thrown outwards. */
+    ring(x, z, r, colour, glow) {
+      const y = height(x, z) + 0.7;
+      shine(x, y + 0.4, z, glow, 30, 0.4);
+      for (let i = 0; i < 110; i++) { const a = (i / 110) * 6.283 + around(0.03), s = r * (2.6 + 0.8 * chance()); dust.add(x + Math.cos(a) * 0.9, y + around(0.25), z + Math.sin(a) * 0.9, Math.cos(a) * s - Math.sin(a) * s * 0.9, around(0.5), Math.sin(a) * s + Math.cos(a) * s * 0.9, colour, 0.05 + 0.06 * chance(), 0.28 + 0.2 * chance(), 0.5, 3.4); }
+    },
+    lights: lamps, circle, chanceOf: chance,
+  };
   const casts = {
     1() {                                                 // five fire bolts in a fan
       const [dx, dz, l] = way(HERO, FOES);
@@ -144,6 +192,7 @@ export function buildSpells(scene, marks) {
     },
   };
   return {
+    ...parts,
     cast: (n) => casts[n]?.(),
     update(dt) {
       for (const g of [...going]) { for (g.due = (g.due ?? 0) + dt; g.due >= STEP && g.t < g.seconds; g.due -= STEP) { g.t += STEP; g.each(Math.min(1, g.t / g.seconds), g.t); } if (g.t >= g.seconds) { going.splice(going.indexOf(g), 1); g.end?.(); } }

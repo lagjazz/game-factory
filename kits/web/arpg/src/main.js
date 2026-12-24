@@ -5,7 +5,7 @@ import { buildGrass, grassUniforms } from "./grass.js";
 import { buildGround, groundUniforms } from "./ground.js";
 import { LOOK } from "./look.js";
 import { buildMarks } from "./marks.js";
-import { buildPeople } from "./people.js";
+import { SHOW } from "./pick.js";
 import { buildPost } from "./post.js";
 import { buildSpells } from "./spells.js";
 import { buildRuins } from "./stones.js";
@@ -34,12 +34,12 @@ const fires = buildFires(scene);
 buildMist(scene);
 const marks = buildMarks(renderer);
 const spells = buildSpells(scene, marks);
-const people = await buildPeople(scene);
 const composer = buildPost(renderer, scene, camera);
 
+let step = { scale: 1 };
 function fit() {
   const w = innerWidth, h = innerHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * step.scale);
   composer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -47,30 +47,41 @@ function fit() {
 addEventListener("resize", fit);
 fit();
 
-const keys = new Set();
-addEventListener("keydown", (e) => keys.add(e.key));
-addEventListener("keyup", (e) => keys.delete(e.key));
-let zoom = 1;
-addEventListener("wheel", (e) => { zoom = Math.min(1.6, Math.max(0.35, zoom * Math.exp(e.deltaY * 0.001))); }, { passive: true });
-const clock = new THREE.Timer();
-function frame(dt, t) {
-  const go = 7 * dt;
-  look.x = Math.min(9, Math.max(-9, look.x + go * (keys.has("ArrowRight") - keys.has("ArrowLeft"))));
-  look.z = Math.min(6, Math.max(-6, look.z + go * (keys.has("ArrowDown") - keys.has("ArrowUp"))));
-  camera.position.copy(look).addScaledVector(away, zoom);
-  camera.lookAt(look);
+/** Everything that moves by itself, then the picture. */
+function tick(dt, t) {
   groundUniforms.uTime.value = grassUniforms.uTime.value = mistUniforms.uTime.value = t;
   fires.update(t);
-  people.update(dt);
   spells.update(dt, t);
   marks.update(dt);
   groundUniforms.uMarks.value = marks.texture;
   composer.render(dt);
 }
-renderer.setAnimationLoop(() => {
+const clock = new THREE.Timer();
+const say = document.getElementById("loading"), loading = (words) => { say.hidden = words === null; say.textContent = words ? `正在准备：${words}` : ""; };
+
+if (SHOW) {                                                   // a scene to look at: pictures, films, tuning
+  const people = await (await import("./people.js")).buildPeople(scene), keys = new Set();
+  let zoom = 1;
+  const frame = (dt, t) => {
+    const go = 7 * dt;
+    look.x = Math.min(9, Math.max(-9, look.x + go * (keys.has("ArrowRight") - keys.has("ArrowLeft"))));
+    look.z = Math.min(6, Math.max(-6, look.z + go * (keys.has("ArrowDown") - keys.has("ArrowUp"))));
+    camera.position.copy(look).addScaledVector(away, zoom);
+    camera.lookAt(look);
+    people.update(dt);
+    tick(dt, t);
+  };
+  addEventListener("keydown", (e) => { keys.add(e.key); if ("1234".includes(e.key)) spells.cast(+e.key); });
+  addEventListener("keyup", (e) => keys.delete(e.key));
+  addEventListener("wheel", (e) => { zoom = Math.min(1.6, Math.max(0.35, zoom * Math.exp(e.deltaY * 0.001))); }, { passive: true });
+  renderer.setAnimationLoop(() => { clock.update(); frame(Math.min(0.05, clock.getDelta()), clock.getElapsed()); });
+  window.yard = { spells, frame, scene, camera, look, renderer, set zoom(v) { zoom = v; } };
+  loading(null);
+} else {
+  const { play } = await import("./play/play.js");
+  const frame = await play({ renderer, scene, camera, spells, fires, marks, tick, away, compose: composer, loading, resize: (q) => { step = q; fit(); } });
   clock.update();
-  frame(Math.min(0.05, clock.getDelta()), clock.getElapsed());
-});
-addEventListener("keydown", (e) => { if ("1234".includes(e.key)) spells.cast(+e.key); });
-window.yard = { spells, frame, scene, camera, look, renderer, set zoom(v) { zoom = v; } };
+  renderer.setAnimationLoop(() => { clock.update(); frame(clock.getDelta(), clock.getElapsed()); window.game.frames++; });
+  Object.assign(window.game, { frame, renderer, scene, camera });
+}
 document.body.dataset.ready = "1";

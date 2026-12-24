@@ -7,12 +7,12 @@ import { PEOPLE, height } from "./yard.js";
 
 const done = new WeakSet();
 /** Dark armour on dark ground cannot be read: less mirror, a little light of its own, a cool rim against the ground. */
-function readable(m) {
+export function readable(m, lift = 1.9) {
   if (done.has(m)) return;
   done.add(m);
   m.metalness *= 0.35;
   m.roughness = Math.max(0.45, m.roughness * 0.9);
-  m.color.multiplyScalar(1.9);
+  m.color.multiplyScalar(lift);
   m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
       { float rim = pow(1. - clamp(dot(normalize(normal), normalize(vViewPosition)), 0., 1.), 2.6);

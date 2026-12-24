@@ -1,4 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh"><head><meta charset="utf-8"><title>修道院之门</title><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html,body{margin:0;height:100%;background:#05080f;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style></head>
-<body><canvas id="view"></canvas><script type="module" src="./src/main.js"></script></body></html>
+<html lang="zh"><head><meta charset="utf-8"><title>修道院之门</title><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<link rel="stylesheet" href="./src/play/hud.css">
+<style>#loading{position:fixed;inset:0;display:grid;place-content:center;background:#05080f;color:#cdbf9f;font:20px "Noto Sans SC","Microsoft YaHei",sans-serif}#loading[hidden]{display:none}body::after{content:"";position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .8s}body.dark::after{opacity:1}</style></head>
+<body><canvas id="view"></canvas><div id="hud"></div><div id="loading">正在准备</div><script type="module" src="./src/main.js"></script></body></html>
