@@ -53,9 +53,7 @@ addEventListener("keyup", (e) => keys.delete(e.key));
 let zoom = 1;
 addEventListener("wheel", (e) => { zoom = Math.min(1.6, Math.max(0.35, zoom * Math.exp(e.deltaY * 0.001))); }, { passive: true });
 const clock = new THREE.Timer();
-renderer.setAnimationLoop(() => {
-  clock.update();
-  const dt = Math.min(0.05, clock.getDelta()), t = clock.getElapsed();
+function frame(dt, t) {
   const go = 7 * dt;
   look.x = Math.min(9, Math.max(-9, look.x + go * (keys.has("ArrowRight") - keys.has("ArrowLeft"))));
   look.z = Math.min(6, Math.max(-6, look.z + go * (keys.has("ArrowDown") - keys.has("ArrowUp"))));
@@ -68,7 +66,11 @@ renderer.setAnimationLoop(() => {
   marks.update(dt);
   groundUniforms.uMarks.value = marks.texture;
   composer.render(dt);
+}
+renderer.setAnimationLoop(() => {
+  clock.update();
+  frame(Math.min(0.05, clock.getDelta()), clock.getElapsed());
 });
 addEventListener("keydown", (e) => { if ("1234".includes(e.key)) spells.cast(+e.key); });
-window.yard = { spells, scene, camera, look, renderer, set zoom(v) { zoom = v; } };
+window.yard = { spells, frame, scene, camera, look, renderer, set zoom(v) { zoom = v; } };
 document.body.dataset.ready = "1";

@@ -4,6 +4,7 @@ import { rng } from "./noise.js";
 import { PEOPLE, height } from "./yard.js";
 
 const MANY = 5000;
+const STEP = 1 / 240;                                     // trails are laid by time, not by frame: the same at 30 and at 180 frames a second
 const LIGHTS = 3;                                         // real lights for all spells together: the shaders stay short
 const HERO = PEOPLE[0].at, FOES = [0, 1].map((k) => PEOPLE.slice(1).reduce((s, p) => s + p.at[k], 0) / (PEOPLE.length - 1));
 
@@ -145,7 +146,7 @@ export function buildSpells(scene, marks) {
   return {
     cast: (n) => casts[n]?.(),
     update(dt) {
-      for (const g of [...going]) { g.t += dt; g.each(Math.min(1, g.t / g.seconds), g.t); if (g.t >= g.seconds) { going.splice(going.indexOf(g), 1); g.end?.(); } }
+      for (const g of [...going]) { for (g.due = (g.due ?? 0) + dt; g.due >= STEP && g.t < g.seconds; g.due -= STEP) { g.t += STEP; g.each(Math.min(1, g.t / g.seconds), g.t); } if (g.t >= g.seconds) { going.splice(going.indexOf(g), 1); g.end?.(); } }
       for (const q of lamps) { q.left = Math.max(0, q.left - dt); q.l.intensity = q.power * (q.left / q.all) ** 1.6; }
       dust.update(dt); haze.update(dt);
     },

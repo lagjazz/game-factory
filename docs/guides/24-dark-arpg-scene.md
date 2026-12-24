@@ -27,6 +27,7 @@ SCENE=crypt node check.mjs                    # 场景 JSON 有没有错，用�
 SCENE=crypt node shot.mjs shots/crypt         # 截图 + 明暗冷暖的数值 + 帧数 + 报错
 SCENE=crypt node shot.mjs shots/near 0,-3,0.5 # 看近处：看的点 x,z 和远近
 SCENE=crypt node shot.mjs shots/fire "" 1     # 截图前放法术：1 火 2 冰 3 毒 4 预警圈
+node film.mjs shots/film '[{"scene":"crypt","seconds":8,"from":[0,-2,1],"to":[2,-1,0.7],"cast":[[1,1]]}]'   # 逐帧录像，再用 ffmpeg 合成
 node write.mjs crypt "被水淹的墓园，绿色鬼火"      # 本机模型写 JSON，自己检查、改正，最多 4 次
 ```
 
@@ -192,6 +193,7 @@ emissive += 天色 * (.24 + .6 * 云噪声);   // 俯视时水映的是天，不
 - **痕迹是一张俯视全场的图**（1024×1024，四个通道 = 裂纹、霜、毒、焦），命中时盖一个章（`MaxEquation`），每帧减一点。地面着色器读它。所以一千个痕迹和一个一样便宜。
 - 痕迹的边要被地面纹理咬掉：`痕迹 += .55 * (噪声 - .5) + .4 * (高度 - .5)`，不然就是一个圆。
 - 粒子用一个池子（5000 个点），不新建对象。火星有重力，落地弹一下。
+- **拖尾按时间撒，不按帧撒**（`STEP` = 1/240 秒补一次）。按帧撒，30 帧时断成珠子，180 帧时糊成一条。
 - 预警圈：两圈细线 + 刻度 + 从中心往外填满，填满就是命中的时刻。中间要透，看得见人。
 
 ## 8. 人和最后的画面（`people.js` `post.js`）
