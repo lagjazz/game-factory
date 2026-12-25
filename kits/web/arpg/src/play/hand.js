@@ -1,9 +1,9 @@
 // Gamepad first (Xbox layout), keyboard and mouse, touch: -> {mx, my, attack, heavy, dodge, fire, frost, venom, whirl, flask, menu, left, right, ok}
-const PAD = { 0: ["dodge", "ok"], 1: ["dodge", "back"], 2: ["attack"], 3: ["heavy"], 4: ["frost"], 5: ["fire"], 6: ["venom"], 7: ["whirl"], 9: ["menu", "ok"], 12: ["flask"], 13: ["flask"], 14: ["left"], 15: ["right"] };
-const KEY = { KeyJ: ["attack"], KeyK: ["heavy"], Space: ["dodge", "ok"], KeyL: ["dodge"], Digit1: ["fire"], Digit2: ["frost"], Digit3: ["venom"], Digit4: ["whirl"], KeyQ: ["flask"], Escape: ["menu"], Enter: ["ok"], ArrowLeft: ["left"], ArrowRight: ["right"], KeyA: ["left"], KeyD: ["right"] };
+const PAD = { 0: ["dodge", "ok"], 1: ["dodge", "back"], 2: ["attack"], 3: ["heavy"], 4: ["s2"], 5: ["s1"], 6: ["s3"], 7: ["s4"], 8: ["book"], 10: ["great"], 11: ["great"], 9: ["menu", "ok"], 12: ["flask", "up"], 13: ["flask", "down"], 14: ["left"], 15: ["right"] };
+const KEY = { KeyJ: ["attack"], KeyK: ["heavy"], Space: ["dodge", "ok"], KeyL: ["dodge"], Digit1: ["s1"], Digit2: ["s2"], Digit3: ["s3"], Digit4: ["s4"], KeyR: ["great"], KeyB: ["book"], Tab: ["book"], ArrowUp: ["up"], ArrowDown: ["down"], KeyW: ["up"], KeyS: ["down"], KeyQ: ["flask"], Escape: ["menu"], Enter: ["ok"], ArrowLeft: ["left"], ArrowRight: ["right"], KeyA: ["left"], KeyD: ["right"] };
 export const NAMES = {
-  pad: { attack: "X", heavy: "Y", dodge: "A", fire: "RB", frost: "LB", venom: "LT", whirl: "RT", flask: "十字键", ok: "A", menu: "Start" },
-  keys: { attack: "J", heavy: "K", dodge: "空格", fire: "1", frost: "2", venom: "3", whirl: "4", flask: "Q", ok: "回车", menu: "Esc" },
+  pad: { attack: "X", heavy: "Y", dodge: "A", s1: "RB", s2: "LB", s3: "LT", s4: "RT", great: "按下摇杆", book: "View", flask: "十字键", ok: "A", menu: "Start" },
+  keys: { attack: "J", heavy: "K", dodge: "空格", s1: "1", s2: "2", s3: "3", s4: "4", great: "R", book: "B", flask: "Q", ok: "回车", menu: "Esc" },
 };
 
 export class Hand {
@@ -42,6 +42,9 @@ export class Hand {
       const flick = long > 0.6 && Math.abs(ax) > 0.6 ? Math.sign(ax) : 0;        // the stick moves through a menu too
       if (flick && flick !== this.flick) this.fresh.add(flick < 0 ? "left" : "right");
       this.flick = flick;
+      const lift = long > 0.6 && Math.abs(ay) > 0.6 ? Math.sign(ay) : 0;
+      if (lift && lift !== this.lift) this.fresh.add(lift < 0 ? "up" : "down");
+      this.lift = lift;
     }
     const n = Math.max(1, Math.hypot(x, y));
     out.mx = x / n; out.my = y / n;
@@ -53,7 +56,7 @@ export class Hand {
   touch(root) {
     const el = document.createElement("div");
     el.className = "touch";
-    const b = [["attack", "剑", 24, 104], ["heavy", "重", 104, 52], ["dodge", "滚", 24, 24], ["fire", "火", 178, 24], ["frost", "冰", 178, 96], ["venom", "毒", 104, 128], ["whirl", "旋", 24, 184], ["flask", "药", 104, 204]];
+    const b = [["attack", "剑", 24, 104], ["heavy", "重", 104, 52], ["dodge", "滚", 24, 24], ["s1", "一", 178, 24], ["s2", "二", 178, 96], ["s3", "三", 104, 128], ["s4", "四", 24, 184], ["great", "钟", 24, 264], ["flask", "药", 104, 204]];
     el.innerHTML = '<div class="stick"><b></b></div>' + b.map(([a, t, r, y]) => `<button data-a="${a}" style="right:${r}px;bottom:${y}px">${t}</button>`).join("");
     root.append(el);
     const s = el.querySelector(".stick"), knob = s.firstChild;

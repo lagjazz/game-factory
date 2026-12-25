@@ -3,11 +3,11 @@
 // x right, y away from the viewer (the pictures' -z).
 import { think } from "../../../core/ai.js";
 import { angleTo, Sim, STEP } from "../../../core/sim.js";
-import { CASTS, FLASK, FOES, GIFTS, HERO, ORB, SPELLS } from "./rules.js";
+import { CASTS, ELEMENT, FIRST, FLASK, FOES, GIFTS, GREAT, HERO, ORB, SPELLS } from "./rules.js";
 
 export { STEP };
 const OWN = new Set(["cast", "rise", "roar"]);           // states only this game has
-const ACTIONS = ["attack", "heavy", "dodge", "fire", "frost", "venom", "whirl"];
+const ACTIONS = ["attack", "heavy", "dodge", "s1", "s2", "s3", "s4", "great"];
 const KEEP = 0.25;                                       // seconds a press waits for its turn
 const RISE = 1.75;                                       // how much faster than its clip a skeleton gets up
 const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -28,6 +28,11 @@ export class Fight extends Sim {
     p.mana = HERO.mana;
     p.yaw = Math.PI / 2;
     p.waits = {};
+    this.known = [...(carry.known ?? FIRST)];
+    this.slots = [...(carry.slots ?? FIRST)];
+    this.charge = carry.charge ?? 0;
+    this.still = 0;
+    this.wet = () => false;                                // play.js knows where the puddles are
     Object.assign(this, { flasks: carry.flasks ?? FLASK.start, killed: carry.kills ?? 0, before: carry.seconds ?? 0, shots: [], hazards: [], orbs: [], coming: [], phase: "calm", calm: 1.6, wave: -1, foesLeft: 0, combo: { n: 0, until: 0 }, share: { sword: 0, spell: 0 } });
     this.total = area.waves.length;
   }
@@ -87,7 +92,8 @@ export class Fight extends Sim {
     p.mana = Math.min(HERO.mana, p.mana + 3.2 * (1 + 0.6 * this.has("calm")) * STEP);
     for (const k of Object.keys(p.waits)) p.waits[k] = Math.max(0, p.waits[k] - STEP);
     if (this.phase === "calm" && !this.result && (this.calm -= STEP) <= 0) this.startWave();
-    for (const c of this.coming) c.at -= STEP;
+    this.still = Math.max(0, this.still - STEP);
+    if (!this.still) for (const c of this.coming) c.at -= STEP;
     while (this.coming[0]?.at <= 0 && this.alive("enemy").length < 9) this.arrive(this.coming.shift().type);
     for (const f of [...this.fighters]) {
       if (f.gone) continue;
@@ -95,6 +101,7 @@ export class Fight extends Sim {
       f.invuln = Math.max(0, f.invuln - STEP);
       this.suffer(f);
       if (f.stop > 0) { f.stop -= STEP; continue; }
+      if (this.still && f !== p) continue;
       if (f.slow > 0) {                                  // frozen: two steps of five
         f.slow -= STEP;
         f.beat = (f.beat ?? 0) + (f.def.boss ? 0.75 : 0.4);
@@ -133,7 +140,14 @@ export class Fight extends Sim {
 
   act(f, input, cancelling) {
     if (f !== this.player) return super.act(f, input, cancelling);
-    const spell = Object.keys(SPELLS).find((k) => this.wants(f, k));
+    if (this.wants(f, "great")) {
+      this.used();
+      if (this.charge < GREAT.full) return this.events.push({ type: "deny", spell: "great" });
+      this.charge = 0;
+      f.invuln = 4;
+      return this.begin(f, "great");
+    }
+    const spell = this.slots.find((k, i) => k && this.wants(f, `s${i + 1}`));
     if (!spell) return super.act(f, input, cancelling);
     this.used();
     const cost = this.costOf(spell);
@@ -150,6 +164,10 @@ export class Fight extends Sim {
       f.whooshed = false;
       return this.events.push({ type: "swing", f, move: f.move });
     }
+    this.begin(f, spell);
+  }
+
+  begin(f, spell) {
     f.spell = spell;
     this.play(f, "cast", "cast");
     f.t = CASTS[f.def.char].begin;
@@ -231,7 +249,7 @@ export class Fight extends Sim {
     if (e.hp <= 0 || e.state === "rise") return false;
     const hero = e === this.player;
     if (hero && (e.invuln > 0 || (e.state === "dodge" && e.t < 0.5))) { this.events.push({ type: "evade", f: e }); return false; }
-    const damage = Math.max(1, Math.round(h.damage));
+    const damage = Math.max(1, Math.round(h.damage * (hero || h.echo ? 1 : this.react(e, h))));
     if (!hero) this.share[h.kind === "sword" ? "sword" : "spell"] += Math.min(e.hp, damage);
     e.hp = Math.max(0, e.hp - damage);
     const kill = e.hp <= 0, pause = (h.stop ?? 0) * (kill ? 1.5 : 1);
@@ -239,6 +257,7 @@ export class Fight extends Sim {
     if (pause) e.stop = Math.max(e.stop, hero ? pause * 0.4 : pause);
     e.flash = 0.12;
     e.awake = true;
+    if (!hero && h.by === this.player) this.charge = Math.min(GREAT.full, this.charge + (h.kind === "great" ? 0 : damage * 0.1));
     const heavyFoe = e.def.poise && !kill;
     let flinch = !h.soft && !(hero && e.move?.whirl && e.state === "attack");
     if (heavyFoe) {
@@ -259,6 +278,16 @@ export class Fight extends Sim {
     this.events.push({ type: "hit", f: h.by, e, point: h.point ?? [e.x, e.y, e.height * 0.6], angle: h.angle, move: h.by?.move, kill, damage, crit: h.crit, big: h.big, soft: h.soft, kind: h.kind });
     if (kill) this.fell(e);
     return true;
+  }
+
+  /** Two elements on one body do more than each alone. -> how much harder this blow is */
+  react(e, h) {
+    const now = ELEMENT[h.kind], cold = e.slow > 0, sick = e.venom > 0;
+    const spread = (r, damage, kind, more) => { for (const o of this.alive("enemy")) if (o !== e && near(o, e) < r + o.radius) { more?.(o); this.harm(o, { damage, angle: angleTo(e, o), force: 5, by: this.player, kind, echo: true, stop: 0.03 }); } };
+    if (now === "volt" && cold) { e.slow = 0; this.events.push({ type: "react", how: "shatter", x: e.x, y: e.y }); spread(2.8, 24, "spikes"); return 1.7; }
+    if (now === "fire" && sick) { e.venom = 0; this.events.push({ type: "react", how: "toxic", x: e.x, y: e.y }); spread(3, 22, "venom", (o) => this.poison(o)); return 1.6; }
+    if (now === "fire" && cold) { e.slow = 0; this.events.push({ type: "react", how: "steam", x: e.x, y: e.y }); spread(2.6, 12, "fire"); return 1.5; }
+    return 1;
   }
 
   fell(e) {
@@ -307,8 +336,33 @@ export class Fight extends Sim {
       const n = 5 + 2 * this.has("ember"), set = new Map(), damage = SPELLS.fire.damage * (1 + 0.15 * this.has("ember"));
       for (let i = 0; i < n; i++) { const b = a + (i - (n - 1) / 2) * 0.15; this.shots.push({ kind: "fire", team: "player", x: f.x + Math.cos(b) * 0.7, y: f.y + Math.sin(b) * 0.7, vx: Math.cos(b) * 15, vy: Math.sin(b) * 15, left: foe ? Math.min(0.75, Math.max(0.22, near(f, foe) / 15 + 0.05)) : 0.55, radius: 0.3, damage, by: f, set }); }
     }
+    const to = foe ?? { x: f.x + Math.cos(a) * 5, y: f.y + Math.sin(a) * 5 };
+    if (s === "chain") this.leap(f, foe, a);
+    if (s === "spikes") this.hazards.push({ kind: "spikes", x: f.x, y: f.y, yaw: a, t: 0, row: 0, hit: new Set() });
+    if (s === "blades") for (let i = 0; i < SPELLS.blades.many; i++) this.shots.push({ kind: "blade", team: "player", x: f.x, y: f.y, vx: 0, vy: 0, i, wait: 0.5 + 0.08 * i, left: 1.6, radius: 0.35, damage: SPELLS.blades.damage * this.sword(), by: f });
+    if (s === "hole") this.hazards.push({ kind: "hole", x: f.x + Math.cos(a) * Math.min(6, near(f, to)), y: f.y + Math.sin(a) * Math.min(6, near(f, to)), t: 0, due: 0 });
+    if (s === "phoenix") this.shots.push({ kind: "phoenix", team: "player", x: f.x - Math.cos(a) * 3, y: f.y - Math.sin(a) * 3, vx: Math.cos(a) * 10.5, vy: Math.sin(a) * 10.5, left: 1.9, radius: 1.75, damage: SPELLS.phoenix.damage, by: f, hit: new Set() });
+    if (s === "star") for (let i = 0; i < 4; i++) { const b = this.random() * 6.283, r = i ? 2 + 2 * this.random() : 0; this.hazards.push({ kind: "star", x: to.x + Math.cos(b) * r, y: to.y + Math.sin(b) * r, t: -0.17 * i, at: 0.95, big: i ? 0.45 : 1, by: f }); }
+    if (s === "still") { this.still = SPELLS.still.seconds; this.events.push({ type: "still", x: f.x, y: f.y, seconds: this.still }); }
+    if (s === "great") this.hazards.push({ kind: "bell", x: f.x, y: f.y, t: 0, n: 0 });
     if (s === "frost") this.hazards.push({ kind: "frost", x: f.x, y: f.y, yaw: a, t: 0, hit: new Set() });
     if (s === "venom") this.shots.push({ kind: "venom", team: "player", x: f.x, y: f.y, vx: Math.cos(a) * 24, vy: Math.sin(a) * 24, left: 0.6, radius: 0.55, damage: SPELLS.venom.damage, by: f, hit: new Set() });
+  }
+
+  /** Lightning from body to body; standing water carries it further. */
+  leap(f, first, a) {
+    const S = SPELLS.chain, path = [{ x: f.x, y: f.y }], met = new Set();
+    let at = first && near(f, first) < 9 ? first : null, left = S.hops, from = f, wetly = false;
+    if (!at) path.push({ x: f.x + Math.cos(a) * 5, y: f.y + Math.sin(a) * 5 });
+    while (at && left-- > 0) {
+      met.add(at.id);
+      path.push({ x: at.x, y: at.y, high: at.height });
+      if (!wetly && this.wet(at.x, at.y)) { wetly = true; left += 2; }
+      this.harm(at, { damage: S.damage * (path.length < 3 ? 1.25 : 1), angle: angleTo(from, at), force: 3, by: f, stop: 0.05, kind: "chain", big: path.length < 3 });
+      from = at;
+      at = this.alive("enemy").filter((e) => !met.has(e.id) && near(e, from) < S.far * (wetly ? 1.5 : 1)).sort((p, q) => near(p, from) - near(q, from))[0];
+    }
+    this.events.push({ type: "chain", path, wet: wetly });
   }
 
   soul(f) {
@@ -342,6 +396,15 @@ export class Fight extends Sim {
   fly() {
     const p = this.player;
     for (const s of this.shots) {
+      if (this.still && s.team === "enemy") continue;
+      if (s.wait > 0) {                                    // a sword of light still circling
+        s.wait -= STEP;
+        const a = this.time * 5 + (s.i / SPELLS.blades.many) * 6.283;
+        s.x = p.x + Math.cos(a) * 1.15; s.y = p.y + Math.sin(a) * 1.15;
+        if (s.wait <= 0) { const foes = this.alive("enemy").filter((e) => near(e, p) < 12).sort((x, y) => near(x, p) - near(y, p)); s.aim = foes[s.i % Math.max(1, Math.min(4, foes.length))]; const b = s.aim ? angleTo(s, s.aim) : p.yaw + (s.i - 3.5) * 0.12; s.vx = Math.cos(b) * 21; s.vy = Math.sin(b) * 21; this.events.push({ type: "fling", x: s.x, y: s.y }); }
+        continue;
+      }
+      if (s.kind === "blade" && s.aim?.hp > 0) { const b = angleTo(s, s.aim); s.vx = Math.cos(b) * 23; s.vy = Math.sin(b) * 23; }
       s.left -= STEP;
       s.x += s.vx * STEP;
       s.y += s.vy * STEP;
@@ -351,6 +414,8 @@ export class Fight extends Sim {
       if (s.kind === "venom") {
         for (const e of met) { s.hit.add(e.id); this.poison(e); this.harm(e, { damage: s.damage, angle: Math.atan2(s.vy, s.vx), force: 3, by: s.by, stop: 0.05, kind: "venom" }); }
       }
+      if (s.kind === "blade" && (met.length || wall)) { s.left = -1; this.events.push({ type: "stab", x: s.x, y: s.y }); if (met[0]) this.harm(met[0], { damage: s.damage, angle: Math.atan2(s.vy, s.vx), force: 2.5, by: s.by, stop: 0.03, kind: "blades" }); }
+      if (s.kind === "phoenix") for (const e of met) { s.hit.add(e.id); this.harm(e, { damage: s.damage, angle: Math.atan2(e.y - s.y, e.x - s.x), force: 7, by: s.by, stop: 0.06, kind: "phoenix", big: true }); }
       if (s.kind === "soul") {
         if (met.length) { s.left = -1; this.harm(met[0], { damage: s.damage, angle: Math.atan2(s.vy, s.vx), force: 4, by: s.by, stop: 0.06, kind: "soul", big: s.team === "player" }); }
         if (s.left <= 0 || wall) { s.left = -1; this.events.push({ type: "fizzle", x: s.x, y: s.y }); }
@@ -363,7 +428,9 @@ export class Fight extends Sim {
 
   burn() {
     for (const z of this.hazards) {
+      if (this.still && z.kind === "ember") continue;
       z.t += STEP;
+      this.greater(z);
       if (z.kind === "frost") {
         z.far = 0.8 + z.t * 14;
         for (const e of this.alive("enemy")) {
@@ -381,6 +448,48 @@ export class Fight extends Sim {
       }
     }
     this.hazards = this.hazards.filter((z) => !z.done);
+  }
+
+  /** The new ones that last: spikes, the hole, falling stars, the bell. */
+  greater(z) {
+    const p = this.player, foes = () => this.alive("enemy");
+    if (z.kind === "spikes") {
+      while (z.row < 11 && z.t >= z.row * 0.045) {
+        const far = 1.2 + z.row * 0.78, x = z.x + Math.cos(z.yaw) * far, y = z.y + Math.sin(z.yaw) * far, wide = 0.65 + z.row * 0.1;
+        z.row += 1;
+        this.events.push({ type: "spike", x, y, yaw: z.yaw, wide, row: z.row });
+        for (const e of foes()) if (!z.hit.has(e.id) && Math.hypot(e.x - x, e.y - y) < wide + e.radius) { z.hit.add(e.id); e.slow = Math.max(e.slow ?? 0, SPELLS.spikes.slow * (e.def.boss ? 0.6 : 1)); this.harm(e, { damage: SPELLS.spikes.damage * (1 + 0.3 * this.has("winter")), angle: z.yaw, force: 4, by: p, stop: 0.07, kind: "spikes", big: true }); }
+      }
+      z.done = z.row >= 11;
+    }
+    if (z.kind === "hole") {
+      const S = SPELLS.hole, k = Math.min(1, z.t / 0.4);
+      for (const e of foes()) {
+        const d = Math.hypot(e.x - z.x, e.y - z.y);
+        if (d > S.reach || d < 0.35) continue;
+        const v = ((k * 5.2 * (1 - d / S.reach) + 1.2) / (e.def.boss ? 6 : e.def.poise ? 2.2 : 1)) * STEP;
+        e.x += ((z.x - e.x) / d) * v; e.y += ((z.y - e.y) / d) * v;
+      }
+      if ((z.due -= STEP) <= 0) { z.due = 0.3; for (const e of foes()) if (Math.hypot(e.x - z.x, e.y - z.y) < 1.9 + e.radius) this.harm(e, { damage: S.damage, angle: Math.atan2(z.y - e.y, z.x - e.x), by: p, force: 1, kind: "hole", stop: 0 }); }
+      if (z.t >= S.seconds) { z.done = true; this.events.push({ type: "collapse", x: z.x, y: z.y }); for (const e of foes()) if (Math.hypot(e.x - z.x, e.y - z.y) < 3.6 + e.radius) this.harm(e, { damage: S.end, angle: Math.atan2(e.y - z.y, e.x - z.x), force: 9, by: p, stop: 0.12, kind: "hole", big: true }); }
+    }
+    if (z.kind === "star" && z.t >= z.at) {
+      z.done = true;
+      this.events.push({ type: "star", x: z.x, y: z.y, big: z.big });
+      const r = 1.3 + 2.1 * z.big;
+      for (const e of foes()) if (Math.hypot(e.x - z.x, e.y - z.y) < r + e.radius) this.harm(e, { damage: SPELLS.star.damage * z.big, angle: Math.atan2(e.y - z.y, e.x - z.x), force: 8, by: p, stop: 0.1 * z.big, kind: "star", big: true });
+    }
+    if (z.kind === "bell") {
+      z.x = p.x; z.y = p.y;
+      if (z.n < GREAT.tolls && z.t >= 0.75 + z.n * 0.85) {
+        z.n += 1;
+        this.events.push({ type: "toll", x: z.x, y: z.y, n: z.n });
+        this.shots = this.shots.filter((s) => s.team === "player");
+        this.hazards = this.hazards.filter((q) => q.kind !== "ember");
+        for (const e of foes()) if (near(e, p) < 15) this.harm(e, { damage: GREAT.damage * (0.8 + 0.2 * z.n), angle: angleTo(p, e), force: 6, by: p, stop: 0.08, kind: "great", big: true });
+      }
+      z.done = z.t > 0.75 + GREAT.tolls * 0.85;
+    }
   }
 
   collect() {
@@ -505,7 +614,7 @@ export class Fight extends Sim {
     if (this.phase === "gift") { this.phase = "calm"; this.calm = 1.2; }
   }
 
-  carry() { return { hp: Math.min(this.most, this.player.hp + 45), gifts: this.gifts, flasks: Math.max(2, this.flasks), kills: this.killed, seconds: this.before + this.time }; }
+  carry() { return { known: this.known, slots: this.slots, charge: this.charge, hp: Math.min(this.most, this.player.hp + 45), gifts: this.gifts, flasks: Math.max(2, this.flasks), kills: this.killed, seconds: this.before + this.time }; }
 }
 
 /** Plays like a decent player: for tests, and to see how hard an area is. skill 0 to 1. */
@@ -521,9 +630,10 @@ export function bot(sim, skill = 0.6) {
   if (!first) { const o = sim.orbs[0]; return o ? { ...out, mx: Math.sign(o.x - p.x) * 0.7, my: Math.sign(o.y - p.y) * 0.7 } : out; }
   if (sim.time > b.next) {
     b.next = sim.time + 0.22 + 0.25 * (1 - skill);
-    const close = foes.filter((o) => o.d < 2.6).length, ready = (k) => p.mana >= sim.costOf(k) && !(p.waits[k] > 0);
-    if (close >= 2 && ready("whirl")) return { ...out, whirl: true };
-    if (foes.length >= 3 && first.d > 2 && first.d < 8) { const k = ["frost", "fire", "venom"].find(ready); if (k) return { ...out, [k]: true }; }
+    const close = foes.filter((o) => o.d < 2.6).length, ready = (k) => sim.slots.includes(k) && p.mana >= sim.costOf(k) && !(p.waits[k] > 0), slot = (k) => `s${sim.slots.indexOf(k) + 1}`;
+    if (sim.charge >= GREAT.full && (foes.length > 3 || first.e.def.boss)) return { ...out, great: true };
+    if (close >= 2 && ready("whirl")) return { ...out, [slot("whirl")]: true };
+    if ((foes.length >= 3 || first.e.def.boss) && first.d > 1.4 && first.d < 8) { const k = ["hole", "star", "still", "spikes", "chain", "frost", "phoenix", "blades", "fire", "venom"].find(ready); if (k) return { ...out, [slot(k)]: true }; }
     if (first.d < 2) return { ...out, [first.e.state === "hurt" && sim.random() < 0.3 ? "heavy" : "attack"]: true };
   }
   if (first.d > 1.6) { const go = sim.around(p, { mx: Math.cos(angleTo(p, first.e)), my: Math.sin(angleTo(p, first.e)) }); return { ...out, ...go }; }

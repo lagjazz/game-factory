@@ -34,10 +34,10 @@ await p.waitForTimeout(1300);
 for (const [k, want] of [["1", "fire"], ["2", "frost"], ["3", "venom"], ["4", "whirl"]]) { await get(() => { game.sim.player.mana = 100; }); await p.keyboard.press(k); check(await until((w) => game.sim.player.waits[w] > 0, 900, want), `${k} casts ${want}`); await p.waitForTimeout(1250); }
 await get(() => pad()); await p.waitForTimeout(200);
 await tap(0, [0, -1]); check(await until(() => game.sim.player.state === "dodge", 600), "pad A rolls"); await p.waitForTimeout(1200);
-check(await get(() => document.querySelector(".slot.fire kbd").textContent) === "RB", "the screen names the pad's buttons");
+check(await get(() => document.querySelector(".slot.s1 kbd").textContent) === "RB", "the screen names the pad's buttons");
 await get(() => { game.sim.player.hp = 40; }); await tap(12); check(await get(() => game.sim.player.hp) > 60, "pad: a sip heals");
 await get(() => { game.sim.player.mana = 100; game.sim.player.waits = {}; }); await tap(5); check(await until(() => game.sim.player.waits.fire > 0, 900), "pad RB casts fire");
-await p.waitForTimeout(1200); await tap(9); const t = await get(() => game.sim.time); await p.waitForTimeout(400); check((await get(() => game.sim.time)) - t < 0.05, "Start pauses"); await pic("pause"); await tap(9); await p.waitForTimeout(300); check((await get(() => game.sim.time)) > t, "and goes on");
+await p.waitForTimeout(1300); await get(() => { game.sim.known.push("hole"); }); await tap(8); check(await until(() => !!document.querySelector(".bookpage:not([hidden])"), 1500), "View opens the book"); for (let i = 0; i < 4; i++) await tap(15); await tap(5); await pic("book"); await p.waitForTimeout(300); await tap(0); check(await until(() => game.sim.slots[0] === "hole", 1500), "RB puts a spell on RB"); await p.waitForTimeout(300); await tap(9); const t = await get(() => game.sim.time); await p.waitForTimeout(400); check((await get(() => game.sim.time)) - t < 0.05, "Start pauses"); await pic("pause"); await tap(9); await p.waitForTimeout(300); check((await get(() => game.sim.time)) > t, "and goes on");
 await until(() => game.sim.phase === "fight");
 await get(() => { game.sim.coming.length = 0; for (const e of game.sim.alive("enemy")) game.sim.harm(e, { damage: 9999, angle: 0, by: null }); for (const e of game.sim.fighters) if (e.team === "enemy") { e.hp = 0; } });
 check(await until(() => game.sim.phase === "gift", 9000), "after a wave there is a gift"); await p.waitForTimeout(700); await pic("gift");

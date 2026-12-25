@@ -53,20 +53,22 @@ test("a roll goes through a blow, standing still does not", () => {
 });
 test("each spell costs mana, waits, and does its own thing", () => {
   const once = (k) => { let fresh = true; return () => (fresh ? ((fresh = false), { [k]: true }) : {}); };
-  for (const k of ["fire", "frost", "venom"]) {
+  for (const k of ["fire", "frost", "venom", "chain", "spikes", "blades", "hole", "phoenix", "star"]) {
     const { sim, p, f } = duel("brute", 4), hp = f.hp;
-    const seen = run(sim, 1.6, once(k));
+    f.def.hp = f.hp = 900;
+    sim.slots = [k];
+    const seen = run(sim, k === "hole" ? 4 : 3, once("s1"));
     expect(seen.some((e) => e.type === "release" && e.spell === k)).toBe(true);
-    expect(f.hp).toBeLessThan(hp);
+    expect(f.hp, k).toBeLessThan(900);
     expect(p.waits[k]).toBeLessThan(SPELLS[k].wait);
-    if (k === "frost") expect(f.slow).toBeGreaterThan(1);
-    if (k === "venom") { const now = f.hp; run(sim, 2); expect(f.hp).toBeLessThan(now - 6); }
+    if (k === "frost") expect(f.slow).toBeGreaterThan(0.3);
+    if (k === "venom") expect(f.hp).toBeLessThan(900 - 12 - 8);
   }
   const { sim, p, f } = duel("skeleton", 1.8);
   p.mana = 5;
-  expect(run(sim, 0.5, once("whirl")).some((e) => e.type === "deny")).toBe(true);
+  expect(run(sim, 0.5, once("s4")).some((e) => e.type === "deny")).toBe(true);
   p.mana = 100;
-  run(sim, 0.9, once("whirl"));
+  run(sim, 0.9, once("s4"));
   expect(f.hp).toBeLessThan(f.def.hp);
 });
 test("a bolt met by the sword flies back to who sent it", () => {
@@ -121,4 +123,39 @@ test("never more attackers at once than the area allows, and nobody stands in a 
 test("every casting clip is long enough, every foe has its numbers", () => {
   for (const [c, t] of Object.entries(CASTS)) { expect(t.begin).toBeLessThan(t.release); expect(t.end).toBeLessThanOrEqual(CHARS[c].clips.cast.duration); }
   for (const f of Object.values(FOES)) for (const m of f.attacks) expect(CHARS[f.char].clips[m.clip].window).toBeTruthy();
+});
+test("two elements on one body do more than each alone", () => {
+  for (const [first, second, how] of [["frost", "chain", "shatter"], ["venom", "fire", "toxic"], ["frost", "phoenix", "steam"]]) {
+    const { sim, f } = duel("brute", 3);
+    f.hp = 900;
+    if (first === "venom") sim.poison(f); else f.slow = 3;
+    sim.events = [];
+    sim.harm(f, { damage: 20, angle: 0, by: sim.player, kind: second });
+    expect(sim.events.find((e) => e.type === "react")?.how).toBe(how);
+    expect(900 - f.hp).toBeGreaterThan(28);
+    expect(first === "venom" ? f.venom : f.slow).toBe(0);
+  }
+});
+test("time stands still for foes and not for the hero", () => {
+  const { sim, p, f } = duel("skeleton", 5);
+  sim.still = 1;
+  Object.assign(f, { state: "run", wait: 0 });
+  const x = f.x;
+  run(sim, 0.8, () => ({ my: 1 }));
+  expect(f.x).toBe(x);
+  expect(p.y).toBeGreaterThan(2);
+  run(sim, 1, () => ({ my: 1 }));
+  expect(f.x).not.toBe(x);
+});
+test("the great bell: filled by blows, rings three times, clears the air", () => {
+  const { sim, p, f } = duel("brute", 5);
+  f.hp = f.def.hp = 900;
+  expect(run(sim, 0.2, () => ({ great: true })).some((e) => e.type === "deny")).toBe(true);
+  sim.charge = 100;
+  let one = true;
+  const seen = run(sim, 5, () => ({ great: one && !(one = false) }));
+  expect(seen.filter((e) => e.type === "toll")).toHaveLength(3);
+  expect(900 - f.hp).toBeGreaterThan(120);
+  expect(sim.charge).toBe(0);
+  expect(p.hp).toBe(HERO.hp);
 });

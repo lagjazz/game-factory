@@ -10,7 +10,21 @@ export const CASTS = { arpg_knight: { begin: 0.95, release: 1.44, end: 1.95 }, a
 export const SPELLS = {
   fire: { name: "火雨", cost: 24, wait: 1.2, damage: 17 }, frost: { name: "寒潮", cost: 26, wait: 3, damage: 15, slow: 3 },
   venom: { name: "毒矛", cost: 20, wait: 2, damage: 12, each: 7, seconds: 5 }, whirl: { name: "旋风斩", cost: 30, wait: 2.5, damage: 34, reach: 2.7 },
+  chain: { name: "雷链", cost: 26, wait: 2.4, damage: 24, hops: 5, far: 5.5 }, spikes: { name: "冰棘", cost: 28, wait: 4, damage: 28, slow: 2.4 },
+  blades: { name: "幻剑", cost: 32, wait: 6, damage: 17, many: 8 }, hole: { name: "黑洞", cost: 40, wait: 10, damage: 5, seconds: 2.6, reach: 5.2, end: 55 },
+  phoenix: { name: "火凤", cost: 38, wait: 9, damage: 52 }, star: { name: "陨星", cost: 44, wait: 11, damage: 95 },
+  still: { name: "时停", cost: 45, wait: 18, seconds: 3.4 },
 };
+/** What each is made of: decides what happens when two meet on one body. */
+export const ELEMENT = { fire: "fire", phoenix: "fire", star: "fire", frost: "ice", spikes: "ice", chain: "volt", venom: "venom" };
+export const SPELL_TEXT = {
+  fire: "五发火弹扇形飞出，落地爆开", frost: "一道寒潮贴地冲出，冻慢敌人", venom: "穿透一切的毒矛，留下毒迹", whirl: "转身一斩，扫开四周",
+  chain: "闪电在敌人之间跳五次。脚下有水会多跳两次", spikes: "冰晶一排排破土而出，把人顶起来", blades: "八把光剑绕身一圈，再各自飞向敌人", hole: "把周围的一切吸进去，再炸开",
+  phoenix: "火鸟从身后掠过战场，烧穿一条路", star: "天上砸下陨星，一大三小", still: "时间停住三秒，只有你能动",
+};
+/** The great one: filled by hurting foes, not by mana. */
+export const GREAT = { name: "钟鸣", damage: 46, tolls: 3, full: 100, text: "召来大钟，连敲三声" };
+export const FIRST = ["fire", "frost", "venom", "whirl"];
 export const FOES = {
   skeleton: { char: "arpg_skeleton", hp: 48, speed: 2.1, radius: 0.36, aggro: 40, cooldown: 1.5, attacks: [{ clip: "attack1", damage: 12, knock: 3 }, { clip: "attack2", damage: 15, knock: 4 }] },
   mage: { char: "arpg_skeleton", hp: 36, speed: 1.8, radius: 0.36, tint: "#7fb4ff", mind: "mage", bolt: 14, wait: 3.4, attacks: [{ clip: "attack2", damage: 9 }] },

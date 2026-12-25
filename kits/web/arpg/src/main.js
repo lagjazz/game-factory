@@ -79,7 +79,7 @@ if (SHOW) {                                                   // a scene to look
   loading(null);
 } else {
   const { play } = await import("./play/play.js");
-  const frame = await play({ renderer, scene, camera, spells, fires, marks, tick, away, compose: composer, loading, resize: (q) => { step = q; fit(); } });
+  const frame = await play({ composer, renderer, scene, camera, spells, fires, marks, tick, away, compose: composer, loading, resize: (q) => { step = q; fit(); } });
   clock.update();
   renderer.setAnimationLoop(() => { clock.update(); frame(clock.getDelta(), clock.getElapsed()); window.game.frames++; });
   Object.assign(window.game, { frame, renderer, scene, camera });

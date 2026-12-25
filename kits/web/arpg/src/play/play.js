@@ -15,21 +15,27 @@ import { Hand } from "./hand.js";
 import { Hud } from "./hud.js";
 import { worldOf } from "./place.js";
 import { buildRibbons } from "./ribbon.js";
-import { AREAS, FOES, HERO, SPELLS } from "./rules.js";
+import { buildMagic } from "../magic/index.js";
+import { wet } from "../yard.js";
+import { AREAS, FOES, GREAT, HERO, SPELLS } from "./rules.js";
 import { SOUNDS } from "./sounds.js";
 
+// the light a spell gathers and draws under its caster; the sounds of letting it go: [name, volume, rate]
+const SIGN = { fire: [5, 1.7, 0.35], frost: [1.2, 2.3, 4.6], venom: [1.3, 4, 0.55], chain: [1.8, 2.9, 6], spikes: [1.2, 2.5, 5], blades: [1.7, 1.1, 5], hole: [1.7, 0.6, 4.2], phoenix: [6, 2, 0.4], star: [6, 1.5, 0.25], still: [0.9, 1.7, 3.2], great: [4.2, 2.6, 0.9], rain: [6, 1.5, 0.25] };
+const CALL = { chain: [["volt", 0.8, 1], ["boom", 0.35, 1.7]], spikes: [["frost", 0.5, 0.7]], blades: [["cast", 0.4, 1.5]], hole: [["drain", 0.8, 0.7]], phoenix: [["fire", 0.9, 0.7], ["roar", 0.25, 1.9]], star: [["fall_star", 0.7, 0.8]], great: [["roar", 0.35, 0.8]] };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function play({ renderer, scene, camera, spells, fires, marks, tick, away, compose, resize, loading }) {
+export async function play({ composer, renderer, scene, camera, spells, fires, marks, tick, away, compose, resize, loading }) {
   const asked = new URLSearchParams(location.search), auto = asked.has("bot") ? +asked.get("bot") || 0.6 : 0;
   const run = readRun(), area = AREAS[run.area], root = document.getElementById("hud"), hand = new Hand(renderer.domElement), hud = new Hud(root, hand), sound = new Sound(SOUNDS), quality = makeQuality(), music = new Music({ night: "./assets/music/night.ogg", fight: "./assets/music/fight.ogg", boss: "./assets/music/boss.ogg" }, 0.34);
   hand.touch(root);
   hud.area(area, run.area);
   loading("人物");
   const { chars, files } = await loadCast([...new Set([HERO, ...Object.values(FOES)].map((d) => d.char))]);
-  const bodies = buildBodies(scene, files), sparks = makeEffects(scene), ribbons = buildRibbons(scene), NOBODY = { fighters: [] };
+  const bodies = buildBodies(scene, files), sparks = makeEffects(scene), ribbons = buildRibbons(scene), magic = buildMagic({ scene, camera, composer, spells }), NOBODY = { fighters: [] };
   scene.children.filter((o) => o.isPointLight && o.distance === 6).forEach((o) => scene.remove(o));       // the spells' own lamps do its work
-  const begin = () => new Fight(area, chars, worldOf(SCENE), [SCENE.people[0].at[0], -SCENE.people[0].at[1]], (Date.now() % 1e6) + 1, run.carry);
+  const kit = asked.get("kit")?.split(",");
+  const begin = () => { const s = new Fight(area, chars, worldOf(SCENE), [SCENE.people[0].at[0], -SCENE.people[0].at[1]], (Date.now() % 1e6) + 1, run.carry); s.wet = (x, y) => wet(x, -y) > 0.5; if (kit) { s.slots = kit.slice(0, 4); s.known = [...new Set([...s.known, ...kit])]; } return s; };
   let sim = begin(), running = false, asking = false, owed = 0, shake = 0, zoomed = 1, slowly = 0, fine = 0, was = null;
   const look = new THREE.Vector3(sim.player.x, 0, -sim.player.y), V = new THREE.Vector3();
 
@@ -70,15 +76,24 @@ export async function play({ renderer, scene, camera, spells, fires, marks, tick
       else { spells.blast(f.x, -f.y, f.def.boss ? 2 : 1.1); noise("boom", f.def.boss ? 1 : 0.6, f.x); jolt(f.def.boss ? 0.4 : 0.15); if (f.def.boss) noise("roar", 0.8, f.x); }
     },
     roar: ({ f }) => { noise("roar", 0.8, f.x); jolt(0.3); spells.ring(f.x, -f.y, 3, [5, 1.4, 0.3], [1, 0.4, 0.12]); },
-    cast: ({ f, spell }) => { noise("cast", f === sim.player ? 0.5 : 0.3, f.x, { rate: spell === "rain" ? 0.6 : 1 }); f.glow = spell; },
+    cast: ({ f, spell }) => { if (f === sim.player || f.def.boss) magic.sign(f.x, -f.y, SIGN[spell] ?? [2, 1, 0.4], f.def.boss ? 2.6 : spell === "great" ? 3.4 : 1.35, spell === "great" ? 3.6 : 0.85); noise("cast", f === sim.player ? 0.5 : 0.3, f.x, { rate: spell === "rain" ? 0.6 : 1 }); f.glow = spell; },
     release({ f, spell }) {
       f.glow = null;
       if (spell === "fire") { noise("fire", 0.65, f.x); spells.shine(f.x, 1.4, -f.y, spells.colours.fire, 60, 0.6); jolt(0.05); }
       if (spell === "frost") { noise("frost", 0.7, f.x, { rate: 0.6 }); noise("metal", 0.2, f.x, { rate: 1.9 }); }
       if (spell === "venom") noise("venom", 0.7, f.x, { rate: 0.8 });
+      const S = CALL[spell]; if (S) for (const [n, v, rate] of S) noise(n, v, f.x, { rate });
       if (spell === "soul") noise("soul", 0.4, f.x, { rate: 0.8 });
       if (spell === "rain") { noise("fire", 0.8, f.x, { rate: 0.6 }); jolt(0.12); }
     },
+    chain: ({ path, wet: w }) => { magic.chain(path, w); jolt(0.12); if (w) hud.number(toScreen(path[1].x, path[1].y, 2.4), "水面导电", "word"); },
+    spike: ({ x, y, yaw, wide, row }) => { magic.spike(x, -y, yaw, wide, row); jolt(0.05); if (row % 3 === 1) noise("ice", 0.4, x, { rate: 0.8 + row * 0.04 }); },
+    fling: ({ x, y }) => { magic.fling(x, -y); noise("whoosh", 0.35, x, { rate: 1.35 }); }, stab: ({ x, y }) => { magic.stab(x, -y); noise("metal", 0.35, x, { rate: 1.25 }); },
+    collapse: ({ x, y }) => { magic.collapse(x, -y); noise("boom", 1, x, { rate: 0.6 }); jolt(0.38); hand.rumble(0.9, 0.6, 300); },
+    star: ({ x, y, big }) => { magic.star(x, -y, big); noise("boom", 0.5 + 0.5 * big, x, { rate: 1.1 - 0.45 * big }); jolt(0.12 + 0.45 * big); hand.rumble(big, big, 320); },
+    still: ({ x, y, seconds }) => { magic.still(x, -y, seconds); noise("gong", 0.9, x, { rate: 0.5 }); },
+    toll: ({ x, y, n }) => { magic.toll(x, -y, n); noise("bell", 1, x, { rate: 0.62 }); noise("boom", 0.8, x, { rate: 0.55 }); jolt(0.3); hand.rumble(1, 0.5, 380); },
+    react: ({ how, x, y }) => { magic.react(how, x, -y); hud.number(toScreen(x, y, 2.5), { shatter: "碎冰", toxic: "毒爆", steam: "蒸汽" }[how], how === "toxic" ? "venom" : "word"); noise(how === "shatter" ? "ice" : "boom", 0.6, x, { rate: how === "shatter" ? 0.7 : 1.1 }); jolt(0.12); },
     whirl: ({ f, reach }) => { spells.ring(f.x, -f.y, reach, [2.6, 3.4, 5.5], [0.55, 0.7, 1]); noise("whoosh_big", 0.9, f.x, { rate: 0.75 }); jolt(0.1); },
     parry: ({ x, y }) => { sparks.hit([x, y, height(x, -y) + 1.1], 0, true); spells.shine(x, 1.2, -y, [0.5, 0.75, 1], 70, 0.4); noise("metal", 0.9, x); hud.number(toScreen(x, y, 1.8), "打回去了", "word"); jolt(0.1); },
     blast({ x, y, r }) { spells.blast(x, -y, r > 1.5 ? 1.1 : 0.62); noise("boom", r > 1.5 ? 0.75 : 0.32, x, { rate: r > 1.5 ? 0.9 : 1.2 }); jolt(r > 1.5 ? 0.16 : 0.05); },
@@ -118,11 +133,12 @@ export async function play({ renderer, scene, camera, spells, fires, marks, tick
   function flying(dt, k) {
     for (fine += dt; fine >= FINE; fine -= FINE) {
       for (const s of sim.shots) {
+        if (!spells.trail[s.kind]) continue;
         const v = Math.hypot(s.vx, s.vy), b = fine - dt + (k - 1) * STEP, x = s.x + s.vx * b, z = -(s.y + s.vy * b);
         spells.trail[s.kind]?.(x, height(x, z) + (s.kind === "crack" ? 0 : 1.1), z, s.vx / v, -s.vy / v);
       }
     }
-    for (const s of sim.shots) if (s.kind !== "crack") { s.lamp ??= spells.shine(s.x, 1.2, -s.y, s.kind === "fire" ? spells.colours.fire : s.kind === "venom" ? spells.colours.venom : [0.4, 0.65, 1], s.kind === "soul" ? 16 : 30, 0.5); s.lamp.l.position.set(s.x, height(s.x, -s.y) + 1.1, -s.y); s.lamp.left = Math.max(s.lamp.left, 0.35); }
+    for (const s of sim.shots) if (s.kind !== "crack" && s.kind !== "blade" && s.kind !== "phoenix") { s.lamp ??= spells.shine(s.x, 1.2, -s.y, s.kind === "fire" ? spells.colours.fire : s.kind === "venom" ? spells.colours.venom : [0.4, 0.65, 1], s.kind === "soul" ? 16 : 30, 0.5); s.lamp.l.position.set(s.x, height(s.x, -s.y) + 1.1, -s.y); s.lamp.left = Math.max(s.lamp.left, 0.35); }
   }
   function stepped() {                                       // once for each step of the fight
     for (const z of sim.hazards) {
@@ -135,7 +151,7 @@ export async function play({ renderer, scene, camera, spells, fires, marks, tick
     }
     for (const o of sim.orbs) { const y = height(o.x, -o.y) + 0.45 + 0.1 * Math.sin(o.age * 4), c = o.kind === "heal" ? [3.6, 0.35, 0.22] : [0.4, 1.1, 4.4]; if (o.age < 11 || Math.sin(o.age * 14) > 0) spells.dust.add(o.x, y, -o.y, 0, 0, 0, c, 0.3, 0.04); if (Math.random() < 0.12) spells.dust.add(o.x + spells.around(0.15), y, -o.y + spells.around(0.15), 0, 0.6, 0, c, 0.05, 0.6, -0.4, 1); }
     for (const f of sim.fighters) if (f.state === "cast" && f.glow) {   // the weapon gathers light while it is raised
-      const c = { fire: [6, 2, 0.35], frost: [1.4, 2.6, 5], venom: [1.4, 4.4, 0.6], soul: [0.9, 1.9, 4.6], rain: [6, 1.6, 0.25] }[f.glow], h = f.height, a = Math.random() * 6.283, r = 0.8 * h * 0.5;
+      const c = { fire: [6, 2, 0.35], frost: [1.4, 2.6, 5], venom: [1.4, 4.4, 0.6], soul: [0.9, 1.9, 4.6], rain: [6, 1.6, 0.25] }[f.glow] ?? SIGN[f.glow] ?? [3, 2, 1], h = f.height, a = Math.random() * 6.283, r = 0.8 * h * 0.5;
       const x = f.x + 0.15 * Math.cos(f.yaw), y = height(x, -f.y) + h * 1.15;
       spells.dust.add(x + Math.cos(a) * r, y + (Math.random() - 0.5) * r, -f.y + Math.sin(a) * r, -Math.cos(a) * r * 3, 0, -Math.sin(a) * r * 3, c, 0.05 * h * 0.6, 0.3, 0, 0.5);
       spells.dust.add(x, y, -f.y, 0, 0, 0, c, 0.16 * h * 0.5, 0.04);
@@ -149,6 +165,7 @@ export async function play({ renderer, scene, camera, spells, fires, marks, tick
     const input = hand.read();
     if (hud.act) hud.act(input);
     else if (running && input.menu && !asking && !sim.result) { asking = true; hud.pause().then(() => { asking = false; owed = 0; }); }
+    if (running && input.book && !hud.act && !asking && !sim.result) { asking = true; hud.book(sim.known, sim.slots).then((s) => { sim.slots = s; asking = false; owed = 0; }); }
     if (running && !asking) {
       owed = Math.min(owed + dt, 0.12);
       let now = input;
@@ -167,6 +184,8 @@ export async function play({ renderer, scene, camera, spells, fires, marks, tick
     }
     const k = running && !asking ? owed / STEP : 1, p = sim.player, boss = sim.fighters.some((f) => f.def.boss && f.hp > 0);
     flying(running && !asking ? dt : 0, k);
+    magic.follow(sim, dt, running && !asking ? (k - 1) * STEP : 0);
+    magic.update(dt);
     bodies.draw(sim, dt, k);
     ribbons.draw(sim, k * STEP);
     hud.update(sim, toScreen);
@@ -193,8 +212,11 @@ export async function play({ renderer, scene, camera, spells, fires, marks, tick
   loading("光影（第一次要久一点）");
   const extras = Object.keys(FOES).map((type, i) => ({ id: `warm${i}`, team: "enemy", def: { ...FOES[type] }, char: chars[FOES[type].char], x: i * 2 - 4, y: 0, yaw: 0, t: 0, clip: "idle", state: "idle", height: chars[FOES[type].char].height, flash: 0, onGround: true }));
   bodies.draw({ fighters: [...sim.fighters, ...extras] }, 0.016, 1);
-  window.game = { sim, results: [], frames: 0, ready: false, hud, spells };
+  window.game = { sim, results: [], frames: 0, ready: false, hud, spells, magic };
+  magic.warp.pass.enabled = true;
   let clock = 0;
+  // every new thing stands in the picture once, so that its shader and its shadow are made now
+  { const o = new THREE.Vector3(look.x, 1, look.z); magic.bolts.strike(o, o.clone().setX(o.x + 1)); magic.sign(o.x, o.z, [0, 0, 0], 0.01, 9); }
   const drawn = () => { camera.position.copy(look).addScaledVector(away, 0.9); camera.lookAt(look); tick(0.016, (clock += 0.016)); };
   drawn();
   window.game.warm = await warmUp({ renderer, scene, camera, draw: drawn, stand: () => standAll(scene), canvas: compose.inputBuffer, say: (w) => loading(/(\d+)%/.test(w) ? `光影 ${w.match(/(\d+)%/)[1]}%` : "光影") });
