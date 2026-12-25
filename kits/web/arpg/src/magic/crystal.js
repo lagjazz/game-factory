@@ -48,9 +48,11 @@ export function buildBlades(scene, dust) {
   const MOST = 24, s = new THREE.Shape();
   s.moveTo(0, 1); s.lineTo(0.065, 0.86); s.lineTo(0.055, 0.02); s.lineTo(0.19, 0.02); s.lineTo(0.19, -0.03); s.lineTo(0.03, -0.03); s.lineTo(0.03, -0.24); s.lineTo(0.06, -0.3); s.lineTo(-0.06, -0.3); s.lineTo(-0.03, -0.24); s.lineTo(-0.03, -0.03); s.lineTo(-0.19, -0.03); s.lineTo(-0.19, 0.02); s.lineTo(-0.055, 0.02); s.lineTo(-0.065, 0.86);
   const g = new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.012, bevelSegments: 1 });
+  const foe = new THREE.InstancedBufferAttribute(new Float32Array(MOST), 1).setUsage(THREE.DynamicDrawUsage);
+  g.setAttribute("aFoe", foe);
   const mesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uTime: { value: 0 } },
-    vertexShader: "varying vec3 vN, vV, vP; void main(){ vP = position; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vN = normalize(mat3(instanceMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }",
-    fragmentShader: `uniform float uTime; varying vec3 vN, vV, vP; ${NOISE} void main(){ float f = pow(1. - abs(dot(normalize(vN), vV)), 1.5); float run = .6 + .7 * fb(vec2(vP.x * 9., vP.y * 3. - uTime * 3.)); float mid = smoothstep(.035, 0., abs(vP.x)); gl_FragColor = vec4((vec3(.5,.32,1.5) * .55 + vec3(1.,.8,2.6) * f + vec3(1.9,1.7,3.2) * mid * .8) * run, 1.); }` }), MOST);
+    vertexShader: "attribute float aFoe; varying float vF; varying vec3 vN, vV, vP; void main(){ vF = aFoe; vP = position; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vN = normalize(mat3(instanceMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }",
+    fragmentShader: `uniform float uTime; varying float vF; varying vec3 vN, vV, vP; ${NOISE} void main(){ float f = pow(1. - abs(dot(normalize(vN), vV)), 1.5); float run = .6 + .7 * fb(vec2(vP.x * 9., vP.y * 3. - uTime * 3.)); float mid = smoothstep(.035, 0., abs(vP.x)); vec3 c = (vec3(.5,.32,1.5) * .55 + vec3(1.,.8,2.6) * f + vec3(1.9,1.7,3.2) * mid * .8) * run; gl_FragColor = vec4(mix(c, c.bgg * vec3(1.15,.35,.4), vF), 1.); }` }), MOST);
   mesh.frustumCulled = false; mesh.renderOrder = 6;
   scene.add(mesh);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), ONE = new THREE.Vector3(1, 1, 1), NONE = new THREE.Vector3(0, 0, 0), O = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), D = new THREE.Vector3();
@@ -65,9 +67,10 @@ export function buildBlades(scene, dust) {
         const b = list[i];
         if (!b) { mesh.setMatrixAt(i, M.compose(O.set(0, -50, 0), Q.identity(), NONE)); continue; }
         mesh.setMatrixAt(i, M.compose(b.at, Q.setFromUnitVectors(UP, D.copy(b.way).normalize()), ONE.setScalar(b.size ?? 1)));
-        if (b.trail) dust.add(b.at.x, b.at.y, b.at.z, 0, 0, 0, [1.5, 0.9, 4.2], 0.13, 0.22);
+        foe.setX(i, b.foe ? 1 : 0);
+        if (b.trail) dust.add(b.at.x, b.at.y, b.at.z, 0, 0, 0, b.foe ? [4.4, 0.6, 0.7] : [1.5, 0.9, 4.2], 0.13, 0.22);
       }
-      mesh.instanceMatrix.needsUpdate = true;
+      mesh.instanceMatrix.needsUpdate = foe.needsUpdate = true;
       return shown;
     },
   };

@@ -23,7 +23,7 @@ export function buildBodies(scene, files) {
     if (b) return b;
     b = makeBody(files[f.char.name], f, scene);
     b.mats = [];
-    b.group.traverse((o) => { if (o.isMesh) { readable(o.material, f.team === "player" ? 1.9 : f.def.tint ? 3 : 2.6); b.mats.push(o.material); } });
+    b.group.traverse((o) => { if (o.isMesh) { readable(o.material, f.team === "player" ? 2.7 : f.def.lift ?? (f.def.tint ? 3 : 2.6)); b.mats.push(o.material); } });
     b.was = { x: f.x, y: f.y, t: f.t, yaw: f.yaw, clip: f.clip };
     all.set(f.id, b);
     return b;

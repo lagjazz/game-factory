@@ -1,0 +1,27 @@
+{
+ "from": "/mnt/ai/game-factory-data/staging/arpg/spider",
+ "mesh": "SK_Arachnid_Boss.fbx",
+ "height": 3.0,
+ "tris": 26000,
+ "turn": 0,
+ "clips": {
+  "idle": "Anim_Arachnid_Boss_Idle.fbx",
+  "run": "Anim_Arachnid_Boss_Walk.fbx",
+  "rush": "Anim_Arachnid_Boss_Run.fbx",
+  "attack1": "Anim_Arachnid_Boss_Attack_1.fbx",
+  "attack2": "Anim_Arachnid_Boss_Attack_2.fbx",
+  "attack3": "Anim_Arachnid_Boss_Attack_3.fbx",
+  "cast": "Anim_Arachnid_Boss_Attack_4.fbx",
+  "roar": "Anim_Arachnid_Boss_Shout.fbx",
+  "rise": "Anim_Arachnid_Boss_Emergence.fbx",
+  "leap": "Anim_Arachnid_Boss_Jump.fbx",
+  "hurt": "Anim_Arachnid_Boss_Get_Hit.fbx",
+  "death": "Anim_Arachnid_Boss_Dead.fbx"
+ },
+ "materials": {
+  "20_": {
+   "base": "T_Arachnid_Boss_Albedo.tga",
+   "normal": "T_Arachnid_Boss_Normals.tga"
+  }
+ }
+}

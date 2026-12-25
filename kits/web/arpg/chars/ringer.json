@@ -1,0 +1,59 @@
+{
+ "name": "arpg_ringer",
+ "model": "lib:chars/knight.glb",
+ "height": 3.3,
+ "faces": 24000,
+ "weapon": {
+  "model": "lib:weapons/sw_mesh_flamesword.glb",
+  "length": 2.7
+ },
+ "clips": {
+  "idle": "lib:anims/longsword_pro/Longs_Idle2.fbx",
+  "run": "lib:anims/longsword_pro/Longs_WalkFwd.fbx",
+  "rush": "lib:anims/longsword_pro/Longs_RunFwd.fbx",
+  "dodge": {
+   "fbx": "lib:anims/longsword_pro/Longs_Dodge_Bwd.fbx",
+   "speed": 1.2
+  },
+  "hurt": {
+   "fbx": "lib:anims/longsword_pro/Longs_Hit_Back.fbx",
+   "speed": 1,
+   "trim": [
+    0,
+    1.4
+   ]
+  },
+  "death": "lib:anims/longsword_pro/Longs_KO_1.fbx",
+  "attack1": {
+   "fbx": "lib:anims/longsword_pro/Longs_Attack_D2.fbx",
+   "attack": true,
+   "speed": 0.8,
+   "windup": 0.9,
+   "recover": 0.9
+  },
+  "attack2": {
+   "fbx": "lib:anims/longsword_pro/Longs_Attack_DoubleRR.fbx",
+   "attack": true,
+   "speed": 0.75,
+   "windup": 0.8,
+   "recover": 0.8
+  },
+  "attack3": {
+   "fbx": "lib:anims/longsword_pro/Longs_Attack_L3.fbx",
+   "attack": true,
+   "speed": 0.75,
+   "windup": 0.8,
+   "recover": 0.8
+  },
+  "roar": {
+   "fbx": "lib:anims/longsword_pro/Longs_Taunt9.fbx",
+   "trim": [
+    0,
+    2.8
+   ]
+  },
+  "cast": {
+   "fbx": "greatsword_cast_great_sword_casting.fbx"
+  }
+ }
+}

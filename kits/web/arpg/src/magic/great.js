@@ -32,16 +32,17 @@ export function buildPhoenix(scene, dust) {
   leaf(0, 0.12, -0.55, 0, -1, 0.95, 0.15, 0, 120, 0.28); leaf(0, 0.38, -1.38, 0, -1, 0.34, 0.05, 0, 121, -0.1);                                                                                                                                                  // neck, beak
   for (const s of [-1, 0, 1]) leaf(0, 0.42, -1.3, s * 0.4, 1, 0.5, 0.03, 0, 122 + s, 0.25);                                                                                                                                                                      // crest
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("aArm", new THREE.Float32BufferAttribute(arm, 2)); g.setIndex(idx);
-  const m = put(scene, g, quad({ uniforms: { uTime: { value: 0 }, uK: { value: 1 } },
+  const m = put(scene, g, quad({ uniforms: { uTime: { value: 0 }, uK: { value: 1 }, uFoe: { value: 0 } },
     vertexShader: `uniform float uTime; attribute vec2 aArm; varying vec2 vU; varying float vS; void main(){ vU = uv; vS = aArm.y; vec3 p = position; float a = aArm.x / 2.5, b = sin(uTime * 8. - a * 1.1); p.y += a * a * (1.05 * b + .55) + a * .12; p.x *= 1. - .14 * a * abs(b); p.y += .1 * uv.y * sin(uTime * 8. - 2.2 + aArm.y); if (aArm.y > 85. && aArm.y < 105.) { float k = uv.y; p.x += .35 * k * k * sin(uTime * 4. - k * 3. + aArm.y); p.y += .2 * k * sin(uTime * 5. - k * 4.); } gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
-    fragmentShader: `uniform float uTime, uK; varying vec2 vU; varying float vS; ${NOISE} void main(){ float x = abs(vU.x * 2. - 1.); float n = fb(vec2(vU.x * 2.5 + vS * 3.1, vU.y * 3. - uTime * 3.2)); float body = smoothstep(1., .55, x + (n - .45) * .8 * vU.y) * smoothstep(1.02, .55, vU.y + n * .42); float rib = smoothstep(.2, 0., x) * (1. - vU.y); float hot = body * (.35 + .5 * (1. - vU.y)) + rib * .5;
-      vec3 c = mix(vec3(1.5,.16,.02), vec3(3.6,1.05,.12), smoothstep(.1,.55,hot)); c = mix(c, vec3(5.2,3.,.9), smoothstep(.62, 1.1, hot)); gl_FragColor = vec4(c * body * .34 * uK, 1.); }` }), 6);
+    fragmentShader: `uniform float uTime, uK, uFoe; varying vec2 vU; varying float vS; ${NOISE} void main(){ float x = abs(vU.x * 2. - 1.); float n = fb(vec2(vU.x * 2.5 + vS * 3.1, vU.y * 3. - uTime * 3.2)); float body = smoothstep(1., .55, x + (n - .45) * .8 * vU.y) * smoothstep(1.02, .55, vU.y + n * .42); float rib = smoothstep(.2, 0., x) * (1. - vU.y); float hot = body * (.35 + .5 * (1. - vU.y)) + rib * .5;
+      vec3 c = mix(vec3(1.5,.16,.02), vec3(3.6,1.05,.12), smoothstep(.1,.55,hot)); c = mix(c, vec3(5.2,3.,.9), smoothstep(.62, 1.1, hot)); c = mix(c, vec3(c.r * .95, c.g * .2, c.g * .24 + c.r * .05), uFoe); gl_FragColor = vec4(c * body * .34 * uK, 1.); }` }), 6);
   return {
-    show(at, yaw, size, t, k = 1) {
+    show(at, yaw, size, t, k = 1, foe = false) {
+      m.material.uniforms.uFoe.value = foe ? 1 : 0;
       m.visible = k > 0.01; m.position.copy(at); m.rotation.y = yaw; m.scale.setScalar(size); m.material.uniforms.uTime.value = t; m.material.uniforms.uK.value = k;
       if (!m.visible) return;
       const beat = Math.sin(t * 8), c = Math.cos(yaw), s = Math.sin(yaw);
-      for (let i = 0; i < 4; i++) { const a = (Math.random() * 2 - 1) * 2.5, b = 0.5 + 0.9 * Math.random(), y = (a / 2.5) ** 2 * (1.05 * beat + 0.55); dust.add(at.x + (a * c + b * s) * size, at.y + y * size, at.z + (-a * s + b * c) * size, (Math.random() - 0.5) * 0.8, -0.4 + Math.random(), (Math.random() - 0.5) * 0.8, Math.random() > 0.7 ? [9, 5.5, 2] : [6, 1.8, 0.3], 0.04 + 0.07 * Math.random(), 0.3 + 0.6 * Math.random(), 0.8, 1.4); }
+      for (let i = 0; i < 4; i++) { const a = (Math.random() * 2 - 1) * 2.5, b = 0.5 + 0.9 * Math.random(), y = (a / 2.5) ** 2 * (1.05 * beat + 0.55); dust.add(at.x + (a * c + b * s) * size, at.y + y * size, at.z + (-a * s + b * c) * size, (Math.random() - 0.5) * 0.8, -0.4 + Math.random(), (Math.random() - 0.5) * 0.8, foe ? (Math.random() > 0.7 ? [7, 2, 1.8] : [4.2, 0.35, 0.4]) : Math.random() > 0.7 ? [9, 5.5, 2] : [6, 1.8, 0.3], 0.04 + 0.07 * Math.random(), 0.3 + 0.6 * Math.random(), 0.8, 1.4); }
     },
     hide() { m.visible = false; },
   };

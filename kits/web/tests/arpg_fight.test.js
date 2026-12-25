@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { bot, Fight, STEP } from "../arpg/src/play/fight.js";
 import { worldOf } from "../arpg/src/play/place.js";
-import { AREAS, CASTS, FOES, GIFTS, HERO, SPELLS } from "../arpg/src/play/rules.js";
+import { AREAS, castOf, CASTS, FOES, GIFTS, HERO, SHARDS, SPELL_TEXT, SPELLS } from "../arpg/src/play/rules.js";
 
 // the clips' numbers as baked (chars/*.json with gf web-char); blades are a straight cut from right to left, long as measured
 const cut = (duration, window, reach) => ({ duration, rate: 1, window, reach, fps: 30, ...blade(duration, window, reach) });
@@ -17,6 +17,10 @@ const CHARS = {
   arpg_skeleton: { name: "arpg_skeleton", height: 1.8, clips: { idle: plain(6, true), run: plain(1, true), dodge: plain(1.2), hurt: plain(0.69), death: plain(2.9), cast: plain(4.36), rise: plain(4.2), attack1: cut(1.57, [0.7, 1.07], 1.52), attack2: cut(1.43, [0.73, 0.93], 1.58) } },
   arpg_brute: { name: "arpg_brute", height: 2.3, clips: { idle: plain(6, true), run: plain(1, true), dodge: plain(1.3), hurt: plain(0.73), death: plain(3.5), attack1: cut(1.7, [0.82, 1.04], 1.98), attack2: cut(1.8, [0.77, 1.1], 1.95) } },
   arpg_demon: { name: "arpg_demon", height: 3.1, clips: { idle: plain(2, true), run: plain(1.3, true), dodge: plain(1.3), hurt: plain(1.27), death: plain(2.4), cast: plain(4.8), roar: plain(2.6), attack1: cut(1.96, [0.86, 1.1], 3.42), attack2: cut(1.96, [0.9, 1.18], 3.58) } },
+  arpg_ghoul: { name: "arpg_ghoul", height: 1.9, clips: { idle: plain(2, true), run: plain(0.84, true), dodge: plain(1), hurt: plain(0.88), death: plain(2.2), attack1: cut(1.04, [0.25, 0.4], 1.6), attack2: cut(1.72, [0.14, 1.03], 1.6), leap: cut(1.4, [0.59, 0.92], 1.7) } },
+  arpg_wolf: { name: "arpg_wolf", height: 2.2, clips: { idle: plain(2, true), run: plain(0.84, true), hurt: plain(1), death: plain(3.6), roar: plain(2.7), attack1: cut(1.04, [0.44, 0.6], 2.2), attack2: cut(1.72, [0.41, 1.24], 2.2), leap: cut(1.56, [0.78, 1.12], 2.3) } },
+  arpg_spider: { name: "arpg_spider", height: 3, clips: { idle: plain(2.7, true), run: plain(1, true), hurt: plain(0.9), death: plain(3.4), roar: plain(4), rise: plain(4), cast: plain(3.7), attack1: cut(3, [0.3, 0.6], 3.3), attack2: cut(2.2, [0.67, 0.94], 3.6), attack3: cut(2.7, [0.87, 1.15], 3.5) } },
+  ...Object.fromEntries([["orc", 2.1, 1.9], ["scale", 2.1, 2.1], ["priest", 2, 2.3], ["guard", 2.6, 2.4], ["tyrant", 3.7, 3.5], ["ringer", 3.3, 3.8]].map(([n, height, reach]) => [`arpg_${n}`, { name: `arpg_${n}`, height, clips: { idle: plain(2, true), run: plain(0.9, true), dodge: plain(1.2), hurt: plain(0.8), death: plain(2.6), cast: plain(4.4), roar: plain(2.6), attack1: cut(1.8, [0.8, 1.1], reach), attack2: cut(1.8, [0.8, 1.1], reach), attack3: cut(1.8, [0.8, 1.1], reach) } }])),
 };
 const scene = (n) => JSON.parse(readFileSync(new URL(`../arpg/public/scenes/${n}.json`, import.meta.url), "utf8")).scene;
 const make = (i = 0, seed = 1, carry = {}) => { const s = scene(AREAS[i].scene); return new Fight(AREAS[i], CHARS, worldOf(s), [s.people[0].at[0], -s.people[0].at[1]], seed, carry); };
@@ -158,4 +162,60 @@ test("the great bell: filled by blows, rings three times, clears the air", () =>
   expect(900 - f.hp).toBeGreaterThan(120);
   expect(sim.charge).toBe(0);
   expect(p.hp).toBe(HERO.hp);
+});
+test("eight areas lead on: each has a scene, a cast, and seven of them a new magic", () => {
+  expect(AREAS).toHaveLength(8);
+  const found = AREAS.map((a) => a.shard).filter(Boolean);
+  expect(new Set(found).size).toBe(7);
+  expect(found).toEqual(Object.keys(SHARDS));
+  for (const k of found) { expect(SPELLS[k]).toBeTruthy(); expect(SPELL_TEXT[k]).toBeTruthy(); }
+  for (const a of AREAS) { expect(scene(a.scene).people.length).toBeGreaterThan(0); for (const k of castOf(a)) expect(FOES[k], k).toBeTruthy(); }
+  expect(castOf(AREAS[2])).toContain("ghoul");
+});
+test("the last wave won gives the area's magic, and it comes along", () => {
+  const sim = make(0, 4);
+  sim.wave = AREAS[0].waves.length - 1; sim.phase = "fight"; sim.foesLeft = 0; sim.coming = [];
+  run(sim, 4);
+  expect(sim.result).toBe("win");
+  expect(sim.learned).toBe("chain");
+  expect(make(1, 1, sim.carry()).known).toContain("chain");
+});
+test("every spell of a master can hurt one who stands still, and never at once", () => {
+  for (const [who, f0] of Object.entries(FOES).filter(([, f]) => f.boss)) for (const spell of new Set(f0.far.filter((s) => s !== "leap"))) {
+    const { sim, p, f } = duel(who, 5);
+    f.yaw = Math.PI;
+    sim.mind = () => ({});
+    sim.most = p.hp = 5000;
+    sim.send(f, spell);
+    let first = null;
+    for (let t = 0; t < 7; t += STEP) if (sim.step({}).some((e) => e.type === "hit" && e.e === p)) first ??= t;
+    if (spell !== "souls") expect(first, `${who} ${spell}`).not.toBeNull();       // the ring of souls has gaps to stand in
+    if (first !== null) expect(first, `${who} ${spell}`).toBeGreaterThan(0.9);
+  }
+});
+test("a master calls for help twice, and his fall ends it all", () => {
+  const { sim, f } = duel("marshal", 6);
+  Object.assign(sim, { phase: "fight", foesLeft: 1 });
+  f.hp = f.def.hp * 0.6; f.wait = 0;
+  const seen = run(sim, 4);
+  expect(seen.filter((e) => e.type === "roar")).toHaveLength(1);
+  expect(sim.alive("enemy").length + sim.coming.length + sim.fighters.filter((e) => e.state === "rise").length).toBeGreaterThan(2);
+});
+test("melt burns the hero and whoever is knocked into it, not those who walk by", () => {
+  const { sim, p, f } = duel("skeleton", 3);
+  sim.mind = () => ({});
+  sim.hot = () => true;
+  run(sim, 1);
+  expect(p.hp).toBeLessThan(HERO.hp);
+  expect(f.hp).toBe(f.def.hp);
+  f.state = "hurt"; f.clip = "hurt"; f.t = 0;
+  run(sim, 0.6);
+  expect(f.hp).toBeLessThan(f.def.hp);
+});
+test("time standing still holds a master's spells too", () => {
+  const { sim, f } = duel("ringer", 6);
+  sim.hazards.push({ kind: "star", team: "enemy", by: f, x: 0, y: 0, t: 0, at: 1.35, big: 0.45 });
+  sim.still = 1;
+  run(sim, 0.9);
+  expect(sim.hazards[0].t).toBe(0);
 });

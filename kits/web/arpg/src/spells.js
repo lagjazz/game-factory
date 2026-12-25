@@ -117,6 +117,10 @@ export function buildSpells(scene, marks) {
       dust.add(x, y, z, 0, 0, 0, [2.4, 4.4, 8], 0.4, 0.05);
       if (chance() < 0.6) dust.add(x + around(0.1), y + around(0.1), z + around(0.1), around(0.3), 0.3 + around(0.3), around(0.3), [0.7, 1.5, 3.6], 0.08 + 0.1 * chance(), 0.35 + 0.4 * chance(), -0.4, 1.5);
     },
+    spit(x, y, z) {
+      dust.add(x, y - 0.1, z, 0, 0, 0, [1.8, 5, 0.6], 0.42, 0.05);
+      dust.add(x + around(0.12), y + around(0.12), z + around(0.12), around(0.5), -0.4, around(0.5), [1, 3.4, 0.4], 0.07 + 0.07 * chance(), 0.4, 5, 1);
+    },
     crack(x, y, z) {
       marks.stamp([x, z], 0.55, [1, 0, 0, 0.8]);
       for (let n = 0; n < 2; n++) dust.add(x + around(0.3), 0.1 + y * 0, z + around(0.3), around(1), 2 + 3 * chance(), around(1), [6, 1.7, 0.3], 0.04 + 0.05 * chance(), 0.35 + 0.4 * chance(), 8, 1.2);

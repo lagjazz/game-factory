@@ -1,6 +1,6 @@
 // Life, mana, spells, numbers, cards, title and end. Plain DOM over the picture; every key shown is the one of the device in hand.
 import { NAMES } from "./hand.js";
-import { AREAS, GIFTS, GREAT, HERO, SPELL_TEXT, SPELLS } from "./rules.js";
+import { AREAS, GIFTS, GREAT, HERO, SHARDS, SPELL_TEXT, SPELLS, STORY } from "./rules.js";
 
 const el = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
 const ICON = {
@@ -19,7 +19,7 @@ export class Hud {
   constructor(root, hand) {
     this.hand = hand;
     this.root = root;
-    root.innerHTML = `<header><b class="where"></b><span class="dots"></span><span class="left"></span></header>
+    root.innerHTML = `<header><b class="where"></b><span class="dots"></span><span class="shards"></span><span class="left"></span></header>
       <div class="boss" hidden><b></b><div class="bar"><i class="slow"></i><i></i></div></div>
       <div class="combo"></div><div class="say"></div>
       <footer><div class="vital"><div class="bar life"><i class="slow"></i><i></i><em></em></div><div class="bar mana"><i></i></div></div>
@@ -32,7 +32,9 @@ export class Hud {
   }
   key(a) { return NAMES[this.hand.device][a]; }
   set(name, value, put) { if (this.last[name] !== value) { this.last[name] = value; put(value); } }
-  area(area, i) { this.q(".where").textContent = area.name; this.place = i; }
+  area(area, i) { this.q(".where").textContent = area.name; this.place = i; this.shards(AREAS.slice(0, i).map((a) => a.shard)); }
+  /** Seven pieces of the bell; those found are lit in the colour of their magic. */
+  shards(found) { this.q(".shards").innerHTML = Object.keys(SHARDS).map((k) => `<i class="${found.includes(k) ? k : ""}"></i>`).join(""); }
   say(text, small = "", long = 2.6) {
     const s = this.q(".say");
     s.innerHTML = "";
@@ -94,7 +96,7 @@ export class Hud {
   }
   title(ready) {
     return new Promise((done) => {
-      const draw = () => this.open(`<h1>修道院之门</h1><p class="lead">三天前钟声停了。去把锤声的源头找出来。</p>${this.help()}<p class="go">${ready() ? `按 <kbd>${this.key("ok")}</kbd> 开始` : "正在准备……"}</p>`, "title");
+      const draw = () => this.open(`<h1>${STORY.title}</h1><p class="lead">${STORY.lead}</p>${this.help()}<p class="go">${ready() ? `按 <kbd>${this.key("ok")}</kbd> 开始` : "正在准备……"}</p>`, "title");
       let shown = "";
       draw();
       this.act = (i) => { const now = `${this.hand.device}${ready()}`; if (now !== shown) { shown = now; draw(); } if (ready() && (i.ok || i.attack)) { this.close(); done(); } };
@@ -118,10 +120,20 @@ export class Hud {
       };
     });
   }
-  /** The book: four places above, every known spell below. -> the places */
-  book(known, slots) {
+  /** A piece of the bell, and the magic asleep in it. */
+  shard(spell) {
     return new Promise((done) => {
-      const now = [...slots]; let at = 0, on = Math.max(0, known.indexOf(slots[0]));
+      const n = Object.keys(SHARDS).indexOf(spell) + 1;
+      this.shards(Object.keys(SHARDS).slice(0, n));
+      this.open(`<div class="piece ${spell}"><i></i>${svg(spell)}</div><h2>第${"一二三四五六七"[n - 1]}片碎钟</h2><p class="lead">${SHARDS[spell]}</p><p class="what"><b>${SPELLS[spell].name}</b>${SPELL_TEXT[spell]}</p><p class="go">按 <kbd>${this.key("ok")}</kbd> 收下，放进魔法书</p>`, "shard");
+      const from = performance.now();
+      this.act = (i) => { if (i.ok && performance.now() - from > 700) { this.close(); done(); } };
+    });
+  }
+  /** The book: four places above, every known spell below. -> the places */
+  book(known, slots, fresh = null) {
+    return new Promise((done) => {
+      const now = [...slots]; let at = 0, on = Math.max(0, known.indexOf(fresh ?? slots[0]));
       const draw = () => {
         const p = this.open(`<h2>魔法书</h2><div class="places">${now.map((k, i) => `<button data-s="${i}" class="${k ?? ""} ${i === at ? "on" : ""}">${k ? svg(k) : ""}<kbd>${this.key(`s${i + 1}`)}</kbd></button>`).join("")}</div>
           <div class="known">${known.map((k, i) => `<button data-k="${i}" class="${k} ${i === on ? "on" : ""} ${now.includes(k) ? "used" : ""}">${svg(k)}<small>${SPELLS[k].name}</small></button>`).join("")}</div>
@@ -145,7 +157,7 @@ export class Hud {
   end(win, sim) {
     const t = Math.round(sim.before + sim.time), time = `${Math.floor(t / 60)} 分 ${String(t % 60).padStart(2, "0")} 秒`;
     return new Promise((done) => {
-      this.open(`<h1>${win ? "锤声停了" : "倒在石板上"}</h1><p class="lead">${win ? "天亮时，山下又响起了钟声。" : AREAS[this.place].name}</p><dl><div><dt>用时</dt><dd>${time}</dd></div><div><dt>击败</dt><dd>${sim.killed}</dd></div><div><dt>受伤</dt><dd>${sim.stats.hurt} 次</dd></div></dl><p class="go">按 <kbd>${this.key("ok")}</kbd> ${win ? "从头再来" : "重打这一关"}</p>`, win ? "won" : "lost");
+      this.open(`<h1>${win ? STORY.title : "倒在石板上"}</h1><p class="lead">${win ? STORY.end : AREAS[this.place].name}</p><dl><div><dt>用时</dt><dd>${time}</dd></div><div><dt>击败</dt><dd>${sim.killed}</dd></div><div><dt>受伤</dt><dd>${sim.stats.hurt} 次</dd></div></dl><p class="go">按 <kbd>${this.key("ok")}</kbd> ${win ? "从头再来" : "重打这一关"}</p>`, win ? "won" : "lost");
       const from = performance.now();
       this.act = (i) => { if (i.ok && performance.now() - from > 700) { this.close(); done(); } };
     });

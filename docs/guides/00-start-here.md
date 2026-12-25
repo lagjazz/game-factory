@@ -13,7 +13,7 @@
 | **俯视小队射击（掩体对枪、手雷、坦克）** | **18** | `gf web-new --kind shooter` |
 | **第一人称射击（FPS：波次生存、Boss、混战）** | **21** | `gf web-new --kind fps` |
 | **俯视格斗 ARPG（搓招、必杀、超必杀、连段、Boss、过关强化）** | **22** | `gf web-new --kind brawler` |
-| **暗黑风俯视 ARPG：冷月暖火的场景（本机模型一句话出场景）、法术、三关带 Boss 的完整游戏** | **24** | `kits/web/arpg/`：`write.mjs`、`balance.mjs`、`play.mjs` |
+| **暗黑风俯视 ARPG：冷月暖火的场景（本机模型一句话出场景）、法术、八个大魔法、八关六个 Boss 的完整游戏《七声钟》** | **24** | `kits/web/arpg/`：`write.mjs`、`vfx.mjs`、`foes.mjs`、`balance.mjs`、`play.mjs` |
 | **射击游戏的地图：街道、可进的房子、交战布置、弯曲路线** | **20** | `gf level-make`、`gf level-check` |
 | 手写的老射击地图换上精细道具和布景 | 18 | `gf map-dress` |
 | **找现成的人物、枪、刀剑、声音（先找再做）** | **19** | `gf assets search` |

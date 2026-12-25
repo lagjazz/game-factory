@@ -1,0 +1,24 @@
+{
+ "from": "/mnt/ai/game-factory-data/staging/arpg/ghoul",
+ "mesh": "SK_GHOUL.fbx",
+ "height": 1.9,
+ "tris": 15000,
+ "turn": 0,
+ "clips": {
+  "idle": "ANIM_GHOUL_idle.fbx",
+  "run": "ANIM_GHOUL_run.fbx",
+  "walk": "ANIM_GHOUL_walk.fbx",
+  "attack1": "ANIM_GHOUL_attack1.fbx",
+  "attack2": "ANIM_GHOUL_attack2HitCombo.fbx",
+  "leap": "ANIM_GHOUL_jumpattack.fbx",
+  "hurt": "ANIM_GHOUL_getHit1.fbx",
+  "death": "ANIM_GHOUL_death.fbx",
+  "dodge": "ANIM_GHOUL_jumpBackwards.fbx"
+ },
+ "materials": {
+  "M_GHOUL_BODY": {
+   "base": "T_GHOUL_BaseColor.tga",
+   "normal": "T_GHOUL_NRM.tga"
+  }
+ }
+}

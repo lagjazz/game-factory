@@ -11,7 +11,7 @@ const KINDS = {
 };
 export function buildWeather(scene, moon) {
   const kind = KINDS[SCENE.weather];
-  if (!kind) return { update() {} };
+  if (!kind) return { update() {}, clear() {} };
   const [many, colour, size, speed, sway, long, glows] = kind, chance = rng(404), at = new Float32Array(many * 3), s = new Float32Array(many * 4), BOX = [34, 11, 28];
   for (let i = 0; i < many; i++) { at.set([chance() * BOX[0], chance() * BOX[1], chance() * BOX[2]], i * 3); const g = chance(); s.set([g, chance(), chance(), chance()], i * 4); }
   const g = new THREE.InstancedBufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = many;
@@ -26,13 +26,15 @@ export function buildWeather(scene, moon) {
   m.frustumCulled = false; m.renderOrder = 7;
   scene.add(m);
   const calm = moon.intensity, hue = moon.color.clone(), white = new THREE.Color(0.75, 0.85, 1);
-  let due = 4, bright = 0, then = null;
+  let due = 4, bright = 0, then = null, clearing = false;
   return {
     /** Set by the game: called with how strong a flash is, for the thunder. */
     set thunder(f) { then = f; },
+    /** The storm is over: the light belongs to somebody else from now on. */
+    clear() { clearing = true; },
     update(dt, t, eye) {
       u.uTime.value = t; u.uEye.value.copy(eye);
-      if (SCENE.weather !== "rain") return;
+      if (SCENE.weather !== "rain" || clearing) return;
       if ((due -= dt) < 0) { bright = 0.6 + Math.random() * 0.8; due = Math.random() < 0.45 ? 0.12 + 0.1 * Math.random() : 4 + 8 * Math.random(); if (due > 1) then?.(bright); }
       bright *= Math.exp(-7 * dt);
       moon.intensity = calm * (1 + 5 * bright); moon.color.copy(hue).lerp(white, Math.min(1, bright));

@@ -6,7 +6,7 @@ export const HERO = {
   heavy: { clip: "heavy", damage: 36, knock: 7, hitstop: 0.13, big: true },
 };
 // begin / release / end: seconds in the casting clip (it is long; only its raising and its blow are played)
-export const CASTS = { arpg_knight: { begin: 0.95, release: 1.44, end: 1.95 }, arpg_skeleton: { begin: 1.0, release: 2.15, end: 2.9 }, arpg_demon: { begin: 0.9, release: 2.35, end: 3.4 } };
+export const CASTS = { arpg_knight: { begin: 0.95, release: 1.44, end: 1.95 }, arpg_skeleton: { begin: 1.0, release: 2.15, end: 2.9 }, arpg_demon: { begin: 0.9, release: 2.35, end: 3.4 }, arpg_tyrant: { begin: 0.9, release: 2.35, end: 3.3 }, arpg_ringer: { begin: 0.9, release: 2.35, end: 3.2 }, arpg_priest: { begin: 1, release: 2.15, end: 2.9 } };
 export const SPELLS = {
   fire: { name: "火雨", cost: 24, wait: 1.2, damage: 17 }, frost: { name: "寒潮", cost: 26, wait: 3, damage: 15, slow: 3 },
   venom: { name: "毒矛", cost: 20, wait: 2, damage: 12, each: 7, seconds: 5 }, whirl: { name: "旋风斩", cost: 30, wait: 2.5, damage: 34, reach: 2.7 },
@@ -25,17 +25,47 @@ export const SPELL_TEXT = {
 /** The great one: filled by hurting foes, not by mana. */
 export const GREAT = { name: "钟鸣", damage: 46, tolls: 3, full: 100, text: "召来大钟，连敲三声" };
 export const FIRST = ["fire", "frost", "venom", "whirl"];
+const HIT = (clip, damage, knock, more) => ({ clip, damage, knock, ...more }), BIG = { big: true, hitstop: 0.1 };
 export const FOES = {
-  skeleton: { char: "arpg_skeleton", hp: 48, speed: 2.1, radius: 0.36, aggro: 40, cooldown: 1.5, attacks: [{ clip: "attack1", damage: 12, knock: 3 }, { clip: "attack2", damage: 15, knock: 4 }] },
-  mage: { char: "arpg_skeleton", hp: 36, speed: 1.8, radius: 0.36, tint: "#7fb4ff", mind: "mage", bolt: 14, wait: 3.4, attacks: [{ clip: "attack2", damage: 9 }] },
-  brute: { char: "arpg_brute", hp: 170, speed: 1.9, radius: 0.55, aggro: 40, cooldown: 1.9, poise: 60, scale: 1, attacks: [{ clip: "attack1", damage: 24, knock: 7, hitstop: 0.1, big: true }, { clip: "attack2", damage: 20, knock: 6, big: true }] },
-  demon: { char: "arpg_demon", hp: 1700, speed: 2.5, radius: 0.85, poise: 190, boss: "锤魔 巴尔戈", mind: "demon", attacks: [{ clip: "attack1", damage: 30, knock: 9, hitstop: 0.12, slam: true, big: true }, { clip: "attack2", damage: 24, knock: 8, hitstop: 0.1, big: true }] },
+  skeleton: { char: "arpg_skeleton", hp: 48, speed: 2.1, radius: 0.36, aggro: 40, cooldown: 1.5, attacks: [HIT("attack1", 12, 3), HIT("attack2", 15, 4)] },
+  mage: { char: "arpg_skeleton", hp: 36, speed: 1.8, radius: 0.36, tint: "#7fb4ff", mind: "mage", bolt: 14, wait: 3.4, attacks: [HIT("attack2", 9, 3)] },
+  ghoul: { char: "arpg_ghoul", hp: 40, speed: 4.1, radius: 0.36, aggro: 40, cooldown: 1.7, attacks: [HIT("attack1", 11, 3), HIT("attack2", 13, 3), HIT("leap", 16, 5, { far: 4.2 })] },
+  wolf: { char: "arpg_wolf", hp: 95, speed: 4.4, radius: 0.55, aggro: 40, cooldown: 1.9, poise: 26, attacks: [HIT("attack1", 17, 5), HIT("attack2", 15, 4), HIT("leap", 22, 7, { far: 5, ...BIG })] },
+  orc: { char: "arpg_orc", hp: 110, speed: 3.1, radius: 0.46, aggro: 40, cooldown: 1.8, poise: 34, attacks: [HIT("attack1", 20, 6, BIG), HIT("attack2", 18, 6, BIG)] },
+  scale: { char: "arpg_scale", hp: 100, speed: 3.5, radius: 0.44, aggro: 40, cooldown: 1.6, poise: 28, attacks: [HIT("attack1", 18, 5), HIT("attack2", 20, 5, BIG)] },
+  priest: { char: "arpg_priest", hp: 80, speed: 1.7, radius: 0.4, mind: "mage", bolt: 17, wait: 3.6, volley: 3, attacks: [HIT("attack1", 16, 5)] },
+  brute: { char: "arpg_brute", hp: 170, speed: 1.9, radius: 0.55, aggro: 40, cooldown: 1.9, poise: 60, attacks: [HIT("attack1", 24, 7, BIG), HIT("attack2", 20, 6, BIG)] },
+  guard: { char: "arpg_guard", lift: 1.1, hp: 210, speed: 1.9, radius: 0.6, aggro: 40, cooldown: 2, poise: 70, attacks: [HIT("attack1", 27, 8, BIG), HIT("attack2", 22, 6, BIG)] },
+  // the masters. calls: whom they call for help at two thirds and one third of their life; far: what they do from a distance; often: chance of a far one up close
+  spider: { char: "arpg_spider", lift: 1, hp: 1600, speed: 2.7, radius: 1.35, poise: 170, boss: "菌林蛛后", mind: "master", near: 3.4, breath: 1.3, calls: ["ghoul", 2], far: ["spit", "spit"], attacks: [HIT("attack1", 22, 6, BIG), HIT("attack2", 28, 8, { slam: "ring", ...BIG }), HIT("attack3", 26, 8, BIG)] },
+  marshal: { char: "arpg_skeleton", hp: 1950, speed: 2.6, radius: 0.62, scale: 1.85, lift: 4.6, tint: "#ffcf7a", poise: 180, boss: "守陵大将", mind: "master", near: 2.6, breath: 1.2, calls: ["skeleton", 3], far: ["spears", "souls"], attacks: [HIT("attack1", 26, 7, BIG), HIT("attack2", 30, 9, { slam: "cracks", ...BIG })] },
+  demon: { char: "arpg_demon", lift: 1.5, hp: 2450, speed: 2.5, radius: 0.85, poise: 200, boss: "锤魔 巴尔戈", mind: "master", near: 3.1, breath: 1.35, calls: ["orc", 1], far: ["rain", "rain"], attacks: [HIT("attack1", 30, 9, { slam: "cracks", big: true, hitstop: 0.12 }), HIT("attack2", 24, 8, BIG)] },
+  alpha: { char: "arpg_wolf", hp: 2450, speed: 5, radius: 0.85, scale: 1.6, tint: "#cfe2ff", poise: 170, boss: "霜狼王", mind: "master", near: 3, breath: 0.95, calls: ["wolf", 1], far: ["leap", "leap", "frost"], attacks: [HIT("attack1", 24, 7, BIG), HIT("attack2", 22, 6, BIG), HIT("leap", 30, 9, { far: 6, slam: "ring", ...BIG })] },
+  tyrant: { char: "arpg_tyrant", lift: 1.2, hp: 3000, speed: 2.5, radius: 0.9, poise: 220, boss: "千晶暴君", mind: "master", near: 3.3, breath: 1.2, calls: ["priest", 1], far: ["spikes", "souls", "spikes"], attacks: [HIT("attack1", 32, 9, { slam: "spikes", ...BIG }), HIT("attack2", 26, 8, BIG)] },
+  ringer: { char: "arpg_ringer", hp: 3900, speed: 2.7, radius: 0.8, tint: "#8a7a78", ember: true, poise: 230, boss: "敲钟人", mind: "master", near: 3.7, breath: 1.05, calls: ["skeleton", 4], far: ["blades", "phoenix", "stars", "spikes"], attacks: [HIT("attack1", 34, 10, { slam: "cracks", big: true, hitstop: 0.12 }), HIT("attack2", 26, 8, BIG), HIT("attack3", 28, 8, BIG)] },
 };
+/** The way: each area with its scene, its own foes, a master, and the piece of the bell he keeps: a new spell. */
 export const AREAS = [
-  { scene: "monastery", name: "修道院之门", text: "钟声停了三天。骸骨从石板下爬了出来。", attackers: 1, tough: 1, waves: [{ skeleton: 3 }, { skeleton: 5, mage: 1 }, { skeleton: 6, mage: 2 }, { skeleton: 4, mage: 1, brute: 1 }] },
-  { scene: "drowned", name: "沉没墓园", text: "绿火照着水面，水下还有人在走。", attackers: 2, tough: 1.25, waves: [{ skeleton: 6, mage: 2 }, { skeleton: 4, brute: 2 }, { skeleton: 7, mage: 3 }, { skeleton: 6, mage: 2, brute: 2 }] },
-  { scene: "snowaltar", name: "雪顶祭坛", text: "锤声从山顶传来。那就是源头。", attackers: 2, tough: 1.45, waves: [{ skeleton: 7, mage: 2, brute: 1 }, { skeleton: 4, mage: 2, brute: 3 }, { demon: 1 }] },
+  { scene: "monastery", name: "修道院之门", text: "钟声停了三天。骸骨从石板下爬了出来。", attackers: 1, tough: 1, shard: "chain", waves: [{ skeleton: 3 }, { skeleton: 5, mage: 1 }, { skeleton: 6, mage: 2 }, { skeleton: 4, mage: 1, brute: 1 }] },
+  { scene: "drowned", name: "沉没墓园", text: "绿火照着水面，水下还有人在走。", attackers: 2, tough: 1.1, shard: "spikes", waves: [{ skeleton: 3, ghoul: 3 }, { ghoul: 5, mage: 2 }, { skeleton: 4, ghoul: 4, brute: 2 }] },
+  { scene: "fungi", name: "菌光深林", text: "光越亮的地方，网越密。", attackers: 2, tough: 1.15, shard: "blades", waves: [{ ghoul: 6 }, { ghoul: 4, mage: 2, brute: 1 }, { spider: 1 }] },
+  { scene: "sands", name: "沙下王陵", text: "沙子退开，露出一条朝下的路。", attackers: 2, tough: 1.2, shard: "phoenix", waves: [{ skeleton: 7, mage: 2 }, { skeleton: 5, scale: 2 }, { marshal: 1 }] },
+  { scene: "foundry", name: "地底熔炉", text: "钟就是在这里被砸碎的。锤声还没有停。", attackers: 2, tough: 1.25, shard: "star", waves: [{ orc: 4 }, { orc: 3, scale: 2, mage: 2 }, { demon: 1 }] },
+  { scene: "snowaltar", name: "雪顶祭坛", text: "狼嚎从四面传来，越来越近。", attackers: 2, tough: 1.3, shard: "still", waves: [{ wolf: 3 }, { wolf: 3, priest: 2 }, { alpha: 1 }] },
+  { scene: "crystal", name: "千晶洞窟", text: "每一块晶体里，都有一声没响完的钟。", attackers: 2, tough: 1.38, shard: "hole", waves: [{ scale: 4, priest: 2 }, { guard: 2, scale: 2, priest: 1 }, { tyrant: 1 }] },
+  { scene: "belfry", name: "断钟之顶", text: "他还站在那里，等着敲最后一下。", attackers: 2, tough: 1.45, waves: [{ wolf: 2, orc: 3 }, { guard: 2, priest: 2, ghoul: 4 }, { ringer: 1 }] },
 ];
+/** The seven pieces of the bell, in the order they are found: what is read when one is picked up. */
+export const SHARDS = {
+  chain: "碎片还带着响声。响声里有雷。", spikes: "水底的寒气，全冻在这一片里。", blades: "丝网里挂着八把断剑，都还认得主人。", phoenix: "棺里没有王，只有一片烧红的铜。",
+  star: "他砸碎的，是从天上掉下来的铁。", still: "雪停在半空。这一片里，没有时间。", hole: "最后一片是空心的。声音都掉了进去。",
+};
+export const STORY = {
+  title: "七声钟", lead: "山上的钟，是为死人敲的。钟碎了七片，死人就都醒了。",
+  end: "钟响了七声。山下的灯，一盏一盏灭了。他们终于睡着了。",
+};
+/** Every kind that can appear in an area, those a master calls included. */
+export const castOf = (area) => { const own = new Set(area.waves.flatMap((w) => Object.keys(w))); for (const k of [...own]) if (FOES[k].calls) own.add(FOES[k].calls[0]); return [...own]; };
 /** What one may choose between two waves; each can be taken more than once. */
 export const GIFTS = {
   blade: { name: "利刃", text: "剑的伤害 +20%" }, bone: { name: "铁骨", text: "生命上限 +25，并立刻补上" }, ember: { name: "余烬", text: "火雨多两发，伤害 +15%" },

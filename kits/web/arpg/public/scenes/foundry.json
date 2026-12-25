@@ -14,7 +14,7 @@
     "weather": "embers",
     "rock": [0.24, 0.2, 0.19],
     "fires": [
-      {"at": [-7.2, -4.4], "power": 0.9, "look": "none", "colour": [1, 0.36, 0.08]},
+      {"at": [-6.8, -3.8], "power": 0.9, "look": "none", "colour": [1, 0.36, 0.08]},
       {"at": [9.4, -4.8], "power": 1},
       {"at": [1.4, -7], "power": 0.9},
       {"at": [8.6, 6], "power": 0.8, "look": "none", "colour": [1, 0.36, 0.08]}

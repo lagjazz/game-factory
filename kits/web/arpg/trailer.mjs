@@ -1,5 +1,5 @@
 // node trailer.mjs <folder> '<parts>' : the computer plays, filmed frame by frame with the interface; and a list of every sound with its
-// moment, for trailer_sound.py. A part: {"area": 0, "wave": 2, "seconds": 20, "skip": 3, "music": "fight", "seed": 5}
+// moment, for trailer_sound.py. A part: {"area": 0, "wave": 2, "seconds": 20, "skip": 3, "music": "fight", "kit": "chain,spikes,blades,hole"}
 import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -13,7 +13,7 @@ let n = 0;
 for (const s of JSON.parse(list)) {
   const p = await b.newPage({ viewport: { width: 1920, height: 1080 } });
   p.on("pageerror", (e) => { console.error(String(e)); process.exitCode = 1; });
-  await p.goto(`${process.env.URL ?? "http://127.0.0.1:8097/"}?area=${s.area}&bot=${s.skill ?? 0.85}`);
+  await p.goto(`${process.env.URL ?? "http://127.0.0.1:8097/"}?area=${s.area}&bot=${s.skill ?? 0.85}${s.kit ? `&kit=${s.kit}` : ""}`);
   await p.waitForFunction(() => window.game?.ready && game.renderer, null, { timeout: 120000 });
   await p.evaluate((w) => { game.renderer.setAnimationLoop(null); game.sim.wave = w - 1; game.sim.gifts = { ember: 1, blade: w > 1 ? 1 : 0 }; game.tape = []; }, s.wave);
   await p.addStyleTag({ content: ".say{transition:none!important}" });

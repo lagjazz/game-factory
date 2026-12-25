@@ -15,6 +15,7 @@ for s in whiff_light whiff_heavy sword_swing blade_hit_body blade_hit_metal armo
   for f in "$L"/../ready/sounds/combat/${s}_[0-9][0-9].wav; do o=public/assets/sfx/$(basename "$f" .wav).ogg; [ -f "$o" ] || ffmpeg -v error -y -i "$f" -c:a libvorbis -q:a 4 "$o"; done
 done
 mkdir -p public/assets/music && cp "$L"/../ready/sounds/music_arpg/*.ogg public/assets/music/   # made with gf bgm (see docs)
-for c in knight skeleton brute demon; do [ -f public/assets/chars/arpg_$c.glb ] || gf web-char "$PWD/chars/$c.json" "$PWD/public/assets/chars" >/dev/null; done
+for c in knight skeleton brute demon orc scale priest guard tyrant ringer; do [ -f public/assets/chars/arpg_$c.glb ] || gf web-char "$PWD/chars/$c.json" "$PWD/public/assets/chars" >/dev/null; done
+for c in spider ghoul wolf; do cp "$L/../ready/chars/arpg_$c.glb" public/assets/chars/; done; node creature.mjs >/dev/null   # with motions of their own (creatures/*.json, gf mech)
 cp ../../../arpg_lab/public/assets/chars/skeleton.glb ../../../arpg_lab/public/assets/chars/knight_longsword.glb public/assets/chars/
 echo assets ready

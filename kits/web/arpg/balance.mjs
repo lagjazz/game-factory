@@ -12,6 +12,7 @@ for (const skill of [0.35, 0.6, 0.85]) {
     let carry = {};
     for (const [i, area] of AREAS.entries()) {
       const { scene } = JSON.parse(readFileSync(new URL(`public/scenes/${area.scene}.json`, import.meta.url))), sim = new Fight(area, chars, worldOf(scene), [scene.people[0].at[0], -scene.people[0].at[1]], seed * 7 + i, carry);
+      if (area.shard && sim.known.length > 4) sim.slots = ["whirl", ...sim.known.filter((k) => k !== "whirl").slice(-3)];
       while (!sim.result && sim.time < 420) { sim.step(bot(sim, skill)); if (sim.phase === "gift") sim.take(sim.offers[seed % 3]); }
       const g = got[i];
       g.n++; g.sec += sim.time; share.sword += sim.share.sword; share.spell += sim.share.spell; hurt += sim.stats.hurt;

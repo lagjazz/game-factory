@@ -1,0 +1,40 @@
+{
+ "name": "arpg_priest",
+ "model": "lib:chars/monster_04_mx.glb",
+ "height": 2.15,
+ "faces": 14000,
+ "weapon": {
+  "model": "lib:weapons/sw_mesh_wingmace.glb",
+  "length": 1.5
+ },
+ "clips": {
+  "idle": "greatsword_idle_great_sword_idle.fbx",
+  "run": "walking.fbx",
+  "dodge": {
+   "fbx": "dodge_back_dodge_backward.fbx",
+   "speed": 1.3
+  },
+  "hurt": {
+   "fbx": "small_hit_side.fbx",
+   "speed": 1.5,
+   "trim": [
+    0,
+    1.1
+   ]
+  },
+  "death": {
+   "fbx": "small_death_back.fbx",
+   "speed": 1.4
+  },
+  "attack1": {
+   "fbx": "small_slash_down.fbx",
+   "attack": true,
+   "windup": 0.8,
+   "recover": 0.6
+  },
+  "cast": {
+   "fbx": "greatsword_cast_great_sword_casting.fbx",
+   "speed": 1.1
+  }
+ }
+}
