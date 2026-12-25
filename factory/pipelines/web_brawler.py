@@ -140,11 +140,6 @@ def _check_move(where: str, mv: Any) -> None:
         raise BrawlerSpecError(f"{where}.damage must be above 0")
     if mv["kind"] == "super" and not _positive(mv.get("meter")):
         raise BrawlerSpecError(f"{where}: a super costs meter (\"meter\": 100 is one bar)")
-    clips = mv.get("clips")  # one motion for each press in a chain, the first of them "clip"
-    if clips is not None and (not isinstance(clips, list) or len(clips) < 2 or not all(isinstance(c, str) for c in clips) or clips[0] != mv["clip"]):
-        raise BrawlerSpecError(f"{where}.clips: a list of two or more clips that begins with \"clip\"")
-    if not isinstance(mv.get("flow", False), bool):
-        raise BrawlerSpecError(f"{where}.flow is true or false")
     shot = mv.get("projectile")
     if shot is not None:
         _check_shot(f"{where}.projectile", shot)
@@ -778,12 +773,11 @@ def check_moves(game: dict[str, Any], baked: dict[str, Any]) -> None:
     for name, f in game["fighters"].items():
         clips = baked[f["char"]]["clips"]
         for key, mv in game["movesets"][f["moves"]].items():
-            for clip in mv.get("clips", [mv["clip"]]):
-                row = clips.get(clip)
-                if row is None:
-                    raise BrawlerSpecError(f"movesets.{f['moves']}.{key}: {f['char']} has no clip {clip!r}")
-                if not row.get("hits"):
-                    raise BrawlerSpecError(f"movesets.{f['moves']}.{key}: clip {clip!r} is not an attack (\"attack\": true in the character)")
+            row = clips.get(mv["clip"])
+            if row is None:
+                raise BrawlerSpecError(f"movesets.{f['moves']}.{key}: {f['char']} has no clip {mv['clip']!r}")
+            if not row.get("hits"):
+                raise BrawlerSpecError(f"movesets.{f['moves']}.{key}: clip {mv['clip']!r} is not an attack (\"attack\": true in the character)")
 
 
 def _floor_maps(floor_id: str) -> dict[str, Any]:

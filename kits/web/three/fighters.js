@@ -11,7 +11,7 @@ import { legWarp, warpLegs } from "../core/anim/warp.js";
 
 // seconds for half the difference between two clips to fade: a blow takes over fast, a body coming back to its guard
 // flows, one that is struck snaps
-const HALF = { blow: 0.06, flow: 0.035, struck: 0.045, rest: 0.13 };
+const HALF = { blow: 0.06, struck: 0.045, rest: 0.13 };
 const STRUCK = new Set(["hitstun", "launched", "knockdown", "ko"]);
 const MOST = 1.2; // radians the legs may turn from where the fighter faces (about 70°)
 const FOOT = new THREE.Vector3();
@@ -208,7 +208,7 @@ export function makeBody(src, f, scene) {
           }
         }
         if (name !== shown) {
-          if (shown) inertia.jump(HALF[f.state === "attack" ? (f.move?.flow ? "flow" : "blow") : STRUCK.has(f.state) ? "struck" : "rest"]);
+          if (shown) inertia.jump(HALF[f.state === "attack" ? "blow" : STRUCK.has(f.state) ? "struck" : "rest"]);
           if (gaits[name]) stride = gaits[name].start; // set off on a footfall
           shown = name;
         }
