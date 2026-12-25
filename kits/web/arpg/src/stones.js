@@ -138,11 +138,34 @@ function column(c, chance, parts, rubble) {
   for (let i = 0; i < 12; i++) { const a = chance() * 7, r = 0.7 + 1.3 * chance(); rubble.push([x + Math.cos(a) * r, z + Math.sin(a) * r, 0.05 + 0.13 * chance()]); }
 }
 
+/** Six-sided pillars of cooled lava, packed like honeycomb, high in the middle of their group. */
+function basalt(q, chance, parts) {
+  const r = 0.36, n = Math.ceil(q.r / r);
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+    const ox = (i + (j % 2 ? 0.5 : 0)) * r * 1.76, oz = j * r * 1.52, d = Math.hypot(ox, oz) / q.r;
+    if (d > 1 || chance() < 0.06) continue;
+    const high = Math.max(0.15, q.high * (1 - d ** 1.6) * (0.65 + 0.6 * noise(ox * 0.9 + q.at[0], oz * 0.9 + q.at[1]))), x = q.at[0] + ox, z = q.at[1] + oz;
+    const g = new THREE.CylinderGeometry(r * 0.985, r * 1.0, high + 0.6, 6, 4).toNonIndexed(), p = g.attributes.position, c = new Float32Array(p.count * 3), uv = g.attributes.uv, tone = 0.42 + 0.3 * chance(), s = chance() * 9, tip = (chance() - 0.5) * 0.3, tap = (chance() - 0.5) * 0.3;
+    for (let k = 0; k < p.count; k++) { const y = p.getY(k), top = y > high / 2; if (top) p.setY(k, y + p.getX(k) * tip + p.getZ(k) * tap); uv.setXY(k, uv.getX(k) * 1.5 + s, y / 1.3 + s); const v = tone * (top ? 1.25 : 0.8) * (0.9 + 0.2 * noise(y * 3 + s, k)); c.set([v, v * 0.97, v * 0.95], k * 3); }
+    g.setAttribute("color", new THREE.BufferAttribute(c, 3)); g.computeVertexNormals();
+    g.setIndex([...Array(p.count).keys()]);
+    parts.push(place(g, x, height(x, z) + high / 2 - 0.3, z));
+  }
+}
+/** A tall tapering needle on a foot, its point broken off or not. */
+function obelisk(q, chance, parts, rubble) {
+  const [x, z] = q.at, y0 = height(x, z), w = q.high * 0.14, n = Math.max(3, Math.round(q.high / 0.9)), lean = (q.lean ?? 0);
+  parts.push(place(block(w * 2.1, 0.34, w * 2.1, chance), x, y0 + 0.12, z), place(block(w * 1.6, 0.3, w * 1.6, chance), x, y0 + 0.42, z));
+  for (let i = 0; i < n; i++) { const h = q.high / n, a = 1 - 0.42 * (i / n), b = block(w * a, h - 0.015, w * a, chance, 0.6); if (i === n - 1 && !q.broken) { const p = b.attributes.position; for (let k = 0; k < p.count; k++) { const t = Math.max(0, p.getY(k) / h + 0.5); p.setX(k, p.getX(k) * (1 - t * 0.96)); p.setZ(k, p.getZ(k) * (1 - t * 0.96)); } b.computeVertexNormals(); } const y = 0.57 + h * (i + 0.5); parts.push(place(b, x + Math.sin(lean) * y, y0 + y * Math.cos(lean), z, 0, 0, -lean)); }
+  for (let i = 0; i < 7; i++) { const a = chance() * 7, r = 0.8 + chance(); rubble.push([x + Math.cos(a) * r, z + Math.sin(a) * r, 0.08 + 0.22 * chance()]); }
+}
+
 export function buildRuins(scene, stone) {
   const chance = rng(7), parts = [], rubble = [];
   for (const w of WALLS) wall(w, chance, parts, rubble);
   for (const q of POSTS) post(q, chance, parts, rubble);
   for (const c of COLUMNS) column(c, chance, parts, rubble);
+  for (const g of SCENE.grow) if (g.kind === "basalt") basalt(g, chance, parts); else if (g.kind === "obelisk") obelisk(g, chance, parts, rubble);
   for (let i = 0; i < 260; i++) {                              // small stones all over the yard, fewer on the paving
     const x = (chance() - 0.5) * 40, z = (chance() - 0.5) * 34;
     if (chance() > 0.75 * paved(x, z)) rubble.push([x, z, 0.03 + 0.09 * chance() ** 2]);

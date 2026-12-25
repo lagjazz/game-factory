@@ -1,6 +1,8 @@
 // The solid things of a scene as circles, for the shared world of core/world.js: [x, y, radius, low]. Over low ones spells fly.
 import { FlatWorld } from "../../../core/world.js";
 
+import { PROPS } from "../props.js";
+
 export function solids(scene) {
   const out = [];
   for (const w of scene.walls) {
@@ -12,8 +14,10 @@ export function solids(scene) {
     out.push([c.at[0], -c.at[1], c.r * 1.5, c.high < 1.2]);
     for (const [dx, dz, , long] of c.fallen ?? []) out.push([c.at[0] + dx, -(c.at[1] + dz), Math.max(c.r, long * 0.42), true]);
   }
+  for (const p of scene.props ?? []) if (PROPS[p.what].r) out.push([p.at[0], -p.at[1], PROPS[p.what].r * ((p.high ?? PROPS[p.what].high) / PROPS[p.what].high), PROPS[p.what].high < 1.7]);
+  for (const g of scene.grow ?? []) if (g.at) out.push([g.at[0], -g.at[1], g.kind === "mushroom" ? 0.12 + g.high * 0.09 : g.kind === "obelisk" ? g.high * 0.15 : (g.r ?? 0.5) * 0.85, g.high < 1.2]);
   for (const t of scene.trees) out.push([t.at[0], -t.at[1], t.r * 1.5, false]);
-  for (const f of scene.fires) out.push([f.at[0], -f.at[1], 0.42, true]);
+  for (const f of scene.fires) if (f.look !== "none") out.push([f.at[0], -f.at[1], 0.42, true]);
   return out;
 }
 /** Wide open: from wall to wall and a good way beyond the picture. */

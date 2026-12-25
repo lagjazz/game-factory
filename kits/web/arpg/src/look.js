@@ -15,6 +15,7 @@ export const USUAL = {
   ground: { paving: [1, 0.98, 0.94], pavingOld: [1.1, 1, 0.84], mud: [0.52, 0.45, 0.37], litter: [1.15, 1, 0.78] },
   stone: [0.387, 0.347, 0.287],
   bark: [0.347, 0.366, 0.352],
+  glow: { one: [0.25, 0.75, 1], two: [0.95, 0.3, 0.85] },                             // what grows and shines by itself: crystals, mushrooms
   grass: { dry: [0.3, 0.232, 0.118], green: [0.25, 0.222, 0.103] },
   // the camera and what it does to the picture
   camera: { fov: 30, away: [0, 17, 19.6], look: [1, -1.6] },

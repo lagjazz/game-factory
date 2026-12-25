@@ -68,18 +68,18 @@ export function buildFires(scene) {
   const chance = rng(5), iron = new THREE.MeshStandardMaterial({ color: 0x2a2420, metalness: 0.75, roughness: 0.55 });
   const stand = tripod(), flames = [], halos = [], lights = [];
   for (const f of FIRES) {
-    const [x, z] = f.at, y = height(x, z);
+    const [x, z] = f.at, y = height(x, z), bowl = f.look !== "none";
     const m = new THREE.Mesh(stand, iron);
     m.position.set(x, y, z); m.rotation.y = chance() * 6; m.receiveShadow = true;      // casts none: its own bowl would lay a hard black disc under every fire
-    scene.add(m);
+    if (bowl) scene.add(m);
     const coals = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 6, 0, 7, 0, 1.2).scale(1, 0.32, 1), new THREE.MeshStandardMaterial({ color: 0x140a06, emissive: new THREE.Color(...burn(3, 1)), emissiveIntensity: 1.1 }));
     coals.position.set(x, y + BOWL + 0.02, z);
-    scene.add(coals);
-    for (let i = 0; i < 6; i++) flames.push({ at: [x + (chance() - 0.5) * 0.34, y + BOWL + 0.03, z + (chance() - 0.5) * 0.3, chance()], size: [0.42 + 0.2 * chance(), 0.8 + 0.5 * chance(), 0.05 * i] });
-    halos.push({ at: [x, y + BOWL + 0.3, z, f.power], size: [6.5, 6.5, 1] });
-    const l = new THREE.PointLight(FIRE_COLOUR, 1, 0, LOOK.fire.decay);
+    if (bowl) scene.add(coals);
+    if (bowl) for (let i = 0; i < 6; i++) flames.push({ at: [x + (chance() - 0.5) * 0.34, y + BOWL + 0.03, z + (chance() - 0.5) * 0.3, chance()], size: [0.42 + 0.2 * chance(), 0.8 + 0.5 * chance(), 0.05 * i] });
+    halos.push({ at: [x, y + BOWL + 0.3, z, f.power], size: bowl ? [6.5, 6.5, 1] : [0, 0, 1] });
+    const l = new THREE.PointLight(f.colour ? new THREE.Color(...f.colour) : FIRE_COLOUR, 1, 0, LOOK.fire.decay);
     l.position.set(x, y + BOWL + 0.62, z);
-    l.userData = { power: LOOK.fire.power * f.power, seed: chance() * 50 };
+    l.userData = { power: LOOK.fire.power * f.power, seed: chance() * 50, calm: !bowl };
     if (f.power === 1) {
       l.castShadow = true;
       l.shadow.mapSize.set(1024, 1024); l.shadow.bias = -0.004; l.shadow.normalBias = 0.05; l.shadow.radius = 5; l.shadow.camera.near = 0.45; l.shadow.camera.far = 24;
@@ -87,6 +87,7 @@ export function buildFires(scene) {
     scene.add(l);
     lights.push(l);
   }
+  if (!flames.length) flames.push({ at: [0, -90, 0, 0], size: [0, 0, 0] });
   const halo = quads(halos, HALO), flame = quads(flames, FLAME);
   halo.renderOrder = 4; flame.renderOrder = 5;
   scene.add(halo, flame, sparks(chance));
@@ -94,7 +95,7 @@ export function buildFires(scene) {
     lights,
     update(t) {
       fireUniforms.uTime.value = t;
-      for (const l of lights) l.intensity = l.userData.power * (0.86 + 0.3 * (noise(t * 5 + l.userData.seed, 1) - 0.5) + 0.22 * noise(t * 1.3 + l.userData.seed, 7));
+      for (const l of lights) l.intensity = l.userData.calm ? l.userData.power * (0.9 + 0.1 * Math.sin(t * 1.1 + l.userData.seed)) : l.userData.power * (0.86 + 0.3 * (noise(t * 5 + l.userData.seed, 1) - 0.5) + 0.22 * noise(t * 1.3 + l.userData.seed, 7));
     },
   };
 }
@@ -103,6 +104,7 @@ function sparks(chance) {
   const each = 46, n = FIRES.length * each, at = new Float32Array(n * 3), s = new Float32Array(n * 4);
   FIRES.forEach((f, k) => {
     for (let i = 0; i < each; i++) {
+      if (f.look === "none") { at.set([0, -90, 0], (k * each + i) * 3); continue; }
       at.set([f.at[0], height(...f.at) + BOWL + 0.15, f.at[1]], (k * each + i) * 3);
       s.set([chance(), chance(), chance(), chance()], (k * each + i) * 4);
     }

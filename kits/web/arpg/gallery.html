@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset="utf-8"><style>body{margin:0;background:#445;color:#fff;font:13px sans-serif}#g{display:grid;grid-template-columns:repeat(9,210px)}figure{margin:0;height:200px;position:relative}figcaption{position:absolute;left:4px;top:2px}</style><div id="g"></div>
+<script type="module">
+// gallery.html?dir=assets/_look : every model named in <dir>/list.json with its size, to choose from
+import * as THREE from "three"; import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js"; import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js"; import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
+const dir = new URLSearchParams(location.search).get("dir") ?? "assets/_look", list = await (await fetch(`${dir}/list.json`)).json(), l = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(210, 200); r.setClearColor(0x667078);
+for (const f of list) { const fig = document.createElement("figure"), im = new Image(), cap = document.createElement("figcaption"); fig.append(im, cap); document.getElementById("g").append(fig);
+  try { const m = (await l.loadAsync(`${dir}/${f}`)).scene, s = new THREE.Scene(), b = new THREE.Box3().setFromObject(m), z = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), k = Math.max(z.x, z.y, z.z); let t = 0; m.traverse((o) => { if (o.isMesh) t += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3; });
+    s.add(m, new THREE.HemisphereLight(0xffffff, 0x555555, 2.2)); const d = new THREE.DirectionalLight(0xffffff, 3); d.position.set(2, 4, 3); s.add(d); const cam = new THREE.PerspectiveCamera(30, 1.05, k / 50, k * 20); cam.position.set(c.x + k * 1.2, c.y + k * 0.9, c.z + k * 1.7); cam.lookAt(c); r.render(s, cam); im.src = r.domElement.toDataURL("image/jpeg"); cap.textContent = `${f.replace(/\.glb|SM_/g, "")} ${z.toArray().map((v) => v.toFixed(1)).join("x")} ${Math.round(t / 100) / 10}k`; } catch (e) { cap.textContent = `${f} ${String(e).slice(0, 40)}`; } }
+document.body.dataset.ready = "1";
+</script>

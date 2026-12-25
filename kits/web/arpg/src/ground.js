@@ -24,7 +24,7 @@ function masks() {
 export const groundUniforms = { uTime: { value: 0 }, uMarks: { value: null } };   // uMarks: what spells left behind (marks.js)
 
 export async function buildGround(scene, renderer) {
-  const { colour, relief } = await layered(["stone_pavers", "brown_mud_dry", "burned_ground_01"], renderer);
+  const { colour, relief } = await layered(SCENE.surfaces, renderer);
   const geometry = new THREE.PlaneGeometry(2 * HALF, 2 * HALF, 260, 260).rotateX(-Math.PI / 2);
   const p = geometry.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, height(p.getX(i), p.getZ(i)));
@@ -65,7 +65,7 @@ export async function buildGround(scene, renderer) {
         gCol.rgb *= .72 + .56 * broad;
         float low = m.b + .16 * (grain - .5) - .38 * (gCol.a - .5);
         gWater = smoothstep(.56, .64, low); gDamp = smoothstep(.12, .56, low);
-        diffuseColor.rgb = gCol.rgb * mix(1., .62, gDamp) * mix(1., .6, gWater);
+        diffuseColor.rgb = gCol.rgb * mix(1., .62, gDamp) * mix(1., ${SCENE.liquid === "lava" ? ".05" : ".6"}, gWater);
         // snow fills the low grain first and thins out in patches where the wind took it
         gSnow = smoothstep(.42, .6, ${(0.75 * SCENE.snow).toFixed(3)} + .55 * (broad - .5) + .3 * (grain - .5) - .3 * (gCol.a - .5)) * step(.01, ${SCENE.snow.toFixed(3)});
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.185, .205, .245) * (.82 + .3 * grain), gSnow); gWater *= 1. - gSnow; gDamp *= 1. - gSnow;
@@ -93,6 +93,11 @@ export async function buildGround(scene, renderer) {
       { // what still water mirrors at this angle: torn, moonlit cloud high up behind the scene
         vec2 c = vAt.xz * vec2(.22, .3) + (vec2(fb(vAt.xz * 1.3 + uTime * .08), fb(vAt.zx * 1.3 - uTime * .08)) - .5) * .3 + vec2(uTime * .012, 0.);
         float cloud = smoothstep(.42, .78, fb(c * 1.7)) ; float glint = pow(fb(vAt.xz * 7. + uTime * .3) * fb(vAt.zx * 17.) * 1.8, 2.);
+        float lava = ${SCENE.liquid === "lava" ? "gWater" : "0."}; gWater -= lava;
+        if (lava > .001) { // a skin of black crust that tears open where the melt moves under it
+          vec2 f = vAt.xz * .55; float d = uTime * .05; vec2 bend = vec2(fb(f * 1.3 + d), fb(f.yx * 1.3 - d)) - .5; float a = fb(f * 1.6 + bend * 1.9 + vec2(d, -d * .7)), b = fb(f * 5. + bend * 3. - d * 2.);
+          float tear = 1. - smoothstep(.0, .13, abs(a - .5)); float hot = clamp(tear * (.55 + .8 * b) + .22 * smoothstep(.6, .85, b) + .5 * smoothstep(.9, .25, lava), 0., 1.3);
+          totalEmissiveRadiance += (vec3(.10,.012,.003) + vec3(1.9,.30,.03) * hot * hot + vec3(2.2,1.15,.25) * smoothstep(.8, 1.25, hot)) * lava * (.85 + .3 * vn(vAt.xz + uTime * .6)); }
         totalEmissiveRadiance += ${vec(LOOK.water.mirror)} * (.24 + .6 * cloud) * gWater + vec3(.10,.15,.28) * glint * cloud * gDamp * 1.2;
         float ridge = 1. - abs(2. * fb(vAt.xz * 1.9 + 3.) - 1.); float crack = smoothstep(.86, .985, ridge) + .5 * smoothstep(.9, .99, 1. - abs(2. * fb(vAt.zx * 4.3) - 1.));
         totalEmissiveRadiance += vec3(5.5, 1.15, .16) * crack * gMark.r * (.7 + .5 * vn(vAt.xz * 3. + uTime * 1.7)) + vec3(.02,.05,.09) * gMark.g + vec3(.018,.05,.005) * gMark.b;

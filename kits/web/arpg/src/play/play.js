@@ -25,7 +25,7 @@ const SIGN = { fire: [5, 1.7, 0.35], frost: [1.2, 2.3, 4.6], venom: [1.3, 4, 0.5
 const CALL = { chain: [["volt", 0.8, 1], ["boom", 0.35, 1.7]], spikes: [["frost", 0.5, 0.7]], blades: [["cast", 0.4, 1.5]], hole: [["drain", 0.8, 0.7]], phoenix: [["fire", 0.9, 0.7], ["roar", 0.25, 1.9]], star: [["fall_star", 0.7, 0.8]], great: [["roar", 0.35, 0.8]] };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function play({ composer, renderer, scene, camera, spells, fires, marks, tick, away, compose, resize, loading }) {
+export async function play({ weather, composer, renderer, scene, camera, spells, fires, marks, tick, away, compose, resize, loading }) {
   const asked = new URLSearchParams(location.search), auto = asked.has("bot") ? +asked.get("bot") || 0.6 : 0;
   const run = readRun(), area = AREAS[run.area], root = document.getElementById("hud"), hand = new Hand(renderer.domElement), hud = new Hud(root, hand), sound = new Sound(SOUNDS), quality = makeQuality(), music = new Music({ night: "./assets/music/night.ogg", fight: "./assets/music/fight.ogg", boss: "./assets/music/boss.ogg" }, 0.34);
   hand.touch(root);
@@ -47,6 +47,7 @@ export async function play({ composer, renderer, scene, camera, spells, fires, m
   const noise = (name, volume, x = look.x, more) => { window.game?.tape?.push([name, volume, more?.rate ?? 1]); if (sound.ctx) sound.play(name, volume, (x - look.x) / 12, more); };
 
   // ------------------------------------------------------------ what happens, seen and heard
+  weather.thunder = (k) => setTimeout(() => noise("boom", 0.35 * k, look.x + (Math.random() - 0.5) * 9, { rate: 0.45 }), 300 + 900 * Math.random());
   const show = {
     swing: ({ f }) => noise("swing", 0.22, f.x), telegraph: ({ f }) => noise("swing", f.def.poise ? 0.55 : 0.4, f.x, { rate: f.def.poise ? 0.7 : 0.9 }),
     whoosh: ({ f, move }) => noise(move?.big ? "whoosh_big" : "whoosh", f.team === "player" ? 0.5 : 0.35, f.x, { rate: f.def.poise ? 0.75 : 1 }),

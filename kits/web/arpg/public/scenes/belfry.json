@@ -1,0 +1,54 @@
+{
+  "scene": {
+    "name": "断钟之顶",
+    "surfaces": ["cobblestone_05", "concrete_layers_02", "burned_ground_01"],
+    "roads": [
+      {"points": [[-26, 0], [26, 0]], "half": 7.4},
+      {"points": [[0, 0], [0, -14]], "half": 5}
+    ],
+    "torn": 0.6,
+    "holes": 0.5,
+    "grass": 0.1,
+    "water": 1.5,
+    "weather": "rain",
+    "fires": [
+      {"at": [-6.8, -4.4], "power": 1},
+      {"at": [7.4, -7.4], "power": 1},
+      {"at": [-9.2, 2.2], "power": 0.8},
+      {"at": [13, 1.6], "power": 0.8}
+    ],
+    "walls": [
+      {"a": [-14.6, -9.6], "b": [-9.4, -9.9], "high": [3.4, 2.2], "broken": 0.3},
+      {"a": [9.4, -9.9], "b": [14.6, -9.6], "high": [2, 3.4], "broken": 0.3},
+      {"a": [-17.4, -5], "b": [-17.4, 1], "high": [2.6, 1.2], "broken": 0.4},
+      {"a": [17.4, -5], "b": [17.4, 1], "high": [2.8, 1], "broken": 0.4}
+    ],
+    "posts": [
+      {"at": [-7.8, -9.8], "high": 6, "wide": 1.5},
+      {"at": [7.8, -9.8], "high": 6, "wide": 1.5}
+    ],
+    "columns": [
+      {"at": [-10.4, -6.4], "high": 4, "r": 0.5, "fallen": []},
+      {"at": [10.4, -6.4], "high": 2.6, "r": 0.5, "fallen": [[1.2, 0.9, 0.5, 1.7]]}
+    ],
+    "trees": [
+      {"at": [8, 6.8], "high": 6.2, "r": 0.2, "seed": 71, "near": true}
+    ],
+    "grow": [
+      {"kind": "bell", "at": [0, -9], "high": 4.6, "r": 2.8, "lean": 0.3, "turn": -28}
+    ],
+    "props": [
+      {"what": "keeper_winged", "at": [-4.6, -9.6], "turn": 14, "high": 4.4},
+      {"what": "keeper_winged", "at": [4.6, -9.6], "turn": -14, "high": 4.4},
+      {"what": "preacher", "at": [-14.4, -4.2], "turn": 60},
+      {"what": "preacher", "at": [14.4, -4.2], "turn": -60}
+    ],
+    "people": [
+      {"who": "knight_longsword", "at": [-2.8, 1.6], "turn": 2.0},
+      {"who": "skeleton", "at": [2.6, -1.4], "turn": -1.8},
+      {"who": "skeleton", "at": [4.6, 1], "turn": -1.8},
+      {"who": "skeleton", "at": [6.2, -1.4], "turn": -1.8}
+    ]
+  },
+  "look": {"moon": {"colour": [0.32, 0.42, 0.72], "power": 2.1}, "sky": {"above": [0.085, 0.11, 0.17], "below": [0.03, 0.028, 0.035], "power": 0.7}, "fog": {"colour": [0.005, 0.0075, 0.013], "dense": 0.02}, "mist": {"cold": [0.05, 0.065, 0.095], "warm": [1, 0.6, 0.3], "dense": 0.4}, "water": {"mirror": [0.085, 0.11, 0.17]}, "fire": {"colour": [1, 0.6, 0.25], "power": 80}, "ground": {"paving": [0.75, 0.78, 0.86], "pavingOld": [0.85, 0.82, 0.8], "mud": [0.45, 0.45, 0.48]}, "stone": [0.32, 0.32, 0.35]}
+}

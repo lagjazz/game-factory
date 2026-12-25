@@ -35,6 +35,7 @@ const m = await p.evaluate(async ([src, fire, moon]) => {
   return { black: +(l.filter((v) => v < 6).length / n).toFixed(3), white: +(l.filter((v) => v > 245).length / n).toFixed(4), dark10: at(0.1), middle: at(0.5), bright90: at(0.9), warm: +(warm.length / n).toFixed(2), cold: +(cold.length / n).toFixed(2) };
 }, [`data:image/png;base64,${png.toString("base64")}`, LOOK.fire.colour, LOOK.moon.colour]);
 const goal = { black: [0, 0.12], white: [0.0002, 0.02], dark10: [6, 30 + 20 * SCENE.snow], middle: [28, 75 + 35 * SCENE.snow], bright90: [80, 170 + 25 * SCENE.snow], warm: [0.3, 0.75], cold: [0.05, 0.6] };
+if (SCENE.fires.some((f) => f.colour) || SCENE.liquid === "lava") { delete goal.warm; delete goal.cold; }       // lights of two colours: the eye has to judge
 for (const [k, [a, z]] of Object.entries(goal)) console.log(`${m[k] >= a && m[k] <= z ? "ok  " : "BAD "} ${k} = ${m[k]}  (should be ${a} to ${z})`);
 console.log("fps", fps, "errors", [...new Set(wrong)]);
 await b.close();

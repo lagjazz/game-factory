@@ -37,5 +37,6 @@ export function height(x, z) {
 /** Water after rain, 0 to 1: more than about 0.5 is a puddle, less is damp. */
 export function wet(x, z) {
   const w = fbm(x * 0.17 + 5.5, z * 0.24 + 2.1, 40) + 0.12 * (fbm(x * 0.9, z * 0.9, 44) - 0.5);
-  return Math.min(1, 3 * SCENE.water) * step(0.63 - 0.1 * SCENE.water, 0.8 - 0.1 * SCENE.water, w) * (1 - 0.75 * grassy(x, z)) * step(24, 15, Math.hypot(x, z));
+  const lava = SCENE.liquid === "lava" ? 1 - Math.min(1, 1.5 * paved(x, z)) : 1;                  // melt keeps off the paving: one can walk there
+  return lava * Math.min(1, 3 * SCENE.water) * step(0.63 - 0.1 * SCENE.water, 0.8 - 0.1 * SCENE.water, w) * (1 - 0.75 * grassy(x, z)) * step(24, 15, Math.hypot(x, z));
 }

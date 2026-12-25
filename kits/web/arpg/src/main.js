@@ -9,6 +9,8 @@ import { SHOW } from "./pick.js";
 import { buildPost } from "./post.js";
 import { buildSpells } from "./spells.js";
 import { buildRuins } from "./stones.js";
+import { buildGrowth, growthUniforms } from "./growth.js";
+import { buildWeather } from "./weather.js";
 import { buildScatter } from "./scatter.js";
 import { surface } from "./textures.js";
 import { buildTrees } from "./tree.js";
@@ -24,12 +26,14 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(LOOK.camera.fov, 1, 1, 120);
 const look = new THREE.Vector3(LOOK.camera.look[0], 0, LOOK.camera.look[1]), away = new THREE.Vector3(...LOOK.camera.away);
 
-buildAir(scene, renderer);
+const moon = buildAir(scene, renderer);
 await buildGround(scene, renderer);
-buildRuins(scene, surface("sandstone_cracks", renderer, { color: new THREE.Color(...LOOK.stone), normalScale: new THREE.Vector2(1.9, -1.9) }));
+buildRuins(scene, surface(SCENE.block ?? "sandstone_cracks", renderer, { color: new THREE.Color(...LOOK.stone), normalScale: new THREE.Vector2(1.9, -1.9) }));
 buildTrees(scene, surface("bark_willow", renderer, { color: new THREE.Color(...LOOK.bark), normalScale: new THREE.Vector2(1.6, -1.6) }));
 buildGrass(scene);
 await buildScatter(scene);
+buildGrowth(scene);
+const weather = buildWeather(scene, moon);
 const fires = buildFires(scene);
 buildMist(scene);
 const marks = buildMarks(renderer);
@@ -49,7 +53,8 @@ fit();
 
 /** Everything that moves by itself, then the picture. */
 function tick(dt, t) {
-  groundUniforms.uTime.value = grassUniforms.uTime.value = mistUniforms.uTime.value = t;
+  groundUniforms.uTime.value = grassUniforms.uTime.value = mistUniforms.uTime.value = growthUniforms.uTime.value = t;
+  weather.update(dt, t, look);
   fires.update(t);
   spells.update(dt, t);
   marks.update(dt);
@@ -79,7 +84,7 @@ if (SHOW) {                                                   // a scene to look
   loading(null);
 } else {
   const { play } = await import("./play/play.js");
-  const frame = await play({ composer, renderer, scene, camera, spells, fires, marks, tick, away, compose: composer, loading, resize: (q) => { step = q; fit(); } });
+  const frame = await play({ weather, composer, renderer, scene, camera, spells, fires, marks, tick, away, compose: composer, loading, resize: (q) => { step = q; fit(); } });
   clock.update();
   renderer.setAnimationLoop(() => { clock.update(); frame(clock.getDelta(), clock.getElapsed()); window.game.frames++; });
   Object.assign(window.game, { frame, renderer, scene, camera });
