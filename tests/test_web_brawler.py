@@ -776,3 +776,16 @@ def test_the_pace_of_the_fight_is_checked(pace):
     g["pace"] = pace
     with pytest.raises(wb.BrawlerSpecError, match="pace"):
         wb.validate(g)
+
+
+def test_a_string_of_clips_and_a_flowing_move_are_checked():
+    game, baked = _game(), _baked()
+    who = next(iter(game["fighters"].values()))
+    move = next(m for m in game["movesets"][who["moves"]].values() if m["kind"] == "normal")
+    wb._check_move("m", {**move, "clips": [move["clip"], "other"], "flow": True})
+    for bad in ({"clips": [move["clip"]]}, {"clips": ["other", move["clip"]]}, {"flow": 1}):
+        with pytest.raises(wb.BrawlerSpecError, match=next(iter(bad))):
+            wb._check_move("m", {**move, **bad})
+    move["clips"] = [move["clip"], "nowhere"]
+    with pytest.raises(wb.BrawlerSpecError, match="nowhere"):
+        wb.check_moves(game, baked)

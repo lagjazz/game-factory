@@ -263,6 +263,8 @@ export class BrawlSim {
 
   startMove(f, key, move, ex = false) {
     f.starts = (f.starts ?? 0) + 1; // moves begun: tells a chained jab from the jab before it (demo.js)
+    const chain = f.state === "attack" && key === f.moveKey ? f.chain + 1 : 0;
+    if (move.clips) move = { ...move, clip: move.clips[chain % move.clips.length] }; // the same button again: the next motion of the string
     const row = f.char.clips[move.clip];
     const exMove = ex && f.meter >= EX.cost ? exOf(move) : null;
     if (exMove) move = exMove;
@@ -281,7 +283,7 @@ export class BrawlSim {
       const { aim } = contactOf(row);
       f.yaw = wrap(toward - (Math.abs(aim) > 0.3 && move.kind !== "throw" ? aim : 0));
     }
-    f.chain = f.state === "attack" && key === f.moveKey ? f.chain + 1 : 0;
+    f.chain = chain;
     f.rushed = f.state === "dash" && !!f.rush && move.kind === "normal"; // thrown out of a rush: holds the foe longer
     f.rush = false;
     const landed = move.kind === "normal" && f.state !== "jump" && this.frame - (f.jumpHitAt ?? -1e9) <= JUMP_IN.link;
