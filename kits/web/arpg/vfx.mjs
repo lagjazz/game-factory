@@ -14,7 +14,7 @@ p.on("console", (m) => m.type() === "error" && console.error(m.text().slice(0, 9
 await p.goto(`${process.env.URL ?? "http://127.0.0.1:8097/"}?area=${area}&bot=1`);
 await p.waitForFunction(() => window.game?.ready && game.renderer, null, { timeout: 120000 });
 await p.evaluate(() => {
-  game.renderer.setAnimationLoop(null);
+  game.renderer.setAnimationLoop(null); game.filming = true;
   const s = game.sim; s.phase = "test"; document.getElementById("hud").style.opacity = 0;
   for (let i = 0; i < 5; i++) { const f = s.arrive("skeleton"), a = -0.9 + i * 0.42; Object.assign(f, { x: s.player.x + Math.cos(a) * (3.6 + (i % 2)), y: s.player.y + Math.sin(a) * (3.6 + (i % 2)), state: "idle", clip: "idle", t: 0, hp: 1e6, wait: 1e9 }); f.def = { ...f.def, hp: 1e6, mind: "mage", speed: 0.001 }; }
   s.player.yaw = 0; s.player.hp = s.most = 1e6; s.step2 = s.step; s.step = () => s.step2({});

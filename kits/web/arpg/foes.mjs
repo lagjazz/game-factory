@@ -14,7 +14,7 @@ p.on("pageerror", (e) => { console.error(String(e.stack).slice(0, 700)); process
 p.on("console", (m) => m.type() === "error" && console.error(m.text().slice(0, 900)));
 await p.goto(`${process.env.URL ?? "http://127.0.0.1:8097/"}?area=${area}&bot=1`);
 await p.waitForFunction(() => window.game?.ready && game.renderer, null, { timeout: 120000 });
-await p.evaluate(() => { game.renderer.setAnimationLoop(null); const s = game.sim; s.phase = "test"; s.player.hp = s.most = 1e6; s.step2 = s.step; s.step = () => s.step2({}); s.cast = {}; });
+await p.evaluate(() => { game.renderer.setAnimationLoop(null); game.filming = true; const s = game.sim; s.phase = "test"; s.player.hp = s.most = 1e6; s.step2 = s.step; s.step = () => s.step2({}); s.cast = {}; });
 for (let i = 0; i <= Math.max(...only); i++) {
   const now = todo.filter(([t]) => Math.round(t * FPS) === i), keep = only.includes(i);
   const data = await p.evaluate(([now, t, d, keep]) => {

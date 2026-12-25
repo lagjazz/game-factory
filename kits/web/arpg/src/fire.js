@@ -37,7 +37,7 @@ const FLAME = {
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
     void main(){ float t = uTime * 1.9 + vS * 31.; vec2 p = vU; float y = p.y;
       float w = (n(vec2(p.x * 3.2 + vS * 9., y * 2.4 - t)) - .5) * .7 + (n(vec2(p.x * 7. + vS, y * 5. - t * 1.7)) - .5) * .32;
-      float x = abs(p.x - .5 + w * y * .75) * 2.; float body = mix(.62, .04, pow(y, .8)) * smoothstep(0., .1, y);
+      float x = abs(p.x - .5 + w * y * .75) * 2.; float body = mix(.62, .04, pow(max(y, 0.), .8)) * smoothstep(0., .1, y);
       float lick = n(vec2(p.x * 5. + vS * 7., y * 3.2 - t * 1.35));
       float f = smoothstep(body, body * .25, x) * smoothstep(1.02, .35, y + lick * .62);
       float core = smoothstep(body * .75, 0., x) * smoothstep(.72, .05, y + lick * .3);

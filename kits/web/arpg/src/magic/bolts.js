@@ -14,7 +14,7 @@ export function buildBolts(scene) {
       void main(){ float k = (uTime - aL.x) / max(aL.y, 1e-4); if (k < 0. || k > 1.) { gl_Position = vec4(2.); return; }
         vec4 a = viewMatrix * vec4(aA, 1.), b = viewMatrix * vec4(aB, 1.); vec2 d = b.xy - a.xy; float l = max(length(d), 1e-4); d /= l; float w = aC.w * 6.;
         vec4 p = mix(a, b, position.x); p.xy += vec2(-d.y, d.x) * position.y * w + d * (position.x * 2. - 1.) * w * .35; vU = vec2(position.x, position.y); vLen = w / (l + w); vC = aC.rgb * aL.z * (1. - k * k); gl_Position = projectionMatrix * p; }`,
-    fragmentShader: `varying vec2 vU; varying vec3 vC; varying float vLen; void main(){ float y = abs(vU.y); float core = smoothstep(.17, .03, y), glow = pow(1. - y, 3.) * .16; float end = smoothstep(0., .12, vU.x) * smoothstep(1., .88, vU.x) * .35 + .65; gl_FragColor = vec4((vC * glow * .55 + (vC * .5 + .55 * dot(vC, vec3(.3))) * core) * end, 1.); }` }));
+    fragmentShader: `varying vec2 vU; varying vec3 vC; varying float vLen; void main(){ float y = min(1., abs(vU.y)); float core = smoothstep(.17, .03, y), glow = pow(1. - y, 3.) * .16; float end = smoothstep(0., .12, vU.x) * smoothstep(1., .88, vU.x) * .35 + .65; gl_FragColor = vec4((vC * glow * .55 + (vC * .5 + .55 * dot(vC, vec3(.3))) * core) * end, 1.); }` }));
   mesh.frustumCulled = false; mesh.renderOrder = 8;
   scene.add(mesh);
   let n = 0, now = 0;

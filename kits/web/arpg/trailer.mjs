@@ -1,5 +1,5 @@
 // node trailer.mjs <folder> '<parts>' : the computer plays, filmed frame by frame with the interface; and a list of every sound with its
-// moment, for trailer_sound.py. A part: {"area": 0, "wave": 2, "seconds": 20, "skip": 3, "music": "fight", "kit": "chain,spikes,blades,hole"}
+// moment, for trailer_sound.py. A part: {"area": 0, "wave": 2, "seconds": 20, "skip": 3, "music": "fight", "kit": "chain,spikes,blades,hole", "end": true for the ending}
 import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -15,7 +15,8 @@ for (const s of JSON.parse(list)) {
   p.on("pageerror", (e) => { console.error(String(e)); process.exitCode = 1; });
   await p.goto(`${process.env.URL ?? "http://127.0.0.1:8097/"}?area=${s.area}&bot=${s.skill ?? 0.85}${s.kit ? `&kit=${s.kit}` : ""}`);
   await p.waitForFunction(() => window.game?.ready && game.renderer, null, { timeout: 120000 });
-  await p.evaluate((w) => { game.renderer.setAnimationLoop(null); game.sim.wave = w - 1; game.sim.gifts = { ember: 1, blade: w > 1 ? 1 : 0 }; game.tape = []; }, s.wave);
+  await p.evaluate((w) => { game.renderer.setAnimationLoop(null); game.filming = true; game.sim.wave = w - 1; game.sim.gifts = { ember: 1, blade: w > 1 ? 1 : 0 }; game.tape = []; }, s.wave);
+  if (s.end) await p.evaluate(() => { const q = game.sim; q.area.waves.length = q.wave + 1; Object.assign(q, { phase: "fight", foesLeft: 0, coming: [] }); });      // the last foe has just fallen
   await p.addStyleTag({ content: ".say{transition:none!important}" });
   const step = (i) => p.evaluate(([t, d]) => { for (const a of document.getAnimations()) { a.pause(); a.currentTime = (a.currentTime ?? 0) + d * 1000; if (a.effect && a.currentTime >= a.effect.getComputedTiming().endTime) a.finish(); } game.frame(d, t); const k = game.tape; game.tape = []; return k; }, [i / FPS, 1 / FPS]);
   for (let i = 0; i < (s.skip ?? 0) * FPS; i++) await step(i);

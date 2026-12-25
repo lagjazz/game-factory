@@ -45,7 +45,7 @@ export function buildBodies(scene, files) {
         b.draw(dt, { t: same ? w.t + (f.t - w.t) * k : f.t, yaw: turn(w.yaw, f.yaw, k) });
         const cold = f.slow > 0 ? 1 : 0, sick = f.venom > 0 ? 1 : 0;
         for (const m of b.mats) m.emissiveIntensity *= 0.3;                 // the flash of a blow, meant for a daylight scene
-        for (const m of b.mats) if (m.emissiveIntensity < 0.12 && (cold || sick)) { m.emissive.setRGB(sick && !cold ? 0.25 : 0.2, cold ? 0.42 : 0.7, cold ? 0.85 : 0.12); m.emissiveIntensity = 0.13; } else m.emissive.setRGB(1, 1, 1);
+        for (const m of b.mats) if (m.emissiveIntensity < 0.12 && (cold || sick)) { m.emissive.setRGB(sick && !cold ? 0.25 : 0.2, cold ? 0.42 : 0.7, cold ? 0.85 : 0.12); m.emissiveIntensity = 0.07; } else m.emissive.setRGB(1, 1, 1);
       }
       for (const [id, b] of all) if (!live.has(id)) { b.remove(); b.group.traverse((o) => o.skeleton?.dispose()); all.delete(id); }      // materials stay: letting go of the last one would unmake its shader
     },

@@ -23,7 +23,12 @@ export function buildPost(renderer, scene, camera) {
   const ao = new N8AOPostPass(scene, camera);
   Object.assign(ao.configuration, { aoRadius: 0.9, distanceFalloff: 0.8, intensity: 3.2, halfRes: true, gammaCorrection: false });
   composer.addPass(ao);
-  composer.addPass(new EffectPass(camera, new BloomEffect({ intensity: LOOK.bloom.strength, luminanceThreshold: LOOK.bloom.from, luminanceSmoothing: 0.35, mipmapBlur: true, radius: 0.72 }),
+  const bloom = new BloomEffect({ intensity: LOOK.bloom.strength, luminanceThreshold: LOOK.bloom.from, luminanceSmoothing: 0.35, mipmapBlur: true, radius: 0.72 });
+  // one pixel that is no number would be spread by the bloom until the whole picture is black: it is taken out here
+  const bright = bloom.luminancePass.fullscreenMaterial, asked = "float l=luminance(texel.rgb);";
+  if (!bright.fragmentShader.includes(asked)) throw new Error("post.js: the bloom's first shader has changed, see where to put the guard");
+  bright.fragmentShader = bright.fragmentShader.replace(asked, `if (any(isnan(texel)) || any(isinf(texel))) texel = vec4(0.);${asked}`);
+  composer.addPass(new EffectPass(camera, bloom,
     new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), new Grade(), new VignetteEffect({ darkness: 0.62, offset: 0.24 }), new SMAAEffect()));
   return composer;
 }

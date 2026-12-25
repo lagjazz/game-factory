@@ -16,7 +16,7 @@ export function buildRibbons(scene) {
   for (let i = 0; i < CUTS - 1; i++) { const a = i * 2; index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   const material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexColors: false,
     vertexShader: "attribute vec2 aK; attribute vec3 aTone; varying vec2 vK; varying vec3 vT; void main(){ vK = aK; vT = aTone; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }",
-    fragmentShader: "varying vec2 vK; varying vec3 vT; void main(){ float edge = smoothstep(0., .75, vK.y) * smoothstep(1., .93, vK.y); float a = pow(vK.x, 2.2) * (.22 * edge + 1.1 * pow(vK.y, 9.) * smoothstep(1., .97, vK.y)); gl_FragColor = vec4(vT * a, a); }" });
+    fragmentShader: "varying vec2 vK; varying vec3 vT; void main(){ vec2 k = clamp(vK, 0., 1.); float edge = smoothstep(0., .75, k.y) * smoothstep(1., .93, k.y); float a = pow(k.x, 2.2) * (.22 * edge + 1.1 * pow(k.y, 9.) * smoothstep(1., .97, k.y)); gl_FragColor = vec4(vT * a, a); }" });
   const pool = Array.from({ length: POOL }, () => {
     const g = new THREE.BufferGeometry(), k = new Float32Array(CUTS * 4);
     for (let i = 0; i < CUTS; i++) k.set([i / (CUTS - 1), 0, i / (CUTS - 1), 1], i * 4);

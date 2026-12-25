@@ -137,7 +137,7 @@ export async function play({ weather, composer, renderer, scene, camera, spells,
       await wait(1800);
     } else await wait(900);
     asking = true;
-    if (!auto) await hud.end(win, sim);
+    if (!auto || window.game.filming) await hud.end(win, sim);
     if (win) { saveRun(null); location.href = location.pathname; return; }
     bodies.clear(); hud.clear(); sparks.reset();
     sim = begin();
@@ -221,12 +221,12 @@ export async function play({ weather, composer, renderer, scene, camera, spells,
     camera.position.x += Math.sin(t * 71) * shake * 0.6; camera.position.y += Math.sin(t * 83 + 1) * shake * 0.6;
     camera.updateMatrixWorld();
     if (sound.ctx) sound.loop("burning", Math.max(0, ...SCENE.fires.map((f) => 0.4 * f.power * (1 - Math.hypot(f.at[0] - look.x, f.at[1] - look.z) / 11))));
+    if (was !== null && !window.game.filming) { const q = quality.frame(real); if (q) resize(q); }      // before the picture is drawn: a canvas made anew is empty
+    was = t;
     tick(dt, t);
     music.play(boss ? "boss" : running && sim.phase === "fight" ? "fight" : "night");
     music.duck = hud.act ? 0.6 : 1;
     music.update(real);
-    if (was !== null) { const q = quality.frame(real); if (q) resize(q); }
-    was = t;
   }
   let held = null;
   const merge = (a, b) => (a ? { ...a, ...b } : b);
