@@ -1,5 +1,5 @@
 // node trailer.mjs <folder> '<parts>' : the computer plays, filmed frame by frame with the interface; and a list of every sound with its
-// moment, for trailer_sound.py. A part: {"area": 0, "wave": 2, "seconds": 20, "skip": 3, "music": "fight", "kit": "chain,spikes,blades,hole", "end": true for the ending}
+// moment, for trailer_sound.py. A part: {"area": 0 (or "trial"), "wave": 2, "seconds": 20, "skip": 3, "music": "fight", "kit": "chain,spikes,blades,hole", "end": true for the ending}
 import { createRequire } from "node:module";
 import { execSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";

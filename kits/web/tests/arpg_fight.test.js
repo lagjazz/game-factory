@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { bot, Fight, STEP } from "../arpg/src/play/fight.js";
 import { worldOf } from "../arpg/src/play/place.js";
-import { AREAS, castOf, CASTS, FOES, GIFTS, HERO, SHARDS, SPELL_TEXT, SPELLS } from "../arpg/src/play/rules.js";
+import { AREAS, castOf, CASTS, FOES, GIFTS, HERO, SHARDS, SPELL_TEXT, SPELLS, TRIAL } from "../arpg/src/play/rules.js";
 
 // the clips' numbers as baked (chars/*.json with gf web-char); blades are a straight cut from right to left, long as measured
 const cut = (duration, window, reach) => ({ duration, rate: 1, window, reach, fps: 30, ...blade(duration, window, reach) });
@@ -20,7 +20,8 @@ const CHARS = {
   arpg_ghoul: { name: "arpg_ghoul", height: 1.9, clips: { idle: plain(2, true), run: plain(0.84, true), dodge: plain(1), hurt: plain(0.88), death: plain(2.2), attack1: cut(1.04, [0.25, 0.4], 1.6), attack2: cut(1.72, [0.14, 1.03], 1.6), leap: cut(1.4, [0.59, 0.92], 1.7) } },
   arpg_wolf: { name: "arpg_wolf", height: 2.2, clips: { idle: plain(2, true), run: plain(0.84, true), hurt: plain(1), death: plain(3.6), roar: plain(2.7), attack1: cut(1.04, [0.44, 0.6], 2.2), attack2: cut(1.72, [0.41, 1.24], 2.2), leap: cut(1.56, [0.78, 1.12], 2.3) } },
   arpg_spider: { name: "arpg_spider", height: 3, clips: { idle: plain(2.7, true), run: plain(1, true), hurt: plain(0.9), death: plain(3.4), roar: plain(4), rise: plain(4), cast: plain(3.7), attack1: cut(3, [0.3, 0.6], 3.3), attack2: cut(2.2, [0.67, 0.94], 3.6), attack3: cut(2.7, [0.87, 1.15], 3.5) } },
-  ...Object.fromEntries([["orc", 2.1, 1.9], ["scale", 2.1, 2.1], ["priest", 2, 2.3], ["guard", 2.6, 2.4], ["tyrant", 3.7, 3.5], ["ringer", 3.3, 3.8]].map(([n, height, reach]) => [`arpg_${n}`, { name: `arpg_${n}`, height, clips: { idle: plain(2, true), run: plain(0.9, true), dodge: plain(1.2), hurt: plain(0.8), death: plain(2.6), cast: plain(4.4), roar: plain(2.6), attack1: cut(1.8, [0.8, 1.1], reach), attack2: cut(1.8, [0.8, 1.1], reach), attack3: cut(1.8, [0.8, 1.1], reach) } }])),
+  arpg_gargoyle: { name: "arpg_gargoyle", height: 2.35, clips: { idle: plain(2, true), run: plain(0.7, true), dodge: plain(1.2), hurt: plain(0.73), death: plain(2.6), attack1: cut(1.63, [0.77, 1.13], 2.24), attack2: cut(1.63, [0.8, 1.03], 2.5), leap: cut(1.9, [0.9, 1.3], 2.38) } },
+  ...Object.fromEntries([["orc", 2.1, 1.9], ["scale", 2.1, 2.1], ["priest", 2, 2.3], ["guard", 2.6, 2.4], ["tyrant", 3.7, 3.5], ["ringer", 3.3, 3.8], ["minotaur", 2.75, 2.9], ["goldking", 3.2, 3.6]].map(([n, height, reach]) => [`arpg_${n}`, { name: `arpg_${n}`, height, clips: { idle: plain(2, true), run: plain(0.9, true), dodge: plain(1.2), hurt: plain(0.8), death: plain(2.6), cast: plain(4.4), roar: plain(2.6), attack1: cut(1.8, [0.8, 1.1], reach), attack2: cut(1.8, [0.8, 1.1], reach), attack3: cut(1.8, [0.8, 1.1], reach) } }])),
 };
 const scene = (n) => JSON.parse(readFileSync(new URL(`../arpg/public/scenes/${n}.json`, import.meta.url), "utf8")).scene;
 const make = (i = 0, seed = 1, carry = {}) => { const s = scene(AREAS[i].scene); return new Fight(AREAS[i], CHARS, worldOf(s), [s.people[0].at[0], -s.people[0].at[1]], seed, carry); };
@@ -219,3 +220,13 @@ test("time standing still holds a master's spells too", () => {
   run(sim, 0.9);
   expect(sim.hazards[0].t).toBe(0);
 });
+test("foes on trial stay out of the way itself, and their own area can be won", () => {
+  const own = new Set(TRIAL.waves.flatMap((w) => Object.keys(w)));
+  for (const a of AREAS) for (const k of castOf(a)) expect(own.has(k), `${a.name}: ${k}`).toBe(false);
+  const s = scene(TRIAL.scene), won = [1, 2, 3, 4, 5].filter((seed) => {
+    const sim = new Fight(TRIAL, CHARS, worldOf(s), [s.people[0].at[0], -s.people[0].at[1]], seed);
+    while (!sim.result && sim.time < 300) { sim.step(bot(sim, 0.7)); if (sim.phase === "gift") sim.take(sim.offers[0]); }
+    return sim.result === "win";
+  });
+  expect(won.length).toBeGreaterThanOrEqual(3);
+}, 60000);

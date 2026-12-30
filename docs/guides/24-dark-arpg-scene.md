@@ -342,3 +342,17 @@ node balance.mjs 5       # 八关从头到尾，每关几局赢、用时、剩�
 录像以后**查黑帧**：逐帧算平均亮度，突然掉下去的那一帧就是问题。看几张截图看不出来，这次两个错都是这样抓到的。
 
 **每关只载入用得到的人物**（`castOf(area)`，包括 Boss 会叫来的），否则十四个模型一起载入又慢又占显存。
+
+## 13. 试怪场和 OpenGame 角色库（2026-12-30，**待用户看视频**）
+
+- `?area=trial`：一个不在八关里的区域（`rules.js` 的 `TRIAL`）。新怪先放这里，用户点头以后再写进 `AREAS`。`node balance.mjs 24 trial` 只算这一区；`trailer.mjs` 里写 `"area":"trial"`。
+- 现在有三个：石像鬼 `gargoyle`（会跳砸）、牛头怪 `minotaur`、头目金骨王 `goldking`。`./gcd.sh` 下载并烘焙，约一分钟。
+- 来源：OpenGame GCD，`https://characters.opengame.io/v1/characters?style=photoreal&genre=fantasy-rpg`（也有 `horror-dark`）。不用钥匙。每个 1.8 m、朝 +Z、52 根 Mixamo 名字的骨头、约 18 万面。直接写进 `chars/*.json` 的 `model`，减到 2 万面看不出差别。动作另有 168 段，在 `/v1/animations`。
+- 挑的方法：先把缩略图拼成一张大图，看轮廓（角、翅膀、冠）。俯视镜头下，轮廓比细节重要。
+- **许可**：自己的游戏随便用，卖钱也行，不用署名。**文件不能转给别人，改过的也不行，也不能放进素材库、模板或仓库。** 所以只提交下载脚本和配方；文件在暂存区和 `public/assets`（都不进 git）。
+
+两个坑，工具里已经修好：
+- Blender 减面偶尔把一个顶点甩出两米。高度按它量，人就只剩一半大，还悬空。现在自动拉回（`factory/workers/mesh_strays.py`）。
+- `lib:weapons/fmw_mesh_goldensword`、`dagger`、`sticksword` 是躺着的，被当成厚度去拉长，剑大了五十倍。现在直接报错；换一把竖着的。
+
+拍头目时多拍几条：每条的站位都不同，第一条里他一直躲在枯树后面。

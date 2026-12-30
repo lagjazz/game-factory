@@ -6,7 +6,7 @@ export const HERO = {
   heavy: { clip: "heavy", damage: 36, knock: 7, hitstop: 0.13, big: true },
 };
 // begin / release / end: seconds in the casting clip (it is long; only its raising and its blow are played)
-export const CASTS = { arpg_knight: { begin: 0.95, release: 1.44, end: 1.95 }, arpg_skeleton: { begin: 1.0, release: 2.15, end: 2.9 }, arpg_demon: { begin: 0.9, release: 2.35, end: 3.4 }, arpg_tyrant: { begin: 0.9, release: 2.35, end: 3.3 }, arpg_ringer: { begin: 0.9, release: 2.35, end: 3.2 }, arpg_priest: { begin: 1, release: 2.15, end: 2.9 } };
+export const CASTS = { arpg_knight: { begin: 0.95, release: 1.44, end: 1.95 }, arpg_skeleton: { begin: 1.0, release: 2.15, end: 2.9 }, arpg_demon: { begin: 0.9, release: 2.35, end: 3.4 }, arpg_tyrant: { begin: 0.9, release: 2.35, end: 3.3 }, arpg_ringer: { begin: 0.9, release: 2.35, end: 3.2 }, arpg_priest: { begin: 1, release: 2.15, end: 2.9 }, arpg_goldking: { begin: 0.9, release: 2.35, end: 3.2 } };
 export const SPELLS = {
   fire: { name: "火雨", cost: 24, wait: 1.2, damage: 17 }, frost: { name: "寒潮", cost: 26, wait: 3, damage: 15, slow: 3 },
   venom: { name: "毒矛", cost: 20, wait: 2, damage: 12, each: 7, seconds: 5 }, whirl: { name: "旋风斩", cost: 30, wait: 2.5, damage: 34, reach: 2.7 },
@@ -36,6 +36,10 @@ export const FOES = {
   priest: { char: "arpg_priest", hp: 80, speed: 1.7, radius: 0.4, mind: "mage", bolt: 17, wait: 3.6, volley: 3, attacks: [HIT("attack1", 16, 5)] },
   brute: { char: "arpg_brute", hp: 170, speed: 1.9, radius: 0.55, aggro: 40, cooldown: 1.9, poise: 60, attacks: [HIT("attack1", 24, 7, BIG), HIT("attack2", 20, 6, BIG)] },
   guard: { char: "arpg_guard", lift: 1.1, hp: 210, speed: 1.9, radius: 0.6, aggro: 40, cooldown: 2, poise: 70, attacks: [HIT("attack1", 27, 8, BIG), HIT("attack2", 22, 6, BIG)] },
+  // on trial (figures of the OpenGame character library, see gcd.sh): only in the area TRIAL until they are liked
+  gargoyle: { char: "arpg_gargoyle", hp: 100, speed: 4, radius: 0.46, aggro: 40, cooldown: 1.8, poise: 28, attacks: [HIT("attack1", 17, 5), HIT("attack2", 19, 6, BIG), HIT("leap", 24, 8, { far: 5, slam: "ring", ...BIG })] },
+  minotaur: { char: "arpg_minotaur", lift: 1.9, hp: 230, speed: 2.9, radius: 0.6, aggro: 40, cooldown: 2, poise: 75, attacks: [HIT("attack1", 28, 9, { slam: "cracks", ...BIG }), HIT("attack2", 24, 8, BIG)] },
+  goldking: { char: "arpg_goldking", lift: 4, hp: 1700, speed: 2.7, radius: 0.75, poise: 200, boss: "金骨王", mind: "master", near: 3.6, breath: 1.15, calls: ["gargoyle", 2], far: ["souls", "blades", "spears"], attacks: [HIT("attack1", 30, 9, { slam: "cracks", ...BIG }), HIT("attack2", 25, 8, BIG), HIT("attack3", 27, 8, BIG)] },
   // the masters. calls: whom they call for help at two thirds and one third of their life; far: what they do from a distance; often: chance of a far one up close
   spider: { char: "arpg_spider", lift: 1, hp: 1600, speed: 2.7, radius: 1.35, poise: 170, boss: "菌林蛛后", mind: "master", near: 3.4, breath: 1.3, calls: ["ghoul", 2], far: ["spit", "spit"], attacks: [HIT("attack1", 22, 6, BIG), HIT("attack2", 28, 8, { slam: "ring", ...BIG }), HIT("attack3", 26, 8, BIG)] },
   marshal: { char: "arpg_skeleton", hp: 1950, speed: 2.6, radius: 0.62, scale: 1.85, lift: 4.6, tint: "#ffcf7a", poise: 180, boss: "守陵大将", mind: "master", near: 2.6, breath: 1.2, calls: ["skeleton", 3], far: ["spears", "souls"], attacks: [HIT("attack1", 26, 7, BIG), HIT("attack2", 30, 9, { slam: "cracks", ...BIG })] },
@@ -55,6 +59,9 @@ export const AREAS = [
   { scene: "crystal", name: "千晶洞窟", text: "每一块晶体里，都有一声没响完的钟。", attackers: 2, tough: 1.38, shard: "hole", waves: [{ scale: 4, priest: 2 }, { guard: 2, scale: 2, priest: 1 }, { tyrant: 1 }] },
   { scene: "belfry", name: "断钟之顶", text: "他还站在那里，等着敲最后一下。", attackers: 2, tough: 1.45, waves: [{ wolf: 2, orc: 3 }, { guard: 2, priest: 2, ghoul: 4 }, { ringer: 1 }] },
 ];
+/** Not part of the way: ?area=trial shows foes the player has not said yes to yet. */
+export const TRIAL = { scene: "sands", name: "试怪场", text: "三个新来的。先认认脸。", attackers: 2, tough: 0.9, waves: [{ gargoyle: 3 }, { minotaur: 1, gargoyle: 2 }, { goldking: 1 }] };
+export const areaAt = (i) => (i === "trial" ? TRIAL : AREAS[i]);
 /** The seven pieces of the bell, in the order they are found: what is read when one is picked up. */
 export const SHARDS = {
   chain: "碎片还带着响声。响声里有雷。", spikes: "水底的寒气，全冻在这一片里。", blades: "丝网里挂着八把断剑，都还认得主人。", phoenix: "棺里没有王，只有一片烧红的铜。",

@@ -20,12 +20,19 @@ import timing  # noqa: E402  (plain Python, tested in tests/test_timing.py)
 import fist as fists  # noqa: E402  (plain numpy, tested in tests/test_fist.py)
 import feet  # noqa: E402  (plain numpy, tested in tests/test_feet.py)
 import twists  # noqa: E402  (plain numpy, tested in tests/test_twists.py)
+import mesh_strays  # noqa: E402  (plain numpy, tested in tests/test_mesh_strays.py)
 OUT = JOB["out"]
 FPS = JOB.get("fps", 30)  # poses a second in the baked clips
 COARSE = max(1, round(FPS / 30))  # blows are found on every COARSE-th pose: the finder is tuned to 30 a second
 IN_PLACE = {"idle", "walk", "run", "jump"}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
+
+
+def local_verts(m):
+    co = np.empty(len(m.data.vertices) * 3, np.float32)
+    m.data.vertices.foreach_get("co", co)
+    return co.reshape(-1, 3)
 
 
 def world_verts(objs):
@@ -67,7 +74,12 @@ def load_character():
             mod.ratio = JOB["faces"] / faces
             m.modifiers.move(len(m.modifiers) - 1, 0)
             bpy.context.view_layer.objects.active = m
+            old = local_verts(m)
             bpy.ops.object.modifier_apply(modifier="dec")
+            co, moved = mesh_strays.pull_back(local_verts(m), old)
+            if moved:
+                m.data.vertices.foreach_set("co", co.ravel())
+                m.data.update()
     bpy.context.view_layer.update()
     co = np.concatenate(list(world_verts(meshes)))
     lo, hi = co.min(0), co.max(0)
@@ -456,6 +468,8 @@ def attach_weapon(arm, poses):
     weapon.data.vertices.foreach_get("co", co)
     co = co.reshape(-1, 3)
     size = co.max(0) - co.min(0)
+    if JOB.get("hold", "blade") == "blade":
+        mesh_strays.check_upright(size, w["model"])
     scale = w.get("length", float(size[2])) / float(size[2])
     weapon.data.transform(Matrix.Scale(scale, 4))
     top = float(co[:, 2].max()) * scale

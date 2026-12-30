@@ -1,6 +1,6 @@
 // Life, mana, spells, numbers, cards, title and end. Plain DOM over the picture; every key shown is the one of the device in hand.
 import { NAMES } from "./hand.js";
-import { AREAS, GIFTS, GREAT, HERO, SHARDS, SPELL_TEXT, SPELLS, STORY } from "./rules.js";
+import { areaAt, AREAS, GIFTS, GREAT, HERO, SHARDS, SPELL_TEXT, SPELLS, STORY } from "./rules.js";
 
 const el = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
 const ICON = {
@@ -157,7 +157,7 @@ export class Hud {
   end(win, sim) {
     const t = Math.round(sim.before + sim.time), time = `${Math.floor(t / 60)} 分 ${String(t % 60).padStart(2, "0")} 秒`;
     return new Promise((done) => {
-      this.open(`<h1>${win ? STORY.title : "倒在石板上"}</h1><p class="lead">${win ? STORY.end : AREAS[this.place].name}</p><dl><div><dt>用时</dt><dd>${time}</dd></div><div><dt>击败</dt><dd>${sim.killed}</dd></div><div><dt>受伤</dt><dd>${sim.stats.hurt} 次</dd></div></dl><p class="go">按 <kbd>${this.key("ok")}</kbd> ${win ? "从头再来" : "重打这一关"}</p>`, win ? "won" : "lost");
+      this.open(`<h1>${win ? STORY.title : "倒在石板上"}</h1><p class="lead">${win ? STORY.end : areaAt(this.place).name}</p><dl><div><dt>用时</dt><dd>${time}</dd></div><div><dt>击败</dt><dd>${sim.killed}</dd></div><div><dt>受伤</dt><dd>${sim.stats.hurt} 次</dd></div></dl><p class="go">按 <kbd>${this.key("ok")}</kbd> ${win ? "从头再来" : "重打这一关"}</p>`, win ? "won" : "lost");
       const from = performance.now();
       this.act = (i) => { if (i.ok && performance.now() - from > 700) { this.close(); done(); } };
     });

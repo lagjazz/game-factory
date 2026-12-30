@@ -128,3 +128,7 @@ gf assets add /tmp/a.glb --kind prop --name mp_sandbags_1a --license bought --so
 - 不放半成品、失败品：只放 `gf look` 看过、游戏里用过或能直接用的。
 - 不手改 `catalog.json`，用 `gf assets add`。
 - 不在游戏规格里写 `/mnt/ai/game-factory-data/staging/...`。
+
+## 不能进库的来源
+
+- **OpenGame GCD 角色库**（几千个带骨骼的人物和怪物）：许可只准用在自己的游戏里，不准放进任何素材库。按游戏各自下载，写法见指南 24 第 13 节和 `kits/web/arpg/gcd.sh`。

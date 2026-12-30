@@ -1,0 +1,44 @@
+{
+ "name": "arpg_minotaur",
+ "model": "/mnt/ai/game-factory-data/staging/arpg/gcd/borak-stonehoof.glb",
+ "height": 2.75,
+ "faces": 22000,
+ "weapon": {
+  "model": "lib:weapons/sw_mesh_ornamentmace.glb",
+  "length": 1.9
+ },
+ "clips": {
+  "idle": "greatsword_idle_great_sword_idle.fbx",
+  "run": "run_Running.fbx",
+  "dodge": {
+   "fbx": "dodge_back_dodge_backward.fbx",
+   "speed": 1.2
+  },
+  "hurt": {
+   "fbx": "small_hit_side.fbx",
+   "speed": 1.5,
+   "trim": [
+    0,
+    1.1
+   ]
+  },
+  "death": {
+   "fbx": "small_death_back.fbx",
+   "speed": 1.4
+  },
+  "attack1": {
+   "fbx": "melee_down_melee_attack_downward.fbx",
+   "attack": true,
+   "windup": 0.95,
+   "recover": 0.8,
+   "speed": 0.9
+  },
+  "attack2": {
+   "fbx": "melee_360high_melee_attack_360_high.fbx",
+   "attack": true,
+   "windup": 0.9,
+   "recover": 0.8,
+   "speed": 0.85
+  }
+ }
+}

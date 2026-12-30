@@ -1,10 +1,11 @@
-// node balance.mjs [rounds] : lets a computer play the three areas with different skill and says how it goes.
+// node balance.mjs [rounds] [trial] : lets a computer play the three areas with different skill and says how it goes.
 import { readFileSync } from "node:fs";
 import { bot, Fight, STEP } from "./src/play/fight.js";
 import { worldOf } from "./src/play/place.js";
-import { AREAS, HERO, FOES } from "./src/play/rules.js";
+import { AREAS, HERO, FOES, TRIAL } from "./src/play/rules.js";
 const chars = Object.fromEntries([HERO, ...Object.values(FOES)].map((d) => [d.char, JSON.parse(readFileSync(new URL(`public/assets/chars/${d.char}.json`, import.meta.url)))]));
 const rounds = +(process.argv[2] ?? 12);
+if (process.argv[3] === "trial") AREAS.splice(0, AREAS.length, TRIAL);
 for (const skill of [0.35, 0.6, 0.85]) {
   const got = AREAS.map(() => ({ won: 0, n: 0, sec: 0, hp: 0, flasks: 0 })), share = { sword: 0, spell: 0 };
   let through = 0, hurt = 0;

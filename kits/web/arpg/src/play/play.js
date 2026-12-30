@@ -17,7 +17,7 @@ import { worldOf } from "./place.js";
 import { buildRibbons } from "./ribbon.js";
 import { buildMagic } from "../magic/index.js";
 import { wet } from "../yard.js";
-import { AREAS, castOf, FOES, HERO } from "./rules.js";
+import { areaAt, AREAS, castOf, FOES, HERO, TRIAL } from "./rules.js";
 import { SOUNDS } from "./sounds.js";
 
 // the light a spell gathers and draws under its caster; the sounds of letting it go: [name, volume, rate]
@@ -28,7 +28,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function play({ weather, composer, renderer, scene, camera, spells, fires, marks, tick, away, compose, resize, loading }) {
   const asked = new URLSearchParams(location.search), auto = asked.has("bot") ? +asked.get("bot") || 0.6 : 0;
-  const run = readRun(), area = AREAS[run.area], root = document.getElementById("hud"), hand = new Hand(renderer.domElement), hud = new Hud(root, hand), sound = new Sound(SOUNDS), quality = makeQuality(), music = new Music({ night: "./assets/music/night.ogg", fight: "./assets/music/fight.ogg", boss: "./assets/music/boss.ogg" }, 0.34);
+  const run = readRun(), area = areaAt(run.area), root = document.getElementById("hud"), hand = new Hand(renderer.domElement), hud = new Hud(root, hand), sound = new Sound(SOUNDS), quality = makeQuality(), music = new Music({ night: "./assets/music/night.ogg", fight: "./assets/music/fight.ogg", boss: "./assets/music/boss.ogg" }, 0.34);
   hand.touch(root);
   hud.area(area, run.area);
   loading("人物");
@@ -112,6 +112,12 @@ export async function play({ weather, composer, renderer, scene, camera, spells,
 
   async function finish(win) {
     if (window.game) window.game.results.push({ win, area: run.area, hp: sim.player.hp, seconds: sim.time, kills: sim.killed, hurt: sim.stats.hurt });
+    if (win && area === TRIAL) {
+      hud.say(`${area.name}　已肃清`, "", 3);
+      await wait(4000);
+      if (!auto) location.reload();
+      return;
+    }
     if (win && run.area + 1 < AREAS.length) {
       hud.say(`${area.name}　已肃清`, "", 3);
       await wait(auto ? 1200 : 3000);
