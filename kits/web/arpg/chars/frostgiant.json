@@ -1,0 +1,36 @@
+{
+ "name": "arpg_frostgiant",
+ "model": "/mnt/ai/game-factory-data/staging/arpg/gcd/thrym-glaciermaw.glb",
+ "height": 3.1,
+ "faces": 24000,
+ "weapon": {
+  "model": "lib:weapons/frostblade_greatsword.glb",
+  "length": 2.3
+ },
+ "clips": {
+  "idle": "greatsword_idle_great_sword_idle.fbx",
+  "run": "greatsword_walk_great_sword_walk.fbx",
+  "dodge": {
+   "fbx": "dodge_back_dodge_backward.fbx",
+   "speed": 1.3
+  },
+  "hurt": {
+   "fbx": "greatsword_impact_great_sword_impact.fbx"
+  },
+  "death": "twohand_sword_death_two_handed_sword_death.fbx",
+  "attack1": {
+   "fbx": "melee_down_melee_attack_downward.fbx",
+   "attack": true,
+   "windup": 0.95,
+   "recover": 0.8,
+   "speed": 0.85
+  },
+  "attack2": {
+   "fbx": "melee_360high_melee_attack_360_high.fbx",
+   "attack": true,
+   "windup": 0.9,
+   "recover": 0.8,
+   "speed": 0.85
+  }
+ }
+}

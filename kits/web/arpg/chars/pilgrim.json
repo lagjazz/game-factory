@@ -1,0 +1,39 @@
+{
+ "name": "arpg_pilgrim",
+ "model": "/mnt/ai/game-factory-data/staging/arpg/gcd/keldrin-korrath.glb",
+ "height": 1.95,
+ "faces": 18000,
+ "weapon": {
+  "model": "lib:weapons/swords_longsword_mesh.glb",
+  "length": 1.45
+ },
+ "clips": {
+  "idle": "lib:anims/longsword_pro/Longs_Idle2.fbx",
+  "run": "lib:anims/longsword_pro/Longs_RunFwd.fbx",
+  "dodge": {
+   "fbx": "lib:anims/longsword_pro/Longs_Dodge_Bwd.fbx",
+   "speed": 1.2
+  },
+  "hurt": {
+   "fbx": "lib:anims/longsword_pro/Longs_Hit_Back.fbx",
+   "speed": 1.4,
+   "trim": [
+    0,
+    1.2
+   ]
+  },
+  "death": "lib:anims/longsword_pro/Longs_KO_1.fbx",
+  "attack1": {
+   "fbx": "lib:anims/longsword_pro/Longs_Attack_D2.fbx",
+   "attack": true,
+   "windup": 0.7,
+   "recover": 0.5
+  },
+  "attack2": {
+   "fbx": "lib:anims/longsword_pro/Longs_Attack_L3.fbx",
+   "attack": true,
+   "windup": 0.7,
+   "recover": 0.5
+  }
+ }
+}

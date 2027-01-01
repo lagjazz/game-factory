@@ -308,6 +308,8 @@ export class Fight extends Sim {
     this.killed += 1;
     this.foesLeft -= 1;
     this.heal(5 * this.has("blood"), true);
+    if (e.def.leaves === "pool") for (let i = 0; i < 3; i++) this.hazards.push({ kind: "pool", team: "enemy", x: e.x + 0.9 * Math.cos(e.yaw + i * 2.1), y: e.y + 0.9 * Math.sin(e.yaw + i * 2.1), t: 0, due: 0.7 });
+    if (e.def.leaves === "ember") this.hazards.push({ kind: "ember", x: e.x, y: e.y, t: 0, at: 1.5, r: 2, by: e });
     if (e.venom > 0 && this.has("plague")) for (const o of this.alive("enemy")) if (near(o, e) < 3.2) this.poison(o);
     const lucky = this.random();
     if (e.def.poise || lucky < 0.26) this.orbs.push({ kind: "heal", x: e.x, y: e.y, age: 0 });
